@@ -694,3 +694,30 @@
   * 按项目规范在独立 worktree（`.worktrees/list-splitview-inspector-layout`，分支 `feat/list-splitview-inspector-layout`）严格串行完成 Task 1 → Task 2 双独立 Subagent（Implementer + Task Reviewer）闭环审查；随后经全新独立 **Final Branch Reviewer** 对整条分支（`068511c..d09c709`）做端到端审查通过（`APPROVED`，0 Critical / 0 Important / 0 Minor），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**310 / 310 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 162、`AppLocalizationTests` 15），零项目 Swift 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.14.0` build `24`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.14.1 主窗口隐藏标题栏全高拖拽与双击缩放修复记录（2026-12-24）
+
+### 修复：隐藏标题栏下双击无法最大化与顶栏下半区/筛选态拖拽失效（`883cf41`、`b20a878`）
+
+* **根因定位（`systematic-debugging` 运行时实测）**：
+  * 主窗口在 `JustHighlightsApp.swift` 使用 `.windowStyle(.hiddenTitleBar)`（无 `NSToolbar`，即 `.fullSizeContentView` + `titlebarAppearsTransparent = true` + `titleVisibility = .hidden`）且 `MainWindowContentView` 使用 `.ignoresSafeArea(.container, edges: .top)` 绘制 `56pt` 自定义顶栏。
+  * **双击无法最大化**：透明隐藏标题栏下 `NSTitlebarContainerView` 会将红绿灯外点击穿透至 `AppKitWindowHostingView`，AppKit 侧 `_shouldZoomInDragRegionAtLocation:` 在顶栏区域恒为 `false`，且 SwiftUI 宿主视图不转发双击缩放。
+  * **拖动时常失败**：无 `NSToolbar` 时原生标题栏拖拽区仅高 `32pt`（距顶 `0–32pt`），视觉 `56pt` 顶栏的下半区（`32–56pt`，占比 43%）完全落出原生标题栏之外；同时 `activeFilterChipsBar` 与 `collapsedFilterBar` 的横向 `ScrollView(.horizontal)` 会贪婪撑满 Chips 右侧空白区域，非交互的 `activeFilterStatusPill`、筛选计数文本与侧栏 `brandIdentityRow` 也会拦截背景命中。
+* **核心实现（纯公开 AppKit / SwiftUI API）**：
+  * **统一顶栏交互组件（`883cf41`、`b20a878`）**：
+    * 新增 `Sources/JustHighlightsUI/Views/WindowTitlebarInteractionView.swift`（`WindowTitlebarDoubleClickAction`、`WindowTitlebarActionResolver`、`WindowTitlebarInteractionNSView`、`WindowTitlebarInteractionView`），挂载于 `unifiedTopCommandBar` 全 `56pt` 背景与 `SidebarView` 顶部标题区（`topWindowChromeRow` + `brandIdentityRow`）。
+    * 拖拽支持 `acceptsFirstMouse = true`（非活跃窗口一次拖走）、`2.5pt` 拖拽防抖阈值（避免高 DPI 鼠标/触控板双击时微抖误入模态拖拽），达阈值后以原始 `leftMouseDown` 调用原生 `window.performDrag(with:)`（保留 macOS 贴边分屏与 Modal Sheet 挂载时拖动窗口体验，并受 `isMovable` 与非全屏守卫）。
+    * 双击遵循系统偏好 `AppleActionOnDoubleClick`（`"None"` 忽略、`"Minimize"` 调用 `performMiniaturize`、`"Maximize"` / `"Fill"` / 默认调用 `performZoom`），引入同视图 `down(1) → down(2)` 状态机与 `viewWillMove(toWindow:)` 自动重置（防止连点消失型顶栏控件如筛选 Chip `×`、`Clear`、侧栏折叠按钮时误触发缩放），并增加 `window.attachedSheet == nil` 与非全屏守卫。
+  * **释放顶栏死区与单实例非贪婪横向滚动（`883cf41`、`b20a878`）**：
+    * 在 `MainWindowView.swift` 为 `activeFilterStatusPill` 与筛选计数 `Text`、在 `SidebarView.swift` 为 `brandIdentityRow` 与红绿灯占位 `Color.clear` 添加 `.allowsHitTesting(false)`。
+    * 新增单实例 `NonGreedyHorizontalScrollView`（`GeometryReader` + `HorizontalScrollContentWidthKey` 测量内容固有宽度并约束 `.frame(maxWidth:)`），替代 `activeFilterChipsBar` 与 `collapsedFilterBar` 中的贪婪 `ScrollView(.horizontal)`；未溢出时完整释放 Chips 右侧空白供拖拽与双击，溢出时正常横向滚动，同时确保 Sources / Tags Popover 与 `CollapsedTopbarChipFramesKey` 始终单实例挂载不抖动。
+  * **回归测试与版本升级**：
+    * 新增 `Tests/JustHighlightsUITests/MainWindowTitlebarInteractionTests.swift`（12 项测试），覆盖系统双击偏好映射、状态机防误触、Modal Sheet / 全屏 / `isMovable == false` / `2.5pt` 拖拽防抖守卫、真窗口 `isZoomed` 切换及端到端 `NSThemeFrame.hitTest` 命中验证。
+    * `AppSupport/Info.plist` 版本号升级至 `1.14.1`（`CFBundleVersion` 升至 `25`）。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-titlebar-drag-zoom`，分支 `fix/titlebar-drag-zoom`）完成 TDD 实现与独立 Reviewer 两轮审查（首轮捕获消失型控件双击误触与 Modal Sheet 守卫 2 项 Important 问题，回原 Implementer 修复并补齐回归测试后复核 `APPROVE`），经本机真机实测确认后快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**322 / 322 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 174、`AppLocalizationTests` 15），零项目 Swift 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.14.1` build `25`），并通过 `codesign --verify --deep --strict`。
