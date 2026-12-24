@@ -488,7 +488,12 @@ struct MainWindowContentView: View {
         .padding(.trailing, SageSpacing.pageMargin)
         .padding(.vertical, SageSpacing.gutterMD)
         .frame(minHeight: MainWindowLayout.paneHeaderHeight)
-        .background(SageColors.surfaceContainerLow)
+        .background {
+            ZStack {
+                SageColors.surfaceContainerLow
+                WindowTitlebarInteractionView()
+            }
+        }
         .coordinateSpace(name: MainWindowLayout.topbarCoordinateSpace)
     }
 
@@ -496,7 +501,7 @@ struct MainWindowContentView: View {
         let chips = Self.expandedActiveFilterChips(for: vm, language: language)
 
         return HStack(spacing: SageSpacing.gutterSM) {
-            ScrollView(.horizontal, showsIndicators: false) {
+            NonGreedyHorizontalScrollView {
                 HStack(spacing: SageSpacing.gutterXS) {
                     ForEach(chips) { chip in
                         SageActiveFilterChip(
@@ -515,12 +520,12 @@ struct MainWindowContentView: View {
                 }
                 .padding(.vertical, 1)
             }
-            .fixedSize(horizontal: false, vertical: true)
 
             Text("\(vm.highlights.count)")
                 .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
                 .lineLimit(1)
                 .fixedSize()
+                .allowsHitTesting(false)
 
             if chips.count >= 2 {
                 Button(L10n.MainWindow.clearAllFilters(language: language)) {
@@ -556,6 +561,7 @@ struct MainWindowContentView: View {
         .overlay(
             Capsule().strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
         )
+        .allowsHitTesting(false)
     }
 
     private var collapsedLeadingControls: some View {
@@ -580,7 +586,7 @@ struct MainWindowContentView: View {
     }
 
     private var collapsedFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        NonGreedyHorizontalScrollView {
             HStack(spacing: SageSpacing.gutterXS) {
                 SageFilterChip(
                     title: L10n.Sidebar.allHighlights(language: language),
@@ -665,7 +671,6 @@ struct MainWindowContentView: View {
             }
             .padding(.vertical, 1)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var trailingCommandControls: some View {
@@ -981,6 +986,50 @@ private struct PopoverOptionRow<Content: View>: View {
             return SageColors.surfaceContainerLow
         }
         return isHovered ? SageColors.surfaceContainer : .clear
+    }
+}
+
+private struct HorizontalScrollContentWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// Horizontal scroll container that hugs its content tightly when the content fits
+/// inside the available width (leaving trailing empty space unobstructed for titlebar
+/// drag/zoom hit-testing), and scrolls cleanly when overflowing — while mounting
+/// `content` once so popovers and PreferenceKeys stay stable across resizes.
+private struct NonGreedyHorizontalScrollView<Content: View>: View {
+    private let content: Content
+    @State private var contentWidth: CGFloat = 0
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            content
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: HorizontalScrollContentWidthKey.self,
+                            value: proxy.size.width
+                        )
+                    }
+                )
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: contentWidth > 0 ? ceil(contentWidth) : nil, alignment: .leading)
+        .onPreferenceChange(HorizontalScrollContentWidthKey.self) { width in
+            let rounded = ceil(width)
+            if abs(contentWidth - rounded) > 0.5 {
+                contentWidth = rounded
+            }
+        }
     }
 }
 

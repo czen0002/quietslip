@@ -168,8 +168,11 @@ public struct SidebarView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            topWindowChromeRow
-            brandIdentityRow
+            VStack(spacing: 0) {
+                topWindowChromeRow
+                brandIdentityRow
+            }
+            .background(WindowTitlebarInteractionView())
 
             ScrollViewReader { scrollProxy in
                 ScrollView {
@@ -284,6 +287,7 @@ public struct SidebarView: View {
         HStack(spacing: SageSpacing.gutterSM) {
             Color.clear
                 .frame(width: MainWindowLayout.trafficLightClearance, height: 1)
+                .allowsHitTesting(false)
 
             Spacer(minLength: SageSpacing.gutterSM)
 
@@ -328,6 +332,7 @@ public struct SidebarView: View {
         .padding(.horizontal, SageSpacing.gutterLG)
         .padding(.top, SageSpacing.gutterXS)
         .padding(.bottom, SageSpacing.gutterMD)
+        .allowsHitTesting(false)
     }
 
     // MARK: - Sections
