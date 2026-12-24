@@ -1023,7 +1023,7 @@ private struct NonGreedyHorizontalScrollView<Content: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: contentWidth > 0 ? ceil(contentWidth) : nil, alignment: .leading)
+        .frame(maxWidth: contentWidth > 0 ? contentWidth : nil, alignment: .leading)
         .onPreferenceChange(HorizontalScrollContentWidthKey.self) { width in
             let rounded = ceil(width)
             if abs(contentWidth - rounded) > 0.5 {

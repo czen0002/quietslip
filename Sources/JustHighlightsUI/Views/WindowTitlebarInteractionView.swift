@@ -30,8 +30,16 @@ internal enum WindowTitlebarActionResolver {
 }
 
 internal final class WindowTitlebarInteractionNSView: NSView {
+    private static let dragHysteresisThreshold: CGFloat = 2.5
+    private static let fallbackDoubleClickInterval: TimeInterval = 0.5
+
     var doubleClickPreferenceProvider: () -> String? = {
         UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
+    }
+
+    var doubleClickIntervalProvider: () -> TimeInterval = {
+        let interval = NSEvent.doubleClickInterval
+        return interval > 0 ? interval : WindowTitlebarInteractionNSView.fallbackDoubleClickInterval
     }
 
     var performDragHandler: (NSWindow, NSEvent) -> Void = { window, event in
@@ -39,6 +47,8 @@ internal final class WindowTitlebarInteractionNSView: NSView {
     }
 
     private var pendingDragEvent: NSEvent?
+    private var lastSingleClickDownTimestamp: TimeInterval?
+    private var isDoubleClickArmed: Bool = false
 
     override var mouseDownCanMoveWindow: Bool {
         false
@@ -48,17 +58,39 @@ internal final class WindowTitlebarInteractionNSView: NSView {
         true
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        resetInteractionState()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func mouseDown(with event: NSEvent) {
-        guard !event.modifierFlags.contains(.control) else {
-            pendingDragEvent = nil
+        let localPoint = convert(event.locationInWindow, from: nil)
+        guard event.type == .leftMouseDown,
+              !event.modifierFlags.contains(.control),
+              bounds.contains(localPoint)
+        else {
+            resetInteractionState()
             super.mouseDown(with: event)
             return
         }
 
-        if event.clickCount == 1 {
+        switch event.clickCount {
+        case 1:
             pendingDragEvent = event
-        } else {
+            lastSingleClickDownTimestamp = event.timestamp
+            isDoubleClickArmed = false
+        case 2:
             pendingDragEvent = nil
+            if let previousTimestamp = lastSingleClickDownTimestamp {
+                let elapsed = event.timestamp - previousTimestamp
+                let interval = doubleClickIntervalProvider()
+                isDoubleClickArmed = elapsed >= 0 && elapsed <= interval
+            } else {
+                isDoubleClickArmed = false
+            }
+            lastSingleClickDownTimestamp = nil
+        default:
+            resetInteractionState()
         }
     }
 
@@ -67,7 +99,15 @@ internal final class WindowTitlebarInteractionNSView: NSView {
            let window,
            !window.styleMask.contains(.fullScreen),
            window.isMovable {
-            pendingDragEvent = nil
+            let distance = hypot(
+                event.locationInWindow.x - downEvent.locationInWindow.x,
+                event.locationInWindow.y - downEvent.locationInWindow.y
+            )
+            guard distance >= Self.dragHysteresisThreshold else {
+                return
+            }
+
+            resetInteractionState()
             performDragHandler(window, downEvent)
             return
         }
@@ -77,10 +117,14 @@ internal final class WindowTitlebarInteractionNSView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         pendingDragEvent = nil
+        let shouldHandleDoubleClick = isDoubleClickArmed
+        isDoubleClickArmed = false
 
-        guard event.clickCount == 2,
+        guard shouldHandleDoubleClick,
+              event.clickCount == 2,
               !event.modifierFlags.contains(.control),
               let window,
+              window.attachedSheet == nil,
               !window.styleMask.contains(.fullScreen)
         else {
             super.mouseUp(with: event)
@@ -107,6 +151,12 @@ internal final class WindowTitlebarInteractionNSView: NSView {
         case .none:
             break
         }
+    }
+
+    private func resetInteractionState() {
+        pendingDragEvent = nil
+        lastSingleClickDownTimestamp = nil
+        isDoubleClickArmed = false
     }
 }
 

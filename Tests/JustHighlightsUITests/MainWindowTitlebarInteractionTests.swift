@@ -241,21 +241,32 @@ struct MainWindowTitlebarInteractionTests {
             type: .leftMouseDown,
             locationInWindow: NSPoint(x: 200, y: 372),
             clickCount: 1,
+            timestamp: 100.0,
+            window: window
+        )
+        let up1 = try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: NSPoint(x: 200, y: 372),
+            clickCount: 1,
+            timestamp: 100.04,
             window: window
         )
         let down2 = try makeMouseEvent(
             type: .leftMouseDown,
             locationInWindow: NSPoint(x: 200, y: 372),
             clickCount: 2,
+            timestamp: 100.12,
             window: window
         )
         let dragAfter2 = try makeMouseEvent(
             type: .leftMouseDragged,
             locationInWindow: NSPoint(x: 215, y: 372),
             clickCount: 2,
+            timestamp: 100.15,
             window: window
         )
         interactionView.mouseDown(with: down1)
+        interactionView.mouseUp(with: up1)
         interactionView.mouseDown(with: down2)
         interactionView.mouseDragged(with: dragAfter2)
         #expect(dragCount == 0)
@@ -265,31 +276,41 @@ struct MainWindowTitlebarInteractionTests {
             type: .leftMouseUp,
             locationInWindow: NSPoint(x: 200, y: 100),
             clickCount: 2,
+            timestamp: 100.18,
             window: window
         )
         interactionView.mouseUp(with: outsideUp)
         #expect(window.zoomCallCount == 0)
 
-        // 3. Maximize triggers performZoom
-        let insideUp = try makeMouseEvent(
-            type: .leftMouseUp,
-            locationInWindow: NSPoint(x: 200, y: 372),
-            clickCount: 2,
-            window: window
+        // 3. Maximize triggers performZoom on full down(1)->up(1)->down(2)->up(2) sequence
+        try performDoubleClick(
+            on: interactionView,
+            at: NSPoint(x: 200, y: 372),
+            in: window,
+            baseTimestamp: 110.0
         )
-        interactionView.mouseUp(with: insideUp)
         #expect(window.zoomCallCount == 1)
         #expect(window.miniaturizeCallCount == 0)
 
         // 4. Minimize triggers performMiniaturize
         interactionView.doubleClickPreferenceProvider = { "Minimize" }
-        interactionView.mouseUp(with: insideUp)
+        try performDoubleClick(
+            on: interactionView,
+            at: NSPoint(x: 200, y: 372),
+            in: window,
+            baseTimestamp: 120.0
+        )
         #expect(window.zoomCallCount == 1)
         #expect(window.miniaturizeCallCount == 1)
 
         // 5. None is a no-op
         interactionView.doubleClickPreferenceProvider = { "None" }
-        interactionView.mouseUp(with: insideUp)
+        try performDoubleClick(
+            on: interactionView,
+            at: NSPoint(x: 200, y: 372),
+            in: window,
+            baseTimestamp: 130.0
+        )
         #expect(window.zoomCallCount == 1)
         #expect(window.miniaturizeCallCount == 1)
 
@@ -302,18 +323,370 @@ struct MainWindowTitlebarInteractionTests {
         let fixedView = WindowTitlebarInteractionNSView(frame: NSRect(x: 0, y: 344, width: 640, height: 56))
         fixedWindow.contentView?.addSubview(fixedView)
 
-        let fixedUp = try makeMouseEvent(
-            type: .leftMouseUp,
-            locationInWindow: NSPoint(x: 200, y: 372),
-            clickCount: 2,
-            window: fixedWindow
-        )
         fixedView.doubleClickPreferenceProvider = { "Maximize" }
-        fixedView.mouseUp(with: fixedUp)
+        try performDoubleClick(
+            on: fixedView,
+            at: NSPoint(x: 200, y: 372),
+            in: fixedWindow,
+            baseTimestamp: 140.0
+        )
         fixedView.doubleClickPreferenceProvider = { "Minimize" }
-        fixedView.mouseUp(with: fixedUp)
+        try performDoubleClick(
+            on: fixedView,
+            at: NSPoint(x: 200, y: 372),
+            in: fixedWindow,
+            baseTimestamp: 150.0
+        )
         #expect(fixedWindow.zoomCallCount == 0)
         #expect(fixedWindow.miniaturizeCallCount == 0)
+    }
+
+    @Test("Double-click requires same-view click-1 to click-2 within interval, unarmed by Control, drag, or window detachment")
+    func doubleClickRequiresSameViewClick1ToClick2Sequence() throws {
+        let window = SpyTitlebarWindow(
+            contentRect: NSRect(x: 120, y: 120, width: 640, height: 400),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable]
+        )
+        defer { window.close() }
+
+        let interactionView = WindowTitlebarInteractionNSView(frame: NSRect(x: 0, y: 344, width: 640, height: 56))
+        var dragCount = 0
+        interactionView.performDragHandler = { _, _ in dragCount += 1 }
+        interactionView.doubleClickPreferenceProvider = { "Maximize" }
+        window.contentView?.addSubview(interactionView)
+
+        let point = NSPoint(x: 200, y: 372)
+
+        // 1. Stray clickCount == 2 without prior click-1 on same view (disappearing control) must NOT zoom
+        let strayDown2 = try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 200.10,
+            window: window
+        )
+        let strayUp2 = try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 200.14,
+            window: window
+        )
+        interactionView.mouseDown(with: strayDown2)
+        interactionView.mouseUp(with: strayUp2)
+        #expect(window.zoomCallCount == 0)
+
+        // 2. click-1 followed by click-2 after doubleClickInterval expires must NOT zoom
+        let expiredOffset = interactionView.doubleClickIntervalProvider() + 0.25
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 210.0,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 210.04,
+            window: window
+        ))
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 210.0 + expiredOffset,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 210.0 + expiredOffset + 0.04,
+            window: window
+        ))
+        #expect(window.zoomCallCount == 0)
+
+        // 3. Control held on mouseDown(2) and released before mouseUp(2) must NOT zoom
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 220.0,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 220.04,
+            window: window
+        ))
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 2,
+            modifierFlags: .control,
+            timestamp: 220.10,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 2,
+            modifierFlags: [],
+            timestamp: 220.14,
+            window: window
+        ))
+        #expect(window.zoomCallCount == 0)
+
+        // 4. Dragging (>= 2.5pt) on click-1 disarms click-2 from zooming
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 230.0,
+            window: window
+        ))
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: point.x + 12, y: point.y),
+            clickCount: 1,
+            timestamp: 230.03,
+            window: window
+        ))
+        #expect(dragCount == 1)
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: NSPoint(x: point.x + 12, y: point.y),
+            clickCount: 1,
+            timestamp: 230.06,
+            window: window
+        ))
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 230.12,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 230.16,
+            window: window
+        ))
+        #expect(window.zoomCallCount == 0)
+
+        // 5. viewWillMove(toWindow: nil) clears both armed double-click and pending drag state
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 240.0,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 240.04,
+            window: window
+        ))
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 240.10,
+            window: window
+        ))
+        // Detach and reattach before mouseUp(2)
+        interactionView.removeFromSuperview()
+        window.contentView?.addSubview(interactionView)
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 240.14,
+            window: window
+        ))
+        #expect(window.zoomCallCount == 0)
+
+        // Detach clears pending drag state as well
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 250.0,
+            window: window
+        ))
+        interactionView.removeFromSuperview()
+        window.contentView?.addSubview(interactionView)
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: point.x + 15, y: point.y),
+            clickCount: 1,
+            timestamp: 250.05,
+            window: window
+        ))
+        #expect(dragCount == 1)
+    }
+
+    @Test("Attached modal sheet blocks double-click zoom and minimize while still allowing movable window drag")
+    func attachedModalSheetBlocksDoubleClickButAllowsDrag() throws {
+        let modalSheet = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        modalSheet.isReleasedWhenClosed = false
+        defer { modalSheet.close() }
+
+        let window = SpyTitlebarWindow(
+            contentRect: NSRect(x: 120, y: 120, width: 640, height: 400),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            stubbedAttachedSheet: modalSheet
+        )
+        defer {
+            window.stubbedAttachedSheet = nil
+            window.close()
+        }
+
+        let interactionView = WindowTitlebarInteractionNSView(frame: NSRect(x: 0, y: 344, width: 640, height: 56))
+        var dragCount = 0
+        interactionView.performDragHandler = { _, _ in dragCount += 1 }
+        window.contentView?.addSubview(interactionView)
+
+        let point = NSPoint(x: 200, y: 372)
+        interactionView.doubleClickPreferenceProvider = { "Maximize" }
+        try performDoubleClick(on: interactionView, at: point, in: window, baseTimestamp: 300.0)
+        interactionView.doubleClickPreferenceProvider = { "Minimize" }
+        try performDoubleClick(on: interactionView, at: point, in: window, baseTimestamp: 310.0)
+        #expect(window.zoomCallCount == 0)
+        #expect(window.miniaturizeCallCount == 0)
+
+        // Dragging remains permitted while a sheet is attached
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 320.0,
+            window: window
+        ))
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: point.x + 10, y: point.y),
+            clickCount: 1,
+            timestamp: 320.05,
+            window: window
+        ))
+        #expect(dragCount == 1)
+    }
+
+    @Test("Drag hysteresis ignores sub-2.5pt micro-jitter while preserving double-click and drags at >= 2.5pt")
+    func dragHysteresisAndNonMovableWindowGuard() throws {
+        let window = SpyTitlebarWindow(
+            contentRect: NSRect(x: 120, y: 120, width: 640, height: 400),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable]
+        )
+        defer { window.close() }
+
+        let interactionView = WindowTitlebarInteractionNSView(frame: NSRect(x: 0, y: 344, width: 640, height: 56))
+        var draggedEvents: [NSEvent] = []
+        interactionView.performDragHandler = { _, event in draggedEvents.append(event) }
+        interactionView.doubleClickPreferenceProvider = { "Maximize" }
+        window.contentView?.addSubview(interactionView)
+
+        let start = NSPoint(x: 200, y: 372)
+
+        // 1. Sub-2.5pt micro-jitter (hypot(1.5, 1.5) ≈ 2.12pt) does NOT trigger drag and still allows click-2 zoom
+        let jitterDown1 = try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: start,
+            clickCount: 1,
+            timestamp: 400.0,
+            window: window
+        )
+        interactionView.mouseDown(with: jitterDown1)
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: start.x + 1.5, y: start.y + 1.5),
+            clickCount: 1,
+            timestamp: 400.02,
+            window: window
+        ))
+        #expect(draggedEvents.isEmpty)
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: NSPoint(x: start.x + 1.5, y: start.y + 1.5),
+            clickCount: 1,
+            timestamp: 400.04,
+            window: window
+        ))
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: start,
+            clickCount: 2,
+            timestamp: 400.12,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: start,
+            clickCount: 2,
+            timestamp: 400.16,
+            window: window
+        ))
+        #expect(draggedEvents.isEmpty)
+        #expect(window.zoomCallCount == 1)
+
+        // 2. Movement below 2.5pt followed by movement >= 2.5pt (hypot(2.0, 2.0) ≈ 2.83pt) starts drag with original mouseDown
+        let dragDown = try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: start,
+            clickCount: 1,
+            timestamp: 410.0,
+            window: window
+        )
+        interactionView.mouseDown(with: dragDown)
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: start.x + 1.0, y: start.y + 1.0),
+            clickCount: 1,
+            timestamp: 410.02,
+            window: window
+        ))
+        #expect(draggedEvents.isEmpty)
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: start.x + 2.0, y: start.y + 2.0),
+            clickCount: 1,
+            timestamp: 410.04,
+            window: window
+        ))
+        #expect(draggedEvents.count == 1)
+        #expect(draggedEvents[0] === dragDown)
+
+        // 3. Non-movable window (isMovable == false) must not start drag even past threshold
+        window.isMovable = false
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: start,
+            clickCount: 1,
+            timestamp: 420.0,
+            window: window
+        ))
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: start.x + 20, y: start.y),
+            clickCount: 1,
+            timestamp: 420.04,
+            window: window
+        ))
+        #expect(draggedEvents.count == 1)
     }
 
     @Test("Double-clicking WindowTitlebarInteractionNSView toggles real hosted NSWindow zoom state and frame")
@@ -345,13 +718,7 @@ struct MainWindowTitlebarInteractionTests {
         #expect(window.isZoomed == false)
 
         let doubleClickPoint = NSPoint(x: interactionView.frame.midX, y: interactionView.frame.midY)
-        let doubleUp1 = try makeMouseEvent(
-            type: .leftMouseUp,
-            locationInWindow: doubleClickPoint,
-            clickCount: 2,
-            window: window
-        )
-        interactionView.mouseUp(with: doubleUp1)
+        try performDoubleClick(on: interactionView, at: doubleClickPoint, in: window, baseTimestamp: 500.0)
         relayout(window)
 
         let zoomedFrame = window.frame
@@ -360,13 +727,7 @@ struct MainWindowTitlebarInteractionTests {
 
         // Second double-click restores original frame and isZoomed == false
         let restoredClickPoint = NSPoint(x: interactionView.frame.midX, y: interactionView.frame.midY)
-        let doubleUp2 = try makeMouseEvent(
-            type: .leftMouseUp,
-            locationInWindow: restoredClickPoint,
-            clickCount: 2,
-            window: window
-        )
-        interactionView.mouseUp(with: doubleUp2)
+        try performDoubleClick(on: interactionView, at: restoredClickPoint, in: window, baseTimestamp: 510.0)
         relayout(window)
 
         #expect(window.isZoomed == false)
@@ -405,22 +766,21 @@ struct MainWindowTitlebarInteractionTests {
         let contentView = try #require(window.contentView)
         let themeFrame = try #require(contentView.superview)
 
-        // Helper: hit-test a point specified in top-down coordinates (x from left, y from top of window)
-        func hitContentView(x: CGFloat, yFromTop: CGFloat) -> NSView? {
+        // Helper: hit-test via NSThemeFrame (window.contentView.superview) end-to-end through NSTitlebarContainerView
+        func hitWindowTopDown(x: CGFloat, yFromTop: CGFloat) -> NSView? {
             let windowPoint = NSPoint(x: x, y: window.frame.height - yFromTop)
-            let superviewPoint = themeFrame.convert(windowPoint, from: nil)
-            return contentView.hitTest(superviewPoint)
+            return themeFrame.hitTest(windowPoint)
         }
 
         func assertTitlebarHit(x: CGFloat, yFromTop: CGFloat, _ message: String) {
-            let hit = hitContentView(x: x, yFromTop: yFromTop)
+            let hit = hitWindowTopDown(x: x, yFromTop: yFromTop)
             let isTitlebarHit = hit is WindowTitlebarInteractionNSView
             let hitType = hit.map { String(describing: type(of: $0)) } ?? "nil"
             #expect(isTitlebarHit, "\(message) (got \(hitType))")
         }
 
         func assertControlNotStolen(x: CGFloat, yFromTop: CGFloat, _ message: String) {
-            let hit = hitContentView(x: x, yFromTop: yFromTop)
+            let hit = hitWindowTopDown(x: x, yFromTop: yFromTop)
             let isTitlebarHit = hit is WindowTitlebarInteractionNSView
             #expect(!isTitlebarHit, "\(message)")
         }
@@ -525,30 +885,20 @@ struct MainWindowTitlebarInteractionTests {
 
         // End-to-end: double-clicking the hit-tested titlebar view in MainWindowContentView zooms and restores the window
         let hitTitlebar = try #require(
-            hitContentView(x: collapsedEmptyX, yFromTop: 44) as? WindowTitlebarInteractionNSView
+            hitWindowTopDown(x: collapsedEmptyX, yFromTop: 44) as? WindowTitlebarInteractionNSView
         )
         hitTitlebar.doubleClickPreferenceProvider = { "Maximize" }
         let unzoomedFrame = window.frame
         #expect(window.isZoomed == false)
 
-        let doubleUpZoom = try makeMouseEvent(
-            type: .leftMouseUp,
-            locationInWindow: NSPoint(x: collapsedEmptyX, y: window.frame.height - 44),
-            clickCount: 2,
-            window: window
-        )
-        hitTitlebar.mouseUp(with: doubleUpZoom)
+        let zoomPoint = NSPoint(x: collapsedEmptyX, y: window.frame.height - 44)
+        try performDoubleClick(on: hitTitlebar, at: zoomPoint, in: window, baseTimestamp: 600.0)
         relayout(window)
         #expect(window.isZoomed == true)
         #expect(window.frame != unzoomedFrame)
 
-        let doubleUpRestore = try makeMouseEvent(
-            type: .leftMouseUp,
-            locationInWindow: NSPoint(x: collapsedEmptyX, y: window.frame.height - 44),
-            clickCount: 2,
-            window: window
-        )
-        hitTitlebar.mouseUp(with: doubleUpRestore)
+        let restorePoint = NSPoint(x: collapsedEmptyX, y: window.frame.height - 44)
+        try performDoubleClick(on: hitTitlebar, at: restorePoint, in: window, baseTimestamp: 610.0)
         relayout(window)
         #expect(window.isZoomed == false)
     }
@@ -666,9 +1016,7 @@ struct MainWindowTitlebarInteractionTests {
         let shrunkTagsChip = try #require(frameBox.frames[.tags])
         let themeFrame = try #require(contentView.superview)
         let emptyX = shrunkTagsChip.maxX + 60
-        let hit = contentView.hitTest(
-            themeFrame.convert(NSPoint(x: emptyX, y: window.frame.height - 44), from: nil)
-        )
+        let hit = themeFrame.hitTest(NSPoint(x: emptyX, y: window.frame.height - 44))
         let isTitlebarHit = hit is WindowTitlebarInteractionNSView
         #expect(
             isTitlebarHit,
@@ -678,11 +1026,48 @@ struct MainWindowTitlebarInteractionTests {
 
     // MARK: - Helpers
 
+    private func performDoubleClick(
+        on view: WindowTitlebarInteractionNSView,
+        at locationInWindow: NSPoint,
+        in window: NSWindow,
+        baseTimestamp: TimeInterval
+    ) throws {
+        view.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: locationInWindow,
+            clickCount: 1,
+            timestamp: baseTimestamp,
+            window: window
+        ))
+        view.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: locationInWindow,
+            clickCount: 1,
+            timestamp: baseTimestamp + 0.04,
+            window: window
+        ))
+        view.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: locationInWindow,
+            clickCount: 2,
+            timestamp: baseTimestamp + 0.12,
+            window: window
+        ))
+        view.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: locationInWindow,
+            clickCount: 2,
+            timestamp: baseTimestamp + 0.16,
+            window: window
+        ))
+    }
+
     private func makeMouseEvent(
         type: NSEvent.EventType,
         locationInWindow: NSPoint,
         clickCount: Int,
         modifierFlags: NSEvent.ModifierFlags = [],
+        timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime,
         window: NSWindow
     ) throws -> NSEvent {
         try #require(
@@ -690,7 +1075,7 @@ struct MainWindowTitlebarInteractionTests {
                 with: type,
                 location: locationInWindow,
                 modifierFlags: modifierFlags,
-                timestamp: ProcessInfo.processInfo.systemUptime,
+                timestamp: timestamp,
                 windowNumber: window.windowNumber,
                 context: nil,
                 eventNumber: 0,
@@ -810,15 +1195,18 @@ private final class TopbarChipFrameBox {
 @MainActor
 private final class SpyTitlebarWindow: NSWindow {
     private let overriddenStyleMask: NSWindow.StyleMask?
+    var stubbedAttachedSheet: NSWindow?
     private(set) var zoomCallCount: Int = 0
     private(set) var miniaturizeCallCount: Int = 0
 
     init(
         contentRect: NSRect,
         styleMask: NSWindow.StyleMask,
-        overrideStyleMask: NSWindow.StyleMask? = nil
+        overrideStyleMask: NSWindow.StyleMask? = nil,
+        stubbedAttachedSheet: NSWindow? = nil
     ) {
         self.overriddenStyleMask = overrideStyleMask
+        self.stubbedAttachedSheet = stubbedAttachedSheet
         super.init(
             contentRect: contentRect,
             styleMask: styleMask,
@@ -831,6 +1219,10 @@ private final class SpyTitlebarWindow: NSWindow {
     override var styleMask: NSWindow.StyleMask {
         get { overriddenStyleMask ?? super.styleMask }
         set { super.styleMask = newValue }
+    }
+
+    override var attachedSheet: NSWindow? {
+        stubbedAttachedSheet ?? super.attachedSheet
     }
 
     override func performZoom(_ sender: Any?) {
