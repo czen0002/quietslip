@@ -42,6 +42,7 @@ public final class AppState: ObservableObject {
     public let repository: any HighlightRepository
     public let coordinator: CaptureCoordinator
     public let settings: AppSettings
+    public let shortcutStore: AppShortcutStore
     public let databaseURL: URL
     public let toastController: ToastPanelController
     public let quickNoteController: QuickNotePanelController
@@ -83,11 +84,13 @@ public final class AppState: ObservableObject {
         quickNoteController: QuickNotePanelController? = nil,
         startupErrorMessage: String? = nil,
         relaunchHandler: (@MainActor () -> Void)? = nil,
-        canRelaunchApplication: Bool? = nil
+        canRelaunchApplication: Bool? = nil,
+        shortcutStore: AppShortcutStore? = nil
     ) {
         self.repository = repository
         self.coordinator = coordinator
         self.settings = settings
+        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
         self.databaseURL = databaseURL
         self.accessibility = accessibility
         self.hotkeyService = hotkeyService
@@ -176,6 +179,11 @@ public final class AppState: ObservableObject {
             settings: settings
         )
 
+        let shortcutStore = AppShortcutStore(
+            defaults: .standard,
+            globalBacking: LiveGlobalShortcutBacking()
+        )
+
         return AppState(
             repository: repository,
             coordinator: coordinator,
@@ -183,7 +191,8 @@ public final class AppState: ObservableObject {
             databaseURL: databaseURL,
             accessibility: accessibility,
             hotkeyService: HotkeyService(),
-            startupErrorMessage: startupErrorMessage
+            startupErrorMessage: startupErrorMessage,
+            shortcutStore: shortcutStore
         )
     }
 
