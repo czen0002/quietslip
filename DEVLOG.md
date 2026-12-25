@@ -721,3 +721,31 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-titlebar-drag-zoom`，分支 `fix/titlebar-drag-zoom`）完成 TDD 实现与独立 Reviewer 两轮审查（首轮捕获消失型控件双击误触与 Modal Sheet 守卫 2 项 Important 问题，回原 Implementer 修复并补齐回归测试后复核 `APPROVE`），经本机真机实测确认后快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**322 / 322 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 174、`AppLocalizationTests` 15），零项目 Swift 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.14.1` build `25`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.15.0 来源全名悬停悬浮气泡记录（2026-12-25）
+
+### 变更：左侧栏来源行与中栏单来源顶部标题新增截断态悬停悬浮气泡（`b641ba8`、`69dc3fa`、`0f2ae74`、`21f517e`、`f452e55`、`a21b4a4`）
+
+* **设计规格与计划**：
+  * `docs/superpowers/specs/2026-12-25-source-title-hover-tooltip-design.md`、`docs/superpowers/plans/2026-12-25-source-title-hover-tooltip.md`
+  * 解决左侧栏（固定 `256pt`）和中栏顶部单来源标题（窄分栏或叠加筛选时）因空间不足被尾部截断导致无法辨识完整来源名称的问题：仅当来源名称实际被截断出现省略号时，鼠标悬停短延迟后弹出 Sage Archive 纸感悬浮气泡（`SageColors.surface` 背景 + `1pt` `SageColors.primary` 选中源同色描边 + `8pt` 圆角 + 原生柔和阴影，无尖角、支持自动换行与浅/深色实时跟随），不抢焦点且完全穿透鼠标事件。
+* **核心实现**：
+  * **Task 1 — 悬浮气泡核心逻辑与非激活 `NSPanel` 控制器（`0f2ae74`）**：
+    * 新增 `Sources/JustHighlightsUI/Panels/FloatingTooltipPanelController.swift`，分离纯逻辑组件（`TooltipPlacement`、`TooltipGeometry`、`TextTruncationEvaluator`、`TooltipHoverTimings`、`TooltipHoverDelayPolicy`）与 AppKit 呈现层（单实例复用 `NonActivatingTooltipPanel`、`FloatingTooltipBubbleView` + 非贪婪 `CappedTooltipBubbleLayout` 及 `FloatingTooltipPanelController`）。
+    * 定位支持 `.trailing`（右侧 `6pt` → 下方左对齐 → 上方左对齐 → 多屏 `visibleFrame` `8pt` 安全夹紧）与 `.below`（下方 `6pt` → 上方左对齐 → 安全夹紧）；悬停采用 `300ms` 首次延迟 + `250ms` warm-hover 窗口内 `60ms` 快速切换 + `120ms` 淡入；监听宿主窗口失焦/移动/缩放/关闭、应用失活、菜单追踪（`NSMenu.didBeginTrackingNotification`）及外层 `NSScrollView` 滚动（`NSView.boundsDidChangeNotification`）自动立即收起。
+  * **Task 2 — SwiftUI 透明锚点、双宽度截断监测与左侧栏接入（`21f517e`）**：
+    * 新增 `Sources/JustHighlightsUI/Views/TruncatedTextTooltipSupport.swift`，提供 Swift 6 安全的环境控制器注入键（`floatingTooltipControllerOverride`）、弱引用 `TooltipAnchorBox` + `hitTest(_:) == nil` 透明穿透锚点 `TooltipAnchorView`，以及同样式双 `GeometryReader` 实测 `SingleLineTruncationObserver`（`0.5pt` 容差，消除 `Proza Libre` + CJK 回退字距估算偏差）。
+    * 在 `Sources/JustHighlightsUI/Views/SidebarView.swift` 的 `SidebarSourceRow` 中接入名称截断监测、整行锚点（`.trailing`）、主按钮悬停/点击/卸载同步及右侧 `···` 按钮悬停立即收起，完整保留行高亮、⌘/⇧ 多选、右键菜单与 `···` 提示。
+  * **Task 3 — 中栏单来源顶部标题接入与叠加筛选精准判定（`f452e55`）**：
+    * 在 `Sources/JustHighlightsUI/Views/HighlightListView.swift` 新增 `SingleSourceHeaderTooltipContext`、`singleSourceHeaderTooltipContext(for:language:)` 与 `syncHeaderTooltip(...)`，只要当前选中单个来源（`vm.activeSourceSummary != nil`，含叠加已批注/未批注/标签筛选），悬停标题文本且来源名自身被截断（通过前缀测量排除“短来源名 + 仅末尾长标签截断”误触发）时，在标题正下方（`.below`）显示该来源的完整名称，并保持 `56pt` 顶栏高度与既有对齐不变。
+  * **全局审查加固与版本升级（`a21b4a4`）**：
+    * 为 `FloatingTooltipPanelController` 新增宿主窗口资格守卫 `defaultCanPresentInWindow`（要求 `NSApp.isActive && window.isKeyWindow && window.attachedSheet == nil`）、`NSWindow.willBeginSheetNotification` 自动收起、活跃态改用 `orderFront(nil)`（避免气泡浮出在 Modal Sheet、Settings 或其他前景应用之上），以及中栏监听 `vm.isSidebarCollapsed` 防止 `⌥⌘S` 切换侧栏后位置错位，并收紧测试边界断言。
+    * 新增 `Tests/JustHighlightsUITests/SourceTitleTooltipTests.swift`（12 项单元测试与宿主 `NSWindow`/`NSHostingView` 实测）。
+    * `AppSupport/Info.plist` 版本号升级至 `1.15.0`（`CFBundleVersion` 升至 `26`）。
+* **审查与验证状态**：
+  * 按项目规范在独立 worktree（`.worktrees/source-title-hover-tooltip`，分支 `feat/source-title-hover-tooltip`）严格串行完成 Task 1 → Task 3 双独立 Subagent（Implementer + Task Reviewer）闭环审查；随后经全新独立 **Final Whole-Branch Reviewer** 整支审查捕获 1 项后台/Sheet 窗口浮出 Important 问题，派发单轮修复子代理解决并经定向复核全部 `ADDRESSED`（0 新问题）后，快进合入 `main` 并清理临时 worktree 与功能分支。
+  * `main` 主目录复跑全量 `swift test`：**334 / 334 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 186、`AppLocalizationTests` 15），覆盖全部 40 个测试套件。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.15.0` build `26`），并通过 `codesign --verify --deep --strict`。
