@@ -207,7 +207,7 @@ public enum ShortcutValidationResult: Equatable, Sendable {
   - 若当前动作存在冲突（`!conflicts.isEmpty`）：空闲态边框使用警示描边或柔和提示，与行下琥珀色警示条呼应。
 - **录制态（Recording）**：
   - 点击控件获取第一响应者（`makeFirstResponder`），边框高亮为 `SageColors.primary`，文字切为占位提示（`请按快捷键…` / `Press Shortcut…`）；
-  - 立刻设置 `KeyboardShortcuts.isPaused = true`（暂停全局热键响应），并启动 `NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseUp, .rightMouseUp])`：
+  - 立刻通过引用计数暂停协调器临时将 `KeyboardShortcuts.isEnabled` 置为 `false`（暂停全局热键响应，避免修改 vendored 包的 `internal isPaused`），并启动 `NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseUp, .rightMouseUp])`：
     - 由于本地事件监视器先于 `NSMenu.performKeyEquivalent` 与 SwiftUI `.keyboardShortcut` 执行，录制 `⌘F`、`⌘0`、`⌘1`、`⌘2`、`⌘↩`、`⇧⌘↩` 时**完全不会触发应用自身功能**；
     - 按 `Esc`（无修饰键）：退出录制态，不修改当前绑定；
     - 按 `Tab`（无修饰键）：退出录制态并放行事件以切换焦点；
@@ -219,7 +219,7 @@ public enum ShortcutValidationResult: Equatable, Sendable {
       - `.systemWarning`：暂停监视器 → `NSAlert` 提供「重新录制」与「仍要使用」→ 选择「仍要使用」则保存并退出录制，否则恢复录制态；
       - `.valid`：调用 `store.set(combo, for: action)` 并退出录制态。
 - **生命周期清理保证**：
-  - 监听 `NSWindow.didResignKeyNotification`、`viewDidMoveToWindow`（离开窗口）与 `deinit`，确保任何情况下退出都会移除 `eventMonitor` 并恢复 `KeyboardShortcuts.isPaused = false`，绝不遗留泄漏或导致全局热键永久暂停。
+  - 监听 `NSWindow.didResignKeyNotification`、`viewDidMoveToWindow`（离开窗口）与 `deinit`，确保任何情况下退出都会移除 `eventMonitor` 并恢复 `KeyboardShortcuts.isEnabled` 到录制前状态，绝不遗留泄漏或导致全局热键永久暂停。
 
 ### 5.2 视觉规格
 
@@ -283,7 +283,7 @@ public enum ShortcutValidationResult: Equatable, Sendable {
 
 1. **损坏的持久化数据**：`UserDefaults` 中若读到无效 JSON，回退 `action.defaultCombo`，不崩溃且不影响其他项。
 2. **老用户配置无缝继承**：全局 2 项直接通过 `LiveGlobalShortcutBacking` 读取既有 `KeyboardShortcuts_*` 键，老用户自定义设置零丢失。
-3. **录制时强退 / 切走窗口**：`didResignKeyNotification` 与 `viewDidMoveToWindow` 确保退出录制并恢复 `KeyboardShortcuts.isPaused = false`。
+3. **录制时强退 / 切走窗口**：`didResignKeyNotification` 与 `viewDidMoveToWindow` 确保退出录制并恢复 `KeyboardShortcuts.isEnabled` 到录制前状态。
 4. **中文输入法拼写态（IME）**：`QuickNotePanel` 按 `Esc` 时若 `hasMarkedText == true` 仍放行给输入法；录制器只响应包含合法修饰键或功能键的组合。
 5. **窗口命令作用域守卫**：主窗口 4 项命令（含新增的 `toggleBoardMode`）在存在附加 Sheet（如 `QuickEditHighlightSheet`、重命名/合并来源弹窗）或设置窗口处于焦点时，不会误触发主窗口动作。
 
