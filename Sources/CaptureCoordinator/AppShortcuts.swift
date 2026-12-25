@@ -66,6 +66,7 @@ public struct ShortcutKeyCombo: Hashable, Codable, Sendable {
     public let carbonModifiers: Int
 
     private static let allowedModifiers: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+    private static let validCarbonKeyCodeRange = 0...127
 
     private static let modifierOnlyKeyCodes: Set<Int> = [
         kVK_CapsLock,
@@ -152,6 +153,13 @@ public struct ShortcutKeyCombo: Hashable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let keyCode = try container.decode(Int.self, forKey: .carbonKeyCode)
+        guard Self.validCarbonKeyCodeRange.contains(keyCode) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .carbonKeyCode,
+                in: container,
+                debugDescription: "carbonKeyCode \(keyCode) is outside valid macOS virtual key code range \(Self.validCarbonKeyCodeRange)"
+            )
+        }
         let modifiers = try container.decode(Int.self, forKey: .carbonModifiers)
         self.init(carbonKeyCode: keyCode, carbonModifiers: modifiers)
     }
@@ -165,7 +173,8 @@ public struct ShortcutKeyCombo: Hashable, Codable, Sendable {
     }
 
     public var isValidCustomShortcut: Bool {
-        guard !Self.modifierOnlyKeyCodes.contains(carbonKeyCode) else {
+        guard Self.validCarbonKeyCodeRange.contains(carbonKeyCode),
+              !Self.modifierOnlyKeyCodes.contains(carbonKeyCode) else {
             return false
         }
 
@@ -179,12 +188,16 @@ public struct ShortcutKeyCombo: Hashable, Codable, Sendable {
 
     @MainActor
     public var displayString: String {
-        keyboardShortcutValue.description
+        guard Self.validCarbonKeyCodeRange.contains(carbonKeyCode) else {
+            return ""
+        }
+        return keyboardShortcutValue.description
     }
 
     @MainActor
     public var swiftUIKeyboardShortcut: SwiftUI.KeyboardShortcut? {
-        guard !Self.modifierOnlyKeyCodes.contains(carbonKeyCode),
+        guard Self.validCarbonKeyCodeRange.contains(carbonKeyCode),
+              !Self.modifierOnlyKeyCodes.contains(carbonKeyCode),
               !Self.nonSwiftUIKeypadKeyCodes.contains(carbonKeyCode) else {
             return nil
         }
@@ -193,7 +206,11 @@ public struct ShortcutKeyCombo: Hashable, Codable, Sendable {
             return nil
         }
 
-        return SwiftUI.KeyboardShortcut(keyEquivalent, modifiers: swiftUIEventModifiers)
+        return SwiftUI.KeyboardShortcut(
+            keyEquivalent,
+            modifiers: swiftUIEventModifiers,
+            localization: .custom
+        )
     }
 
     @MainActor
@@ -623,12 +640,35 @@ public struct ShortcutConflictDetector: Sendable {
         }
     }
 
+    public static let fallbackReservedMenuEntries: [MainMenuShortcutEntry] = [
+        MainMenuShortcutEntry(title: "Quit", combo: ShortcutKeyCombo(key: .q, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Settings…", combo: ShortcutKeyCombo(key: .comma, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Close", combo: ShortcutKeyCombo(key: .w, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Hide", combo: ShortcutKeyCombo(key: .h, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Hide Others", combo: ShortcutKeyCombo(key: .h, modifiers: [.option, .command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Minimize", combo: ShortcutKeyCombo(key: .m, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Undo", combo: ShortcutKeyCombo(key: .z, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Redo", combo: ShortcutKeyCombo(key: .z, modifiers: [.shift, .command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Cut", combo: ShortcutKeyCombo(key: .x, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Copy", combo: ShortcutKeyCombo(key: .c, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Paste", combo: ShortcutKeyCombo(key: .v, modifiers: [.command]), managedAction: nil),
+        MainMenuShortcutEntry(title: "Select All", combo: ShortcutKeyCombo(key: .a, modifiers: [.command]), managedAction: nil)
+    ]
+
     @MainActor
     public static func liveMainMenuEntries() -> [MainMenuShortcutEntry] {
-        guard let mainMenu = NSApp?.mainMenu else {
-            return []
+        mergedMainMenuEntries(from: NSApp?.mainMenu)
+    }
+
+    @MainActor
+    public static func mergedMainMenuEntries(from menu: NSMenu?) -> [MainMenuShortcutEntry] {
+        guard let menu else {
+            return fallbackReservedMenuEntries
         }
-        return mainMenuEntries(in: mainMenu)
+        let scanned = mainMenuEntries(in: menu)
+        let scannedCombos = Set(scanned.map(\.combo))
+        let missingFallbacks = fallbackReservedMenuEntries.filter { !scannedCombos.contains($0.combo) }
+        return scanned + missingFallbacks
     }
 
     @MainActor
@@ -659,8 +699,11 @@ public struct ShortcutConflictDetector: Sendable {
         into entries: inout [MainMenuShortcutEntry]
     ) {
         for item in menu.items {
-            if !item.isHidden,
-               let combo = shortcutCombo(for: item, characterMap: characterMap) {
+            guard !item.isHidden else {
+                continue
+            }
+
+            if let combo = shortcutCombo(for: item, characterMap: characterMap) {
                 entries.append(
                     MainMenuShortcutEntry(
                         title: item.title,
@@ -1013,14 +1056,18 @@ public final class AppShortcutStore: ObservableObject {
                 return nil
             }
             if let data = stringValue.data(using: .utf8),
-               let decoded = try? JSONDecoder().decode(ShortcutKeyCombo.self, from: data) {
+               let decoded = try? JSONDecoder().decode(ShortcutKeyCombo.self, from: data),
+               decoded.isValidCustomShortcut,
+               decoded.supportsSwiftUIBinding {
                 return decoded
             }
             return action.defaultCombo
         }
 
         if let dataValue = rawObject as? Data {
-            if let decoded = try? JSONDecoder().decode(ShortcutKeyCombo.self, from: dataValue) {
+            if let decoded = try? JSONDecoder().decode(ShortcutKeyCombo.self, from: dataValue),
+               decoded.isValidCustomShortcut,
+               decoded.supportsSwiftUIBinding {
                 return decoded
             }
             return action.defaultCombo

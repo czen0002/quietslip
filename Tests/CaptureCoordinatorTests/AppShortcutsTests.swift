@@ -232,6 +232,31 @@ struct AppShortcutsTests {
         let keypadPlus = ShortcutKeyCombo(key: .keypadPlus, modifiers: [.command])
         #expect(keypadPlus.swiftUIKeyboardShortcut == nil)
         #expect(!keypadPlus.supportsSwiftUIBinding)
+
+        // SwiftUI KeyboardShortcut uses .custom localization
+        #expect(cmd1SwiftUI == SwiftUI.KeyboardShortcut("1", modifiers: .command, localization: .custom))
+
+        // Out-of-range carbonKeyCodes never trap and are rejected cleanly
+        let negativeKey = ShortcutKeyCombo(carbonKeyCode: -1, carbonModifiers: cmdKey)
+        #expect(!negativeKey.isValidCustomShortcut)
+        #expect(negativeKey.displayString == "")
+        #expect(negativeKey.swiftUIKeyboardShortcut == nil)
+        #expect(!negativeKey.supportsSwiftUIBinding)
+
+        let hugeKey = ShortcutKeyCombo(carbonKeyCode: 99_999, carbonModifiers: cmdKey)
+        #expect(!hugeKey.isValidCustomShortcut)
+        #expect(hugeKey.displayString == "")
+        #expect(hugeKey.swiftUIKeyboardShortcut == nil)
+        #expect(!hugeKey.supportsSwiftUIBinding)
+
+        let negativeJSON = Data("{\"carbonKeyCode\":-1,\"carbonModifiers\":\(cmdKey)}".utf8)
+        #expect(throws: DecodingError.self) {
+            _ = try JSONDecoder().decode(ShortcutKeyCombo.self, from: negativeJSON)
+        }
+        let hugeJSON = Data("{\"carbonKeyCode\":99999,\"carbonModifiers\":\(cmdKey)}".utf8)
+        #expect(throws: DecodingError.self) {
+            _ = try JSONDecoder().decode(ShortcutKeyCombo.self, from: hugeJSON)
+        }
     }
 
     // MARK: - 3. Store Scope Isolation & Three-State Persistence
@@ -329,6 +354,38 @@ struct AppShortcutsTests {
         #expect(reloaded.combo(for: .quickSave) == customQuickSave)
         #expect(reloaded.hasCustomOrDisabledBindings)
 
+        // Persisted out-of-range keyCodes and invalid non-global combos fall back safely to defaultCombo
+        let (corruptDefaults, corruptSuiteName) = try Self.makeIsolatedDefaults(prefix: "store.corrupt")
+        defer { corruptDefaults.removePersistentDomain(forName: corruptSuiteName) }
+
+        corruptDefaults.set(
+            Data("{\"carbonKeyCode\":-1,\"carbonModifiers\":\(cmdKey)}".utf8),
+            forKey: "justhighlights.shortcuts.openMainWindow"
+        )
+        corruptDefaults.set(
+            "{\"carbonKeyCode\":99999,\"carbonModifiers\":\(cmdKey)}",
+            forKey: "justhighlights.shortcuts.toggleSidebar"
+        )
+        corruptDefaults.set(
+            try JSONEncoder().encode(ShortcutKeyCombo(key: .a, modifiers: [])),
+            forKey: "justhighlights.shortcuts.toggleBoardMode"
+        )
+        corruptDefaults.set(
+            try JSONEncoder().encode(ShortcutKeyCombo(key: .keypad0, modifiers: [.command])),
+            forKey: "justhighlights.shortcuts.focusSearch"
+        )
+
+        let hardenedStore = AppShortcutStore(
+            defaults: corruptDefaults,
+            globalBacking: InMemoryGlobalShortcutBacking(),
+            conflictDetector: emptyDetector
+        )
+        #expect(hardenedStore.combo(for: .openMainWindow) == AppShortcutAction.openMainWindow.defaultCombo)
+        #expect(hardenedStore.combo(for: .toggleSidebar) == AppShortcutAction.toggleSidebar.defaultCombo)
+        #expect(hardenedStore.combo(for: .toggleBoardMode) == AppShortcutAction.toggleBoardMode.defaultCombo)
+        #expect(hardenedStore.combo(for: .focusSearch) == AppShortcutAction.focusSearch.defaultCombo)
+        #expect(!hardenedStore.hasCustomOrDisabledBindings)
+
         // resetAll restores all 8 actions to default and clears hasCustomOrDisabledBindings
         reloaded.set(customGlobal, for: .captureSilent)
         reloaded.resetAll()
@@ -418,14 +475,18 @@ struct AppShortcutsTests {
         #expect(store.conflicts[.focusSearch] == nil)
         #expect(store.conflicts.isEmpty)
 
-        // Direct scanConflicts detects internal collisions too
+        // Direct scanConflicts detects internal collisions too, and ignores disabled (nil) bindings
         var collidingBindings = store.bindings
         collidingBindings.updateValue(cmd1, forKey: .toggleBoardMode)
+        collidingBindings.updateValue(nil, forKey: .focusSearch)
+        collidingBindings.updateValue(nil, forKey: .openMainWindow)
         let scanned = detector.scanConflicts(for: collidingBindings)
         #expect(scanned[.toggleSidebar]?.contains(.appShortcut(.toggleBoardMode)) == true)
         #expect(scanned[.toggleBoardMode]?.contains(.appShortcut(.toggleSidebar)) == true)
+        #expect(scanned[.focusSearch] == nil)
+        #expect(scanned[.openMainWindow] == nil)
 
-        // registerManagedMenuTitles + mainMenuEntries(in:) sanity check
+        // registerManagedMenuTitles + mainMenuEntries(in:) + hidden submenu skipping + static fallback merging
         defer { ShortcutConflictDetector.registerManagedMenuTitles([:]) }
         ShortcutConflictDetector.registerManagedMenuTitles([
             .toggleSidebar: "Toggle Sidebar"
@@ -434,7 +495,7 @@ struct AppShortcutsTests {
         let rootMenu = NSMenu(title: "Main")
         let appSubmenuItem = NSMenuItem(title: "App", action: nil, keyEquivalent: "")
         let appSubmenu = NSMenu(title: "App")
-        let quitItem = NSMenuItem(title: "Quit JustHighlights", action: nil, keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 JustHighlights", action: nil, keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = [.command]
         let sidebarItem = NSMenuItem(title: "Toggle Sidebar", action: nil, keyEquivalent: "1")
         sidebarItem.keyEquivalentModifierMask = [.command]
@@ -446,13 +507,64 @@ struct AppShortcutsTests {
         appSubmenuItem.submenu = appSubmenu
         rootMenu.addItem(appSubmenuItem)
 
+        // Hidden parent submenu must be skipped completely (including its non-hidden children)
+        let hiddenParentItem = NSMenuItem(title: "Hidden Debug", action: nil, keyEquivalent: "")
+        hiddenParentItem.isHidden = true
+        let hiddenSubmenu = NSMenu(title: "Hidden Debug")
+        let hiddenChildItem = NSMenuItem(title: "Secret Action", action: nil, keyEquivalent: "k")
+        hiddenChildItem.keyEquivalentModifierMask = [.command]
+        hiddenSubmenu.addItem(hiddenChildItem)
+        hiddenParentItem.submenu = hiddenSubmenu
+        rootMenu.addItem(hiddenParentItem)
+
         let entries = ShortcutConflictDetector.mainMenuEntries(in: rootMenu)
-        #expect(entries.contains(MainMenuShortcutEntry(title: "Quit JustHighlights", combo: cmdQ, managedAction: nil)))
+        #expect(entries.contains(MainMenuShortcutEntry(title: "退出 JustHighlights", combo: cmdQ, managedAction: nil)))
         #expect(entries.contains(MainMenuShortcutEntry(title: "Toggle Sidebar", combo: cmd1, managedAction: .toggleSidebar)))
         #expect(entries.contains(MainMenuShortcutEntry(
             title: "Redo",
             combo: ShortcutKeyCombo(key: .z, modifiers: [.command, .shift]),
             managedAction: nil
         )))
+        #expect(!entries.contains { $0.title == "Secret Action" })
+
+        // Static fallback reserved menu entries when menu is nil
+        if NSApp?.mainMenu == nil {
+            #expect(ShortcutConflictDetector.liveMainMenuEntries() == ShortcutConflictDetector.fallbackReservedMenuEntries)
+        }
+        let nilMenuEntries = ShortcutConflictDetector.mergedMainMenuEntries(from: nil)
+        let nilMenuDetector = ShortcutConflictDetector(
+            systemShortcutsProvider: { [] },
+            mainMenuEntriesProvider: { nilMenuEntries }
+        )
+        let standardReservedCombos: [ShortcutKeyCombo] = [
+            ShortcutKeyCombo(key: .q, modifiers: [.command]),
+            ShortcutKeyCombo(key: .comma, modifiers: [.command]),
+            ShortcutKeyCombo(key: .w, modifiers: [.command]),
+            ShortcutKeyCombo(key: .h, modifiers: [.command]),
+            ShortcutKeyCombo(key: .h, modifiers: [.option, .command]),
+            ShortcutKeyCombo(key: .m, modifiers: [.command]),
+            ShortcutKeyCombo(key: .z, modifiers: [.command]),
+            ShortcutKeyCombo(key: .z, modifiers: [.shift, .command]),
+            ShortcutKeyCombo(key: .x, modifiers: [.command]),
+            ShortcutKeyCombo(key: .c, modifiers: [.command]),
+            ShortcutKeyCombo(key: .v, modifiers: [.command]),
+            ShortcutKeyCombo(key: .a, modifiers: [.command])
+        ]
+        for reserved in standardReservedCombos {
+            let validation = nilMenuDetector.validate(reserved, for: .toggleSidebar, currentBindings: store.bindings)
+            if case .blocked(.reservedMenuItem) = validation {
+                // expected
+            } else {
+                Issue.record("Expected \(reserved.displayString) to be blocked by static fallback reserved menu, got \(validation)")
+            }
+        }
+
+        // Merging live menu with static fallback keeps live localized title for ⌘Q and supplements missing entries like ⌥⌘H
+        let mergedEntries = ShortcutConflictDetector.mergedMainMenuEntries(from: rootMenu)
+        let mergedQuitEntries = mergedEntries.filter { $0.combo == cmdQ }
+        #expect(mergedQuitEntries.count == 1)
+        #expect(mergedQuitEntries.first?.title == "退出 JustHighlights")
+        let optCmdH = ShortcutKeyCombo(key: .h, modifiers: [.option, .command])
+        #expect(mergedEntries.contains { $0.combo == optCmdH && $0.managedAction == nil })
     }
 }
