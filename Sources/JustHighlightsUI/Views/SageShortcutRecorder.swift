@@ -203,10 +203,11 @@ internal final class SageShortcutRecorderNSView: NSView {
 
     private nonisolated(unsafe) var localEventMonitor: Any?
     private nonisolated(unsafe) var windowResignObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var windowBecomeKeyObserver: NSObjectProtocol?
     private nonisolated(unsafe) var hasAcquiredPause: Bool = false
 
     private let labelField: NSTextField
-    private let clearButton: NSButton
+    internal let clearButton: NSButton
     private var labelTrailingConstraint: NSLayoutConstraint?
 
     internal init(
@@ -237,6 +238,7 @@ internal final class SageShortcutRecorderNSView: NSView {
     deinit {
         let monitor = localEventMonitor
         let resignObserver = windowResignObserver
+        let becomeKeyObserver = windowBecomeKeyObserver
         let heldPause = hasAcquiredPause
         let coordinator = pauseCoordinator
 
@@ -245,6 +247,9 @@ internal final class SageShortcutRecorderNSView: NSView {
         }
         if let resignObserver {
             NotificationCenter.default.removeObserver(resignObserver)
+        }
+        if let becomeKeyObserver {
+            NotificationCenter.default.removeObserver(becomeKeyObserver)
         }
         if heldPause {
             if Thread.isMainThread {
@@ -322,6 +327,10 @@ internal final class SageShortcutRecorderNSView: NSView {
             NotificationCenter.default.removeObserver(existingObserver)
             windowResignObserver = nil
         }
+        if let existingBecomeObserver = windowBecomeKeyObserver {
+            NotificationCenter.default.removeObserver(existingBecomeObserver)
+            windowBecomeKeyObserver = nil
+        }
 
         guard let window else {
             canBecomeKey = false
@@ -329,10 +338,7 @@ internal final class SageShortcutRecorderNSView: NSView {
             return
         }
 
-        canBecomeKey = false
-        DispatchQueue.main.async { [weak self] in
-            self?.canBecomeKey = true
-        }
+        suppressInitialKeyViewFocus()
 
         windowResignObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification,
@@ -347,6 +353,23 @@ internal final class SageShortcutRecorderNSView: NSView {
             } else {
                 Task { @MainActor [weak self] in
                     self?.handleWindowDidResignKey()
+                }
+            }
+        }
+
+        windowBecomeKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: window,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self.handleWindowDidBecomeKey()
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleWindowDidBecomeKey()
                 }
             }
         }
@@ -646,11 +669,12 @@ internal final class SageShortcutRecorderNSView: NSView {
             labelField.stringValue = L10n.ShortcutRecorder.recordPlaceholder(language: language)
         }
 
-        clearButton.isHidden = !hasBinding
+        let showsClear = !isRecording && hasBinding
+        clearButton.isHidden = !showsClear
         let clearLabel = L10n.ShortcutRecorder.clearAccessibilityLabel(language: language)
         clearButton.setAccessibilityLabel(clearLabel)
         clearButton.toolTip = clearLabel
-        labelTrailingConstraint?.constant = hasBinding ? -24 : -8
+        labelTrailingConstraint?.constant = showsClear ? -24 : -8
 
         setAccessibilityLabel(action.localizedTitle(language: language))
 
@@ -717,6 +741,19 @@ internal final class SageShortcutRecorderNSView: NSView {
         resignFocus()
     }
 
+    private func handleWindowDidBecomeKey() {
+        suppressInitialKeyViewFocus()
+    }
+
+    private func suppressInitialKeyViewFocus() {
+        guard !isRecording, !isPresentingAlert else { return }
+        canBecomeKey = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window != nil else { return }
+            self.canBecomeKey = true
+        }
+    }
+
     private func resignFocus() {
         if let window, window.firstResponder === self {
             window.makeFirstResponder(nil)
@@ -745,7 +782,7 @@ internal final class SageShortcutRecorderNSView: NSView {
         refreshPresentation()
     }
 
-    private func runNativeAlert(for kind: RecorderAlertKind) -> RecorderAlertDecision {
+    internal func makeNativeAlert(for kind: RecorderAlertKind) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
 
@@ -756,8 +793,6 @@ internal final class SageShortcutRecorderNSView: NSView {
                 language: language
             )
             alert.addButton(withTitle: L10n.ShortcutRecorder.alertRecordAgainButton(language: language))
-            _ = alert.runModal()
-            return .cancel
 
         case .menuConflict(let menuTitle):
             alert.messageText = L10n.ShortcutRecorder.alertMenuConflictTitle(
@@ -765,15 +800,33 @@ internal final class SageShortcutRecorderNSView: NSView {
                 language: language
             )
             alert.addButton(withTitle: L10n.ShortcutRecorder.alertRecordAgainButton(language: language))
-            _ = alert.runModal()
-            return .cancel
 
         case .systemConflict:
             alert.messageText = L10n.ShortcutRecorder.alertSystemConflictTitle(language: language)
             alert.informativeText = L10n.ShortcutRecorder.alertSystemConflictMessage(language: language)
-            alert.addButton(withTitle: L10n.App.cancel(language: language))
+            alert.addButton(withTitle: L10n.ShortcutRecorder.alertRecordAgainButton(language: language))
             alert.addButton(withTitle: L10n.ShortcutRecorder.alertUseAnywayButton(language: language))
-            let response = alert.runModal()
+        }
+
+        return alert
+    }
+
+    private func runNativeAlert(for kind: RecorderAlertKind) -> RecorderAlertDecision {
+        let alert = makeNativeAlert(for: kind)
+        let response: NSApplication.ModalResponse
+        if let window, let app = NSApp {
+            alert.beginSheetModal(for: window) { modalResponse in
+                app.stopModal(withCode: modalResponse)
+            }
+            response = app.runModal(for: window)
+        } else {
+            response = alert.runModal()
+        }
+
+        switch kind {
+        case .appConflict, .menuConflict:
+            return .cancel
+        case .systemConflict:
             return response == .alertSecondButtonReturn ? .useAnyway : .cancel
         }
     }

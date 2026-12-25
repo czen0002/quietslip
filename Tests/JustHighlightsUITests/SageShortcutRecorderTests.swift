@@ -64,6 +64,7 @@ struct SageShortcutRecorderTests {
         recorder.beginRecording()
         #expect(recorder.isRecording == true)
         #expect(KeyboardShortcuts.isEnabled == false)
+        #expect(recorder.isClearButtonVisible == false)
         #expect(recorder.displayedText == L10n.ShortcutRecorder.pressPlaceholder(language: .en))
 
         // Escape cancels recording and keeps existing binding
@@ -71,6 +72,7 @@ struct SageShortcutRecorderTests {
         let escapeResult = recorder.handleKeyEvent(escapeEvent)
         #expect(escapeResult == nil)
         #expect(recorder.isRecording == false)
+        #expect(recorder.isClearButtonVisible == true)
         #expect(KeyboardShortcuts.isEnabled == true)
         #expect(store.combo(for: .toggleSidebar) == ShortcutKeyCombo(key: .one, modifiers: [.command]))
 
@@ -371,6 +373,210 @@ struct SageShortcutRecorderTests {
         }
         #expect(AppShortcutAction.toggleSidebar.localizedTitle(language: .en) == "Toggle Sidebar")
         #expect(AppShortcutAction.toggleBoardMode.localizedTitle(language: .zhHans) == "切换聚焦看板")
+    }
+
+    @Test("Modal alert resign-key re-entrancy preserves pause while cancelling and cleanly releases on useAnyway")
+    func modalAlertResignKeyReentrancyPreservesPauseAndResumesCleanly() throws {
+        let previousEnabled = KeyboardShortcuts.isEnabled
+        KeyboardShortcuts.isEnabled = true
+        defer {
+            KeyboardShortcuts.isEnabled = previousEnabled
+        }
+
+        let cmdSpace = ShortcutKeyCombo(key: .space, modifiers: [.command])
+        let detector = ShortcutConflictDetector(
+            systemShortcutsProvider: { [cmdSpace] },
+            mainMenuEntriesProvider: { [] }
+        )
+        let store = AppShortcutStore.makeEphemeralDefault(conflictDetector: detector)
+        let coordinator = ShortcutRecordingPauseCoordinator()
+        let window = makeHostWindow()
+        let recorder = SageShortcutRecorderNSView(
+            action: .toggleSidebar,
+            store: store,
+            language: .en,
+            pauseCoordinator: coordinator
+        )
+        window.contentView?.addSubview(recorder)
+        defer {
+            recorder.endRecording()
+            recorder.removeFromSuperview()
+            window.close()
+        }
+
+        var nextDecision: RecorderAlertDecision = .cancel
+        recorder.onAlertPresentation = { _ in
+            // Simulate modal alert causing host window to resign key mid-presentation
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+            return nextDecision
+        }
+
+        recorder.beginRecording()
+        #expect(coordinator.activePauseCount == 1)
+        #expect(KeyboardShortcuts.isEnabled == false)
+
+        // Cancel: resign-key during alert must NOT end recording or drop pause count
+        let cmdSpaceEvent = try makeKeyEvent(keyCode: kVK_Space, modifiers: [.command], characters: " ", window: window)
+        _ = recorder.handleKeyEvent(cmdSpaceEvent)
+        #expect(recorder.isRecording == true)
+        #expect(coordinator.activePauseCount == 1)
+        #expect(KeyboardShortcuts.isEnabled == false)
+        #expect(store.combo(for: .toggleSidebar) == ShortcutKeyCombo(key: .one, modifiers: [.command]))
+
+        // Use Anyway: resign-key during alert followed by useAnyway saves and releases pause 1 -> 0
+        nextDecision = .useAnyway
+        _ = recorder.handleKeyEvent(cmdSpaceEvent)
+        #expect(recorder.isRecording == false)
+        #expect(coordinator.activePauseCount == 0)
+        #expect(KeyboardShortcuts.isEnabled == true)
+        #expect(store.combo(for: .toggleSidebar) == cmdSpace)
+    }
+
+    @Test("Clear button click while idle does not start recording, and cross-window mouseUp ends recording even at overlapping coordinates")
+    func clearButtonClickWhileIdleAndCrossWindowMouseUpHandling() throws {
+        let previousEnabled = KeyboardShortcuts.isEnabled
+        KeyboardShortcuts.isEnabled = true
+        defer {
+            KeyboardShortcuts.isEnabled = previousEnabled
+        }
+
+        let store = AppShortcutStore.makeEphemeralDefault()
+        let coordinator = ShortcutRecordingPauseCoordinator()
+        let windowA = makeHostWindow()
+        let windowB = makeHostWindow()
+        let recorder = SageShortcutRecorderNSView(
+            action: .toggleSidebar,
+            store: store,
+            language: .en,
+            pauseCoordinator: coordinator
+        )
+        recorder.frame = NSRect(x: 0, y: 0, width: 140, height: 28)
+        windowA.contentView?.addSubview(recorder)
+        windowA.contentView?.layoutSubtreeIfNeeded()
+        defer {
+            recorder.endRecording()
+            recorder.removeFromSuperview()
+            windowA.close()
+            windowB.close()
+        }
+
+        // Clicking clearButton's frame while idle must not start recording
+        let clearCenterInRecorder = NSPoint(
+            x: recorder.clearButton.frame.midX,
+            y: recorder.clearButton.frame.midY
+        )
+        let clearCenterInWindow = recorder.convert(clearCenterInRecorder, to: nil)
+        let clearMouseDown = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: clearCenterInWindow,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: windowA.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: 1
+            )
+        )
+        recorder.mouseDown(with: clearMouseDown)
+        #expect(recorder.isRecording == false)
+        #expect(coordinator.activePauseCount == 0)
+        #expect(KeyboardShortcuts.isEnabled == true)
+
+        recorder.clearButton.performClick(nil)
+        #expect(store.combo(for: .toggleSidebar) == nil)
+        #expect(recorder.isRecording == false)
+
+        // Cross-window mouseUp ends recording even when locationInWindow falls numerically inside recorder.bounds
+        store.set(ShortcutKeyCombo(key: .one, modifiers: [.command]), for: .toggleSidebar)
+        recorder.beginRecording()
+        #expect(recorder.isRecording == true)
+        #expect(coordinator.activePauseCount == 1)
+
+        let otherWindowClick = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: NSPoint(x: 50, y: 14),
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: windowB.windowNumber,
+                context: nil,
+                eventNumber: 2,
+                clickCount: 1,
+                pressure: 1
+            )
+        )
+        let result = recorder.handleKeyEvent(otherWindowClick)
+        #expect(result != nil)
+        #expect(recorder.isRecording == false)
+        #expect(coordinator.activePauseCount == 0)
+        #expect(KeyboardShortcuts.isEnabled == true)
+    }
+
+    @Test("Window didBecomeKey transiently suppresses initial focus when idle and restores after main run loop drains")
+    func windowDidBecomeKeyTransientlySuppressesInitialFocusWhenIdle() async throws {
+        let previousEnabled = KeyboardShortcuts.isEnabled
+        KeyboardShortcuts.isEnabled = true
+        defer {
+            KeyboardShortcuts.isEnabled = previousEnabled
+        }
+
+        let store = AppShortcutStore.makeEphemeralDefault()
+        let window = makeHostWindow()
+        let recorder = SageShortcutRecorderNSView(
+            action: .toggleSidebar,
+            store: store,
+            language: .en
+        )
+        window.contentView?.addSubview(recorder)
+        defer {
+            recorder.endRecording()
+            recorder.removeFromSuperview()
+            window.close()
+        }
+
+        // Initial attach suppresses focus transiently, then restores on next main queue turn
+        #expect(recorder.canBecomeKeyView == false)
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(recorder.canBecomeKeyView == true)
+
+        // Reopening (didBecomeKey) while idle suppresses focus transiently again
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        #expect(recorder.canBecomeKeyView == false)
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(recorder.canBecomeKeyView == true)
+
+        // While actively recording, didBecomeKey does not suppress canBecomeKeyView
+        recorder.beginRecording()
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        #expect(recorder.canBecomeKeyView == true)
+    }
+
+    @Test("Native conflict alerts use Record Again and Use Anyway localized buttons")
+    func nativeAlertBuildersUseExpectedLocalizedButtons() {
+        let store = AppShortcutStore.makeEphemeralDefault()
+        let recorder = SageShortcutRecorderNSView(
+            action: .toggleSidebar,
+            store: store,
+            language: .en
+        )
+
+        let systemAlert = recorder.makeNativeAlert(for: .systemConflict)
+        #expect(systemAlert.buttons.map(\.title) == [
+            L10n.ShortcutRecorder.alertRecordAgainButton(language: .en),
+            L10n.ShortcutRecorder.alertUseAnywayButton(language: .en)
+        ])
+
+        let appAlert = recorder.makeNativeAlert(for: .appConflict(.toggleBoardMode))
+        #expect(appAlert.buttons.map(\.title) == [
+            L10n.ShortcutRecorder.alertRecordAgainButton(language: .en)
+        ])
+
+        let menuAlert = recorder.makeNativeAlert(for: .menuConflict("Quit JustHighlights"))
+        #expect(menuAlert.buttons.map(\.title) == [
+            L10n.ShortcutRecorder.alertRecordAgainButton(language: .en)
+        ])
     }
 
     // MARK: - Helpers
