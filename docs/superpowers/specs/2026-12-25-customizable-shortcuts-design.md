@@ -19,7 +19,7 @@
 | --- | --- | --- | --- | --- |
 | `⌥⇧H` | 全局 | 静默快存 | 全局拦截前台应用；US 键盘默认输入 `Ó`；编辑器插件、设计软件、窗口管理工具常占 `⌥⇧` | 已支持自定义，但缺应用内互撞检测与状态提示 |
 | `⌥⇧N` | 全局 | 捕获并批注 | 全局拦截前台应用；US 键盘默认死键 `˜`；笔记/待办应用全局快速新建 | 已支持自定义，但缺应用内互撞检测与状态提示 |
-| `⌘⌥S` | 应用内 | 显示 / 隐藏侧边栏 | 易被截图/划词/启动器等全局热键抢占；与编辑器「全部保存」习惯冲突 | 硬编码，不可自定义 |
+| `⌘⌥S`（本次默认调整为 `⌘1`） | 应用内 | 显示 / 隐藏侧边栏 | 原 `⌘⌥S` 易被截图/划词/启动器等全局热键抢占，且与编辑器「全部保存」冲突；改为默认 `⌘1` 与 `⌘0`（主窗口）、`⌘2`（看板）形成连续数字序列 | 硬编码，不可自定义 |
 | `⌘0` | 应用内 | 打开主窗口 | 与窗口管理/启动器工具或「重置缩放 100%」习惯冲突 | 硬编码，不可自定义 |
 | `⌘2` | 应用内 | 切换列表 / 聚焦看板 | 易被全局工作区/窗口切换热键或标签页切换习惯冲突 | 硬编码，不可自定义 |
 | `⇧⌘↩` | 浮窗内 | 快速批注：保存并查看 | 浮窗位于其他应用之上，易与全局效率工具或输入法扩展冲突 | 硬编码，不可自定义 |
@@ -91,7 +91,7 @@ public enum AppShortcutAction: String, CaseIterable, Identifiable, Hashable, Sen
 | `.captureSilent` | `.global` | `⌥⇧H` |
 | `.captureWithNote` | `.global` | `⌥⇧N` |
 | `.openMainWindow` | `.appWindow` | `⌘0` |
-| `.toggleSidebar` | `.appWindow` | `⌘⌥S` |
+| `.toggleSidebar` | `.appWindow` | `⌘1`（原 `⌘⌥S`） |
 | `.toggleBoardMode` | `.appWindow` | `⌘2` |
 | `.focusSearch` | `.appWindow` | `⌘F` |
 | `.quickSave` | `.modalPanel` | `⌘↩` |
@@ -106,7 +106,7 @@ public enum AppShortcutAction: String, CaseIterable, Identifiable, Hashable, Sen
   - `carbonModifiers: Int`（初始化时归一化，仅保留 `.command`、`.option`、`.control`、`.shift` 四个有效修饰键，剔除 `.capsLock`、`.numericPad`、`.function` 等瞬态位）
 - 核心能力：
   1. `init(key: KeyboardShortcuts.Key, modifiers: NSEvent.ModifierFlags)` / `init?(event: NSEvent)` / `init(shortcut: KeyboardShortcuts.Shortcut)` / `var keyboardShortcutValue: KeyboardShortcuts.Shortcut`
-  2. `@MainActor var displayString: String`：委托 `KeyboardShortcuts.Shortcut.description` 生成符合当前键盘布局的符号串（如 `⌘⌥S`、`⇧⌘↩`）。
+  2. `@MainActor var displayString: String`：委托 `KeyboardShortcuts.Shortcut.description` 生成符合当前键盘布局的符号串（如 `⌘1`、`⇧⌘↩`）。
   3. `@MainActor var swiftUIKeyboardShortcut: SwiftUI.KeyboardShortcut?`：用于 SwiftUI `Commands` 与按钮 `.keyboardShortcut(...)`。支持字母/数字键及特殊键（`Return`、`Escape`、`Delete`、`Tab`、`Space`、方向键、`F1–F20` 等；无法映射到 `SwiftUI.KeyEquivalent` 的小键盘专用键返回 `nil` 并在录制器中进行拦截或归一化）。
   4. `func matches(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) -> Bool`：
      - 对 `modifierFlags` 做同样的 4 键交集归一化；
@@ -202,13 +202,13 @@ public enum ShortcutValidationResult: Equatable, Sendable {
 ### 5.1 交互状态机
 
 - **空闲态（Idle）**：
-  - 有绑定值：居中展示等宽字体键位符号（如 `⌘⌥S`），右侧展示 `×` 清除按钮；
+  - 有绑定值：居中展示等宽字体键位符号（如 `⌘1`），右侧展示 `×` 清除按钮；
   - 已清空（`nil`）：居中展示占位提示（`点击录制` / `Record Shortcut`），隐藏 `×` 按钮；
   - 若当前动作存在冲突（`!conflicts.isEmpty`）：空闲态边框使用警示描边或柔和提示，与行下琥珀色警示条呼应。
 - **录制态（Recording）**：
   - 点击控件获取第一响应者（`makeFirstResponder`），边框高亮为 `SageColors.primary`，文字切为占位提示（`请按快捷键…` / `Press Shortcut…`）；
   - 立刻设置 `KeyboardShortcuts.isPaused = true`（暂停全局热键响应），并启动 `NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseUp, .rightMouseUp])`：
-    - 由于本地事件监视器先于 `NSMenu.performKeyEquivalent` 与 SwiftUI `.keyboardShortcut` 执行，录制 `⌘F`、`⌘0`、`⌘⌥S`、`⌘2`、`⌘↩`、`⇧⌘↩` 时**完全不会触发应用自身功能**；
+    - 由于本地事件监视器先于 `NSMenu.performKeyEquivalent` 与 SwiftUI `.keyboardShortcut` 执行，录制 `⌘F`、`⌘0`、`⌘1`、`⌘2`、`⌘↩`、`⇧⌘↩` 时**完全不会触发应用自身功能**；
     - 按 `Esc`（无修饰键）：退出录制态，不修改当前绑定；
     - 按 `Tab`（无修饰键）：退出录制态并放行事件以切换焦点；
     - 按 `⌫` / `⌦`（无修饰键）：清空绑定（`store.set(nil, for: action)`）并退出录制态；
@@ -244,7 +244,7 @@ public enum ShortcutValidationResult: Equatable, Sendable {
      - 捕获并批注（默认 `⌥⇧N`）
   2. **主窗口与导航**（副标题说明：仅在 JustHighlights 主窗口生效）：
      - 打开主窗口（默认 `⌘0`）
-     - 显示 / 隐藏侧边栏（默认 `⌘⌥S`）
+     - 显示 / 隐藏侧边栏（默认 `⌘1`）
      - 切换列表 / 聚焦看板（默认 `⌘2`）
      - 聚焦搜索框（默认 `⌘F`）
   3. **浮窗与弹窗**（副标题说明：在快速批注浮窗与快速编辑弹窗中生效）：
