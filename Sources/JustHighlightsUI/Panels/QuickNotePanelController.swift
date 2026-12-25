@@ -25,14 +25,11 @@ private final class QuickNotePanel: NSPanel {
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         title = L10n.QuickNote.windowTitle()
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        titlebarSeparatorStyle = .none
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
@@ -47,9 +44,6 @@ private final class QuickNotePanel: NSPanel {
             width: CGFloat.greatestFiniteMagnitude,
             height: CGFloat.greatestFiniteMagnitude
         )
-        standardWindowButton(.closeButton)?.isHidden = true
-        standardWindowButton(.miniaturizeButton)?.isHidden = true
-        standardWindowButton(.zoomButton)?.isHidden = true
     }
 
     override var canBecomeKey: Bool { true }
@@ -386,7 +380,6 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         .environment(\.appLanguage, language)
 
         let hostingView = NSHostingView(rootView: rootView)
-        hostingView.safeAreaRegions = []
         hostingView.sizingOptions = [.intrinsicContentSize]
         hostingView.frame = NSRect(
             origin: .zero,

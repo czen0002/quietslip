@@ -448,6 +448,61 @@ struct FloatingPanelsRedesignTests {
 
     // MARK: - Live QuickNotePanel Safe-Area, Clamping & Dynamic Resize Regressions
 
+    @Test("Live QuickNotePanel uses borderless style mask with zero chrome delta, zero safe-area insets, and stable height across layout cycles")
+    func liveQuickNotePanelUsesBorderlessStyleMaskAndStaysHeightStableAcrossLayoutCycles() throws {
+        _ = NSApplication.shared
+        let controller = QuickNotePanelController()
+        defer { controller.dismiss() }
+
+        let baseOrigin = NSScreen.main?.visibleFrame.origin ?? NSPoint(x: 100, y: 100)
+        let standardFrame = NSRect(origin: baseOrigin, size: NSSize(width: 1440, height: 900))
+        controller.visibleFrameProvider = { _ in standardFrame }
+
+        let (detail, tags) = makeRichQuickNoteDetail(longQuote: false)
+        controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+
+        let panel = try #require(controller.currentPanel)
+        let contentView = try #require(panel.contentView)
+        renderWindow(panel)
+
+        #expect(panel.styleMask == .borderless)
+        #expect(!panel.styleMask.contains(.titled))
+        #expect(!panel.styleMask.contains(.closable))
+        #expect(!panel.styleMask.contains(.fullSizeContentView))
+
+        let contentRect = NSRect(
+            origin: .zero,
+            size: NSSize(
+                width: QuickNotePanelController.panelWidth,
+                height: QuickNotePanelController.defaultPanelHeight
+            )
+        )
+        #expect(panel.frameRect(forContentRect: contentRect).size == contentRect.size)
+
+        let insets = contentView.safeAreaInsets
+        #expect(insets.top == 0)
+        #expect(insets.bottom == 0)
+        #expect(insets.left == 0)
+        #expect(insets.right == 0)
+
+        #expect(panel.canBecomeKey == true)
+        #expect(panel.canBecomeMain == false)
+        #expect(panel.isMovableByWindowBackground == true)
+
+        let baselineHeight = panel.frame.height
+        for _ in 0..<6 {
+            contentView.needsLayout = true
+            contentView.needsUpdateConstraints = true
+            panel.layoutIfNeeded()
+            panel.displayIfNeeded()
+            renderWindow(panel)
+            #expect(
+                abs(panel.frame.height - baselineHeight) <= 0.5,
+                "Expected QuickNotePanel frame height to remain stable at \(baselineHeight)pt across layout/display cycles, got \(panel.frame.height)pt"
+            )
+        }
+    }
+
     @Test("Live QuickNotePanel clears titlebar safe-area inset so header sits flush at top and close button dismisses")
     func liveQuickNotePanelHasNoTitlebarSafeAreaGapAndCloseButtonWorks() throws {
         _ = NSApplication.shared
