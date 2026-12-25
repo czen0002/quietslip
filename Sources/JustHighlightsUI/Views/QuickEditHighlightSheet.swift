@@ -79,9 +79,7 @@ public struct QuickEditHighlightSheet: View {
     // MARK: - Sections
 
     private var headerSection: some View {
-        let closeShape = RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-
-        return HStack(spacing: SageSpacing.gutterMD) {
+        HStack(spacing: SageSpacing.gutterMD) {
             RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
                 .fill(SageColors.primary)
                 .frame(width: 32, height: 32)
@@ -96,32 +94,13 @@ public struct QuickEditHighlightSheet: View {
                     .sageText(.titleMd, color: SageColors.onSurface)
                     .lineLimit(1)
 
-                HStack(spacing: SageSpacing.gutterXS) {
-                    Text(detail.source.title)
-                        .sageText(.labelSm, color: SageColors.onSurfaceVariant)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    Text("· \(Self.formatTimestamp(detail.highlight.createdAt))")
-                        .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                Text(detail.source.title)
+                    .sageText(.labelSm, color: SageColors.onSurfaceVariant)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
 
-            Spacer(minLength: SageSpacing.gutterSM)
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .buttonStyle(SageIconButtonStyle(size: 32))
-            .background(closeShape.fill(SageColors.surfaceContainerLowest))
-            .overlay(closeShape.strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline))
-            .help(Text(verbatim: L10n.App.close(language: language)))
-            .accessibilityLabel(Text(verbatim: L10n.App.close(language: language)))
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterLG)
@@ -347,16 +326,5 @@ public struct QuickEditHighlightSheet: View {
         guard canSave else { return }
         onSave(quoteDraft, noteDraft, tagNamesDraft)
         dismiss()
-    }
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter
-    }()
-
-    private static func formatTimestamp(_ date: Date) -> String {
-        dateFormatter.string(from: date)
     }
 }

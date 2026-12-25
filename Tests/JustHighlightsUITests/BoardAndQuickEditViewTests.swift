@@ -278,6 +278,113 @@ struct BoardAndQuickEditViewTests {
             #expect(rendered.contains(L10n.QuickEdit.saveChanges(language: lang)))
             #expect(rendered.contains("#workflow"))
             #expect(rendered.contains("#typography"))
+            #expect(
+                !rendered.contains { $0.hasPrefix("· ") },
+                "Expected QuickEditHighlightSheet header not to render a '· ' timestamp separator in \(lang.rawValue)"
+            )
+            #expect(
+                !rendered.contains {
+                    $0.range(of: #"\d{4}-\d{2}-\d{2} \d{2}:\d{2}"#, options: .regularExpression) != nil
+                },
+                "Expected QuickEditHighlightSheet header not to render a formatted timestamp in \(lang.rawValue)"
+            )
+        }
+    }
+
+    @Test("QuickEditHighlightSheet has no header close button and footer Cancel/Save actions remain interactive")
+    func quickEditHighlightSheetHasNoHeaderCloseButtonAndFooterActionsRemainInteractive() throws {
+        let (detail, availableTags) = makeSampleDetailAndTags()
+
+        for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
+            var saveCallCount = 0
+            let sheet = QuickEditHighlightSheet(
+                detail: detail,
+                availableTags: availableTags
+            ) { _, _, _ in
+                saveCallCount += 1
+            }
+
+            let window = makeHostedWindow(
+                rootView: sheet.environment(\.appLanguage, lang),
+                size: NSSize(width: 560, height: 640)
+            )
+            defer { window.close() }
+
+            let contentView = try #require(window.contentView)
+            let contentBounds = contentView.convert(contentView.bounds, to: nil)
+            let actionProxies = hostedActionProxies(in: window)
+
+            let headerProxies = actionProxies.filter { view in
+                let frame = view.convert(view.bounds, to: nil)
+                return frame.maxY > contentView.bounds.maxY - 72
+            }
+            #expect(
+                headerProxies.isEmpty,
+                "Expected zero interactive button proxies in QuickEditHighlightSheet top header band in \(lang.rawValue), found \(headerProxies.count)"
+            )
+
+            let footerProxies = actionProxies
+                .filter { view in
+                    let frame = view.convert(view.bounds, to: nil)
+                    return frame.minY < 64
+                }
+                .sorted { lhs, rhs in
+                    lhs.convert(lhs.bounds, to: nil).minX < rhs.convert(rhs.bounds, to: nil).minX
+                }
+            #expect(
+                footerProxies.count == 2,
+                "Expected exactly 2 interactive footer action proxies (Cancel and Save Changes) in \(lang.rawValue), found \(footerProxies.count)"
+            )
+
+            if footerProxies.count == 2 {
+                let cancelProxy = footerProxies[0]
+                let saveProxy = footerProxies[1]
+                let cancelFrame = cancelProxy.convert(cancelProxy.bounds, to: nil)
+                let saveFrame = saveProxy.convert(saveProxy.bounds, to: nil)
+
+                #expect(
+                    contentBounds.contains(cancelFrame),
+                    "Expected Cancel button \(cancelFrame) to be strictly inside \(contentBounds) in \(lang.rawValue)"
+                )
+                #expect(
+                    contentBounds.contains(saveFrame),
+                    "Expected Save Changes button \(saveFrame) to be strictly inside \(contentBounds) in \(lang.rawValue)"
+                )
+                #expect(
+                    cancelFrame.maxX < saveFrame.minX,
+                    "Expected Cancel button to be to the left of Save Changes in \(lang.rawValue)"
+                )
+
+                #expect(window.isVisible == true)
+                clickViewCenter(cancelProxy, in: window)
+                renderWindow(window)
+                #expect(saveCallCount == 0, "Clicking Cancel must not invoke onSave in \(lang.rawValue)")
+                #expect(window.isVisible == false, "Clicking Cancel must dismiss the hosted sheet in \(lang.rawValue)")
+            }
+        }
+
+        // Verify clicking Save Changes in a fresh hosted sheet triggers onSave
+        var saveCallCount = 0
+        let saveSheet = QuickEditHighlightSheet(
+            detail: detail,
+            availableTags: availableTags
+        ) { _, _, _ in
+            saveCallCount += 1
+        }
+        let saveWindow = makeHostedWindow(
+            rootView: saveSheet.environment(\.appLanguage, .en),
+            size: NSSize(width: 560, height: 640)
+        )
+        defer { saveWindow.close() }
+
+        let saveFooterProxies = hostedActionProxies(in: saveWindow)
+            .filter { $0.convert($0.bounds, to: nil).minY < 64 }
+            .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        #expect(saveFooterProxies.count == 2)
+        if saveFooterProxies.count == 2 {
+            clickViewCenter(saveFooterProxies[1], in: saveWindow)
+            renderWindow(saveWindow)
+            #expect(saveCallCount == 1, "Clicking Save Changes must invoke onSave")
         }
     }
 
@@ -555,22 +662,24 @@ struct BoardAndQuickEditViewTests {
         return result
     }
 
+    private func hostedActionProxies(in window: NSWindow) -> [NSView] {
+        guard let rootView = window.contentView else { return [] }
+        return descendants(of: rootView, matching: NSView.self).filter { view in
+            (String(describing: type(of: view)).contains("KeyViewProxy") || view is NSButton)
+                && view.bounds.width > 0
+                && view.bounds.height > 0
+        }
+    }
+
     private func hostedBottomRightActionProxy(in window: NSWindow) -> NSView? {
-        guard let rootView = window.contentView else { return nil }
-        return descendants(of: rootView, matching: NSView.self)
-            .filter { view in
-                (String(describing: type(of: view)).contains("KeyViewProxy") || view is NSButton)
-                    && view.bounds.width > 0
-                    && view.bounds.height > 0
+        hostedActionProxies(in: window).max { lhs, rhs in
+            let lhsFrame = lhs.convert(lhs.bounds, to: nil)
+            let rhsFrame = rhs.convert(rhs.bounds, to: nil)
+            if abs(lhsFrame.minY - rhsFrame.minY) > 10 {
+                return lhsFrame.minY > rhsFrame.minY
             }
-            .max { lhs, rhs in
-                let lhsFrame = lhs.convert(lhs.bounds, to: nil)
-                let rhsFrame = rhs.convert(rhs.bounds, to: nil)
-                if abs(lhsFrame.minY - rhsFrame.minY) > 10 {
-                    return lhsFrame.minY > rhsFrame.minY
-                }
-                return lhsFrame.maxX < rhsFrame.maxX
-            }
+            return lhsFrame.maxX < rhsFrame.maxX
+        }
     }
 
     private func clickViewCenter(_ view: NSView, in window: NSWindow) {
