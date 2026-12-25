@@ -699,13 +699,15 @@ struct MainWindowContentView: View {
     }
 
     private var trailingCommandControls: some View {
+        let searchShortcut = shortcutStore.displayString(for: .focusSearch)
+            .flatMap { $0.isEmpty ? nil : $0 }
         let boardShortcut = shortcutStore.displayString(for: .toggleBoardMode)
 
         return HStack(spacing: SageSpacing.gutterSM) {
             SageSearchField(
                 placeholder: L10n.MainWindow.searchPlaceholder(language: language),
                 text: $vm.searchQuery,
-                shortcutHint: shortcutStore.displayString(for: .focusSearch),
+                shortcutHint: searchShortcut,
                 isFocused: $isSearchFocused
             )
             .frame(minWidth: 150, idealWidth: 184, maxWidth: 184)

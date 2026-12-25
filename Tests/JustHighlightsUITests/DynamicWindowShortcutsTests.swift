@@ -162,6 +162,87 @@ struct DynamicWindowShortcutsTests {
         }
     }
 
+    @Test("Switching language keeps all 4 window shortcuts recognized as managed even when NSMenu still holds previous-language titles")
+    func switchingLanguageRetainsManagedMenuRecognitionForStaleMenuTitles() throws {
+        defer { ShortcutConflictDetector.registerManagedMenuTitles([:]) }
+
+        let englishTitles = AppState.managedWindowCommandTitles(for: .en)
+        let staleEnglishMenu = makeSimulatedMainMenu(
+            openMainWindowTitle: try #require(englishTitles[.openMainWindow]),
+            toggleSidebarTitle: try #require(englishTitles[.toggleSidebar]),
+            toggleBoardModeTitle: try #require(englishTitles[.toggleBoardMode]),
+            focusSearchTitle: try #require(englishTitles[.focusSearch])
+        )
+
+        let zhHansTitles = AppState.managedWindowCommandTitles(for: .zhHans)
+        let staleZhHansMenu = makeSimulatedMainMenu(
+            openMainWindowTitle: try #require(zhHansTitles[.openMainWindow]),
+            toggleSidebarTitle: try #require(zhHansTitles[.toggleSidebar]),
+            toggleBoardModeTitle: try #require(zhHansTitles[.toggleBoardMode]),
+            focusSearchTitle: try #require(zhHansTitles[.focusSearch])
+        )
+
+        let staleMenuDetector = ShortcutConflictDetector(
+            systemShortcutsProvider: { [] },
+            mainMenuEntriesProvider: { ShortcutConflictDetector.mainMenuEntries(in: staleEnglishMenu) }
+        )
+        let store = AppShortcutStore.makeEphemeralDefault(conflictDetector: staleMenuDetector)
+        let (appState, cleanup) = try makeAppState(shortcutStore: store)
+        defer { cleanup() }
+
+        let cmd0 = ShortcutKeyCombo(key: .zero, modifiers: [.command])
+        let cmd1 = ShortcutKeyCombo(key: .one, modifiers: [.command])
+        let cmd2 = ShortcutKeyCombo(key: .two, modifiers: [.command])
+        let cmdF = ShortcutKeyCombo(key: .f, modifiers: [.command])
+        let cmdQ = ShortcutKeyCombo(key: .q, modifiers: [.command])
+        let cmdW = ShortcutKeyCombo(key: .w, modifiers: [.command])
+
+        let allManaged = AppState.allManagedWindowCommandTitles()
+        for lang in ResolvedLanguage.allCases {
+            for (action, title) in AppState.managedWindowCommandTitles(for: lang) {
+                #expect(allManaged[action]?.contains(title) == true)
+            }
+        }
+
+        // Start in English -> switch to Simplified Chinese while NSMenu still holds English titles
+        appState.settings.languagePreference = .en
+        #expect(store.conflicts.isEmpty)
+
+        for nextPreference in [AppLanguagePreference.zhHans, .zhHant] {
+            appState.settings.languagePreference = nextPreference
+
+            // Synchronous conflict refresh during language switch must report zero false conflicts
+            #expect(store.conflicts.isEmpty)
+
+            // Both stale English menu and stale zh-Hans menu items stay tagged as managed
+            for staleMenu in [staleEnglishMenu, staleZhHansMenu] {
+                let scanned = ShortcutConflictDetector.mainMenuEntries(in: staleMenu)
+                #expect(scanned.first(where: { $0.combo == cmd0 })?.managedAction == .openMainWindow)
+                #expect(scanned.first(where: { $0.combo == cmd1 })?.managedAction == .toggleSidebar)
+                #expect(scanned.first(where: { $0.combo == cmd2 })?.managedAction == .toggleBoardMode)
+                #expect(scanned.first(where: { $0.combo == cmdF })?.managedAction == .focusSearch)
+                #expect(scanned.first(where: { $0.combo == cmdQ })?.managedAction == nil)
+                #expect(scanned.first(where: { $0.combo == cmdW })?.managedAction == nil)
+            }
+
+            // Re-recording any of the 4 managed commands with its own shortcut validates as .valid
+            #expect(store.validate(cmd0, for: .openMainWindow) == .valid)
+            #expect(store.validate(cmd1, for: .toggleSidebar) == .valid)
+            #expect(store.validate(cmd2, for: .toggleBoardMode) == .valid)
+            #expect(store.validate(cmdF, for: .focusSearch) == .valid)
+
+            // Reserved menu items remain blocked
+            #expect(
+                store.validate(cmdQ, for: .toggleSidebar)
+                    == .blocked(.reservedMenuItem(title: "Quit JustHighlights"))
+            )
+            #expect(
+                store.validate(cmdW, for: .toggleBoardMode)
+                    == .blocked(.reservedMenuItem(title: "Close"))
+            )
+        }
+    }
+
     @Test("MainWindow, Sidebar, HighlightList, BoardGrid, and MenuBar reflect default, custom, and cleared shortcuts across all languages")
     func mainWindowSidebarListBoardAndMenuBarReflectCustomAndClearedShortcutsAcrossLanguages() throws {
         let customOpenMain = ShortcutKeyCombo(key: .nine, modifiers: [.command])

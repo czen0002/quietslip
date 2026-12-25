@@ -373,17 +373,27 @@ public final class AppState: ObservableObject {
         ]
     }
 
+    public static func allManagedWindowCommandTitles() -> [AppShortcutAction: Set<String>] {
+        var result: [AppShortcutAction: Set<String>] = [:]
+        for language in ResolvedLanguage.allCases {
+            for (action, title) in managedWindowCommandTitles(for: language) {
+                result[action, default: []].insert(title)
+            }
+        }
+        return result
+    }
+
     private func syncActiveLanguage() {
         let target = settings.resolvedLanguage
         AppLocalization.setActiveLanguage(target)
         KeyboardShortcuts.localizationLanguageCode = target.keyboardShortcutsCode
         ShortcutConflictDetector.registerManagedMenuTitles(
-            Self.managedWindowCommandTitles(for: target)
+            Self.allManagedWindowCommandTitles()
         )
-        shortcutStore.refreshConflicts()
         if resolvedLanguage != target {
             resolvedLanguage = target
         }
+        shortcutStore.refreshConflicts()
         onboardingWindow?.title = L10n.Onboarding.windowTitle(language: target)
     }
 

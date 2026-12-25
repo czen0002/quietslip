@@ -681,9 +681,17 @@ public struct ShortcutConflictDetector: Sendable {
 
     @MainActor
     public static func registerManagedMenuTitles(_ titlesByAction: [AppShortcutAction: String]) {
+        registerManagedMenuTitles(titlesByAction.mapValues { Set([$0]) })
+    }
+
+    @MainActor
+    @_disfavoredOverload
+    public static func registerManagedMenuTitles(_ titlesByAction: [AppShortcutAction: Set<String>]) {
         var lookup: [String: AppShortcutAction] = [:]
-        for (action, title) in titlesByAction where !title.isEmpty {
-            lookup[title] = action
+        for (action, titles) in titlesByAction {
+            for title in titles where !title.isEmpty {
+                lookup[title] = action
+            }
         }
         managedActionByMenuTitle = lookup
     }
