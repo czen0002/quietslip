@@ -210,7 +210,17 @@ struct SourceTitleTooltipTests {
             ) == 0.06
         )
 
-        // At/beyond 0.25s after dismiss (0.26s) -> coldDelay (0.30)
+        // Exact warm-window half-open boundary (0.25s) -> coldDelay (0.30)
+        #expect(
+            TooltipHoverDelayPolicy.delay(
+                now: 10.25,
+                isCurrentlyVisible: false,
+                lastDismissedAt: 10.0,
+                timings: timings
+            ) == 0.30
+        )
+
+        // Beyond 0.25s after dismiss (0.26s) -> coldDelay (0.30)
         #expect(
             TooltipHoverDelayPolicy.delay(
                 now: 10.26,
@@ -239,7 +249,8 @@ struct SourceTitleTooltipTests {
         let controller = FloatingTooltipPanelController(
             timings: timings,
             now: { currentTime },
-            notificationCenter: center
+            notificationCenter: center,
+            canPresentInWindow: { _ in true }
         )
         defer { controller.dismiss() }
 
@@ -380,7 +391,8 @@ struct SourceTitleTooltipTests {
         let controller = FloatingTooltipPanelController(
             timings: timings,
             now: { ProcessInfo.processInfo.systemUptime },
-            notificationCenter: center
+            notificationCenter: center,
+            canPresentInWindow: { _ in true }
         )
         defer { controller.dismiss() }
 
@@ -389,6 +401,7 @@ struct SourceTitleTooltipTests {
             ("windowDidMove", NSWindow.didMoveNotification, window),
             ("windowDidResize", NSWindow.didResizeNotification, window),
             ("windowWillClose", NSWindow.willCloseNotification, window),
+            ("windowWillBeginSheet", NSWindow.willBeginSheetNotification, window),
             ("appDidResignActive", NSApplication.didResignActiveNotification, NSApp),
             ("menuDidBeginTracking", NSMenu.didBeginTrackingNotification, NSMenu()),
             ("scrollBoundsDidChange", NSView.boundsDidChangeNotification, scrollView.contentView)
@@ -430,6 +443,181 @@ struct SourceTitleTooltipTests {
             #expect(controller.isVisible == false, "Expected cancelled pending tooltip to stay hidden after \(trigger.label)")
             #expect(controller.activeTargetID == nil)
         }
+    }
+
+    // MARK: - 5b. Host Window Eligibility & Sheet Guard
+
+    @Test("FloatingTooltipPanelController guards against inactive, non-key, and sheet-occluded windows")
+    func panelControllerGuardsAgainstIneligibleAndSheetOccludedWindows() async {
+        let (window, anchorA, _) = makeHostedAnchors()
+        defer { window.close() }
+
+        // 1. Default presentation guard rejects inactive app / non-key headless window.
+        #expect(FloatingTooltipPanelController.defaultCanPresentInWindow(window) == false)
+
+        let timings = TooltipHoverTimings(
+            coldDelay: 0.03,
+            warmDelay: 0.01,
+            warmWindow: 0.20,
+            fadeInDuration: 0
+        )
+
+        // 2. hoverEntered ignores an ineligible window without scheduling or presenting.
+        let blockedController = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: NotificationCenter(),
+            canPresentInWindow: { _ in false }
+        )
+        defer { blockedController.dismiss() }
+
+        blockedController.hoverEntered(
+            targetID: "row.blocked",
+            text: "Should Not Present",
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        #expect(blockedController.pendingTargetID == nil)
+        #expect(blockedController.isVisible == false)
+        try? await Task.sleep(for: .milliseconds(55))
+        #expect(blockedController.isVisible == false)
+        #expect(blockedController.activeTargetID == nil)
+
+        // 3. updateTargetIfActive dismisses an active tooltip and cancels a pending tooltip if eligibility turns false.
+        var isWindowEligible = true
+        let center = NotificationCenter()
+        let dynamicController = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: center,
+            canPresentInWindow: { _ in isWindowEligible }
+        )
+        defer { dynamicController.dismiss() }
+
+        dynamicController.hoverEntered(
+            targetID: "row.dynamic",
+            text: "Initially Eligible Title",
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        await waitUntil { dynamicController.isVisible && dynamicController.activeTargetID == "row.dynamic" }
+        #expect(dynamicController.isVisible == true)
+
+        isWindowEligible = false
+        dynamicController.updateTargetIfActive(
+            targetID: "row.dynamic",
+            text: "Updated While Ineligible",
+            isTruncated: true,
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        #expect(dynamicController.isVisible == false)
+        #expect(dynamicController.activeTargetID == nil)
+        #expect(dynamicController.displayedText == nil)
+
+        // Pending tooltip also cancels when eligibility flips to false before commit.
+        isWindowEligible = true
+        dynamicController.hoverEntered(
+            targetID: "row.pending.dynamic",
+            text: "Pending Before Ineligible",
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        #expect(dynamicController.pendingTargetID == "row.pending.dynamic")
+        isWindowEligible = false
+        dynamicController.updateTargetIfActive(
+            targetID: "row.pending.dynamic",
+            text: "Pending Updated While Ineligible",
+            isTruncated: true,
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        #expect(dynamicController.pendingTargetID == nil)
+        try? await Task.sleep(for: .milliseconds(55))
+        #expect(dynamicController.isVisible == false)
+
+        // 4. NSWindow.willBeginSheetNotification immediately dismisses active and cancels pending tooltips.
+        isWindowEligible = true
+        dynamicController.hoverEntered(
+            targetID: "row.sheet.active",
+            text: "Visible Before Sheet",
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        await waitUntil { dynamicController.isVisible && dynamicController.activeTargetID == "row.sheet.active" }
+        #expect(dynamicController.isVisible == true)
+
+        center.post(name: NSWindow.willBeginSheetNotification, object: window)
+        #expect(dynamicController.isVisible == false)
+        #expect(dynamicController.activeTargetID == nil)
+        #expect(dynamicController.pendingTargetID == nil)
+
+        dynamicController.hoverEntered(
+            targetID: "row.sheet.pending",
+            text: "Pending Before Sheet",
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        #expect(dynamicController.pendingTargetID == "row.sheet.pending")
+
+        center.post(name: NSWindow.willBeginSheetNotification, object: window)
+        #expect(dynamicController.pendingTargetID == nil)
+        try? await Task.sleep(for: .milliseconds(55))
+        #expect(dynamicController.isVisible == false)
+        #expect(dynamicController.activeTargetID == nil)
+
+        // 5. Returning to the active target clears scroll observers attached only for a canceled pending target.
+        let scrollWindow = NSWindow(
+            contentRect: NSRect(x: 100, y: 200, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        scrollWindow.isReleasedWhenClosed = false
+        defer { scrollWindow.close() }
+        let rootContainer = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let staticAnchor = NSView(frame: NSRect(x: 16, y: 250, width: 220, height: 32))
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 220))
+        let docView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 600))
+        let scrollAnchor = NSView(frame: NSRect(x: 16, y: 120, width: 220, height: 32))
+        docView.addSubview(scrollAnchor)
+        scrollView.documentView = docView
+        rootContainer.addSubview(staticAnchor)
+        rootContainer.addSubview(scrollView)
+        scrollWindow.contentView = rootContainer
+        scrollWindow.orderBack(nil)
+
+        dynamicController.hoverEntered(
+            targetID: "header.static",
+            text: "Static Header Title",
+            placement: .below,
+            anchorView: staticAnchor
+        )
+        await waitUntil { dynamicController.isVisible && dynamicController.activeTargetID == "header.static" }
+        #expect(dynamicController.isVisible == true)
+
+        // Start pending hover on a scrollable anchor, then immediately return to the active static anchor.
+        dynamicController.hoverEntered(
+            targetID: "row.scrollable",
+            text: "Scrollable Row Title",
+            placement: .trailing,
+            anchorView: scrollAnchor
+        )
+        #expect(dynamicController.pendingTargetID == "row.scrollable")
+
+        dynamicController.hoverEntered(
+            targetID: "header.static",
+            text: "Static Header Title",
+            placement: .below,
+            anchorView: staticAnchor
+        )
+        #expect(dynamicController.pendingTargetID == nil)
+        #expect(dynamicController.isVisible == true)
+
+        // Scrolling the canceled pending anchor's clipView must not dismiss the unrelated active tooltip.
+        center.post(name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        #expect(dynamicController.isVisible == true)
+        #expect(dynamicController.activeTargetID == "header.static")
     }
 
     // MARK: - 6. TooltipAnchorView Hit-Testing
@@ -519,6 +707,12 @@ struct SourceTitleTooltipTests {
         await waitUntil { latestTruncation == true }
         #expect(latestTruncation == true)
 
+        // Reset to short title so CJK proves a genuine false -> true transition
+        state.title = "Apple Notes"
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == false }
+        #expect(latestTruncation == false)
+
         // 4. Long CJK PDF title -> truncated at 150pt
         state.title = "深度阅读与知识卡片工作流：从摘录到长文写作的系统化实践指南（2026修订版）.pdf"
         renderHostedWindow(window)
@@ -591,7 +785,8 @@ struct SourceTitleTooltipTests {
         let controller = FloatingTooltipPanelController(
             timings: timings,
             now: { ProcessInfo.processInfo.systemUptime },
-            notificationCenter: center
+            notificationCenter: center,
+            canPresentInWindow: { _ in true }
         )
         defer { controller.dismiss() }
 
@@ -933,7 +1128,8 @@ struct SourceTitleTooltipTests {
         let controller = FloatingTooltipPanelController(
             timings: timings,
             now: { ProcessInfo.processInfo.systemUptime },
-            notificationCenter: center
+            notificationCenter: center,
+            canPresentInWindow: { _ in true }
         )
         defer { controller.dismiss() }
 
@@ -974,10 +1170,9 @@ struct SourceTitleTooltipTests {
         #expect(controller.isVisible == true)
         #expect(controller.displayedText == longTitle)
 
-        if let panel = controller.panel {
-            let anchorScreenRect = window.convertToScreen(headerAnchor.convert(headerAnchor.bounds, to: nil))
-            #expect(panel.frame.maxY <= anchorScreenRect.minY)
-        }
+        let panel = try #require(controller.panel)
+        let anchorScreenRect = window.convertToScreen(headerAnchor.convert(headerAnchor.bounds, to: nil))
+        #expect(panel.frame.maxY <= anchorScreenRect.minY)
 
         // 2. Flipping isTruncated to false (simulating split-view widening) dismisses immediately.
         HighlightListView.syncHeaderTooltip(
@@ -1030,6 +1225,28 @@ struct SourceTitleTooltipTests {
         #expect(controller.isVisible == true)
 
         vm.filter = HighlightFilter(sourceIDs: [s1.id, s2.id])
+        renderHostedWindow(window)
+        await waitUntil { !controller.isVisible }
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 5. Toggling sidebar collapse (⌥⌘S) dismisses an active header tooltip.
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        renderHostedWindow(window)
+        HighlightListView.syncHeaderTooltip(
+            isHovered: true,
+            isTruncated: true,
+            context: pureContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == HighlightListView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+
+        vm.toggleSidebar()
         renderHostedWindow(window)
         await waitUntil { !controller.isVisible }
         #expect(controller.isVisible == false)

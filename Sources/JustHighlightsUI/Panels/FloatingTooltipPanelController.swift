@@ -327,6 +327,7 @@ internal final class FloatingTooltipPanelController {
     private let timings: TooltipHoverTimings
     private let now: () -> TimeInterval
     private let notificationCenter: NotificationCenter
+    private let canPresentInWindow: @MainActor (NSWindow) -> Bool
     private let observerBag: ObserverBag
 
     internal private(set) var panel: NonActivatingTooltipPanel?
@@ -345,14 +346,21 @@ internal final class FloatingTooltipPanelController {
         activeTargetID != nil && (panel?.isVisible ?? false)
     }
 
+    internal static func defaultCanPresentInWindow(_ window: NSWindow) -> Bool {
+        guard let app = NSApp, app.isActive else { return false }
+        return window.isKeyWindow && window.attachedSheet == nil
+    }
+
     init(
         timings: TooltipHoverTimings = .default,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        canPresentInWindow: @escaping @MainActor (NSWindow) -> Bool = FloatingTooltipPanelController.defaultCanPresentInWindow
     ) {
         self.timings = timings
         self.now = now
         self.notificationCenter = notificationCenter
+        self.canPresentInWindow = canPresentInWindow
         self.observerBag = ObserverBag(notificationCenter: notificationCenter)
     }
 
@@ -363,7 +371,11 @@ internal final class FloatingTooltipPanelController {
         anchorView: NSView?
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let anchorView, let window = anchorView.window else {
+        guard !trimmed.isEmpty,
+              let anchorView,
+              let window = anchorView.window,
+              canPresentInWindow(window)
+        else {
             return
         }
 
@@ -377,6 +389,8 @@ internal final class FloatingTooltipPanelController {
                     anchorView: anchorView,
                     window: window
                 )
+            } else {
+                refreshObservers()
             }
             return
         }
@@ -415,18 +429,7 @@ internal final class FloatingTooltipPanelController {
     }
 
     func hoverExited(targetID: String) {
-        var didChange = false
-        if pendingTargetID == targetID {
-            cancelPending()
-            didChange = true
-        }
-        if activeTargetID == targetID {
-            hideActivePanel(recordDismissTimestamp: true)
-            didChange = true
-        }
-        if didChange {
-            refreshObservers()
-        }
+        dismiss(targetID: targetID)
     }
 
     func updateTargetIfActive(
@@ -442,19 +445,18 @@ internal final class FloatingTooltipPanelController {
             if !isTruncated || trimmed.isEmpty {
                 cancelPending()
                 refreshObservers()
-            } else {
-                let resolvedAnchor = anchorView ?? pendingTarget?.anchorView
-                guard let resolvedAnchor, resolvedAnchor.window != nil else {
-                    cancelPending()
-                    refreshObservers()
-                    return
-                }
+            } else if let resolvedAnchor = anchorView ?? pendingTarget?.anchorView,
+                      let window = resolvedAnchor.window,
+                      canPresentInWindow(window) {
                 pendingTarget = PendingTarget(
                     targetID: targetID,
                     text: text,
                     placement: placement,
                     anchorView: resolvedAnchor
                 )
+                refreshObservers()
+            } else {
+                cancelPending()
                 refreshObservers()
             }
         }
@@ -463,13 +465,9 @@ internal final class FloatingTooltipPanelController {
             if !isTruncated || trimmed.isEmpty {
                 hideActivePanel(recordDismissTimestamp: true)
                 refreshObservers()
-            } else {
-                let resolvedAnchor = anchorView ?? activeAnchorView
-                guard let resolvedAnchor, let window = resolvedAnchor.window else {
-                    hideActivePanel(recordDismissTimestamp: true)
-                    refreshObservers()
-                    return
-                }
+            } else if let resolvedAnchor = anchorView ?? activeAnchorView,
+                      let window = resolvedAnchor.window,
+                      canPresentInWindow(window) {
                 show(
                     targetID: targetID,
                     text: text,
@@ -477,6 +475,9 @@ internal final class FloatingTooltipPanelController {
                     anchorView: resolvedAnchor,
                     window: window
                 )
+            } else {
+                hideActivePanel(recordDismissTimestamp: true)
+                refreshObservers()
             }
         }
     }
@@ -515,6 +516,7 @@ internal final class FloatingTooltipPanelController {
         guard let target,
               let anchorView = target.anchorView,
               let window = anchorView.window,
+              canPresentInWindow(window),
               !target.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
             refreshObservers()
@@ -537,7 +539,13 @@ internal final class FloatingTooltipPanelController {
         anchorView: NSView,
         window: NSWindow
     ) {
-        guard NSApp != nil else { return }
+        guard NSApp != nil, canPresentInWindow(window) else {
+            if activeTargetID == targetID {
+                hideActivePanel(recordDismissTimestamp: true)
+                refreshObservers()
+            }
+            return
+        }
 
         let wasVisible = isVisible
         let hostingView = NSHostingView(rootView: FloatingTooltipBubbleView(text: text))
@@ -578,9 +586,17 @@ internal final class FloatingTooltipPanelController {
         displayedText = text
         refreshObservers()
 
+        let orderPanelFront = {
+            if NSApp?.isActive == true {
+                targetPanel.orderFront(nil)
+            } else {
+                targetPanel.orderFrontRegardless()
+            }
+        }
+
         if !wasVisible && timings.fadeInDuration > 0 {
             targetPanel.alphaValue = 0
-            targetPanel.orderFrontRegardless()
+            orderPanelFront()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = timings.fadeInDuration
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -588,7 +604,7 @@ internal final class FloatingTooltipPanelController {
             }
         } else {
             targetPanel.alphaValue = 1
-            targetPanel.orderFrontRegardless()
+            orderPanelFront()
         }
     }
 
@@ -669,7 +685,8 @@ internal final class FloatingTooltipPanelController {
             NSWindow.didResignKeyNotification,
             NSWindow.didMoveNotification,
             NSWindow.didResizeNotification,
-            NSWindow.willCloseNotification
+            NSWindow.willCloseNotification,
+            NSWindow.willBeginSheetNotification
         ]
 
         for anchor in anchors {

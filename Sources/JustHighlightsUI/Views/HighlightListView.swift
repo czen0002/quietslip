@@ -267,6 +267,9 @@ public struct HighlightListView: View {
                             controller: tooltipController
                         )
                     }
+                    .onChange(of: vm.isSidebarCollapsed) { _, _ in
+                        tooltipController.dismiss(targetID: Self.headerSourceTooltipTargetID)
+                    }
                     .onDisappear {
                         isHeaderHovered = false
                         tooltipController.dismiss(targetID: Self.headerSourceTooltipTargetID)
