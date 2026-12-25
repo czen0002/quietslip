@@ -1,5 +1,8 @@
 import AppKit
+import CaptureEngine
+import CoreModel
 import Foundation
+import Storage
 import SwiftUI
 import Testing
 @testable import JustHighlightsUI
@@ -428,6 +431,270 @@ struct SourceTitleTooltipTests {
         }
     }
 
+    // MARK: - 6. TooltipAnchorView Hit-Testing
+
+    @Test("TooltipAnchorView captures anchor NSView and does not intercept hit testing")
+    func tooltipAnchorViewDoesNotInterceptHitTesting() {
+        let anchorBox = TooltipAnchorBox()
+        let rootView = ZStack {
+            Button("Source Row Action") {}
+                .frame(width: 180, height: 32)
+                .overlay(TooltipAnchorView(anchorBox: anchorBox))
+        }
+        .frame(width: 220, height: 60)
+
+        let window = makeHostedSwiftUIWindow(rootView: rootView, size: NSSize(width: 220, height: 60))
+        defer { window.close() }
+
+        #expect(anchorBox.view != nil)
+        #expect(anchorBox.view?.window === window)
+        #expect(anchorBox.view?.hitTest(NSPoint(x: 10, y: 10)) == nil)
+    }
+
+    // MARK: - 7. SingleLineTruncationObserver
+
+    @Test("SingleLineTruncationObserver detects long English and CJK titles while ignoring short titles and updates on container resize")
+    func singleLineTruncationObserverDetectsLongEnglishAndCJKWhileIgnoringShortTitles() async {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        final class HarnessState: ObservableObject {
+            @Published var title: String
+            @Published var width: CGFloat
+
+            init(title: String, width: CGFloat) {
+                self.title = title
+                self.width = width
+            }
+        }
+
+        struct HarnessView: View {
+            @ObservedObject var state: HarnessState
+            let onTruncationChange: (Bool) -> Void
+
+            var body: some View {
+                HStack(spacing: 0) {
+                    Text(state.title)
+                        .sageText(.bodySm)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .observeSingleLineTruncation(
+                            text: state.title,
+                            style: .bodySm,
+                            onChange: onTruncationChange
+                        )
+                    Spacer(minLength: 0)
+                }
+                .frame(width: state.width, alignment: .leading)
+                .padding(8)
+            }
+        }
+
+        let state = HarnessState(title: "Apple Notes", width: 150)
+        var latestTruncation: Bool?
+
+        let window = makeHostedSwiftUIWindow(
+            rootView: HarnessView(state: state) { truncated in
+                latestTruncation = truncated
+            },
+            size: NSSize(width: 700, height: 80)
+        )
+        defer { window.close() }
+
+        // 1. Short English title: "Apple Notes" -> not truncated at 150pt
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation != nil }
+        #expect(latestTruncation == false)
+
+        // 2. Medium-short English title: "SwiftUI Layout Guide" -> not truncated at 150pt
+        state.title = "SwiftUI Layout Guide"
+        renderHostedWindow(window)
+        await waitUntil(timeout: .milliseconds(200)) { latestTruncation == true }
+        #expect(latestTruncation == false)
+
+        // 3. Long English PDF title -> truncated at 150pt
+        let longEnglishTitle = "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf"
+        state.title = longEnglishTitle
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        // 4. Long CJK PDF title -> truncated at 150pt
+        state.title = "深度阅读与知识卡片工作流：从摘录到长文写作的系统化实践指南（2026修订版）.pdf"
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        // 5. Switch back to long English title and widen container to 600pt -> flips back to false
+        state.title = longEnglishTitle
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        state.width = 600
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == false }
+        #expect(latestTruncation == false)
+    }
+
+    // MARK: - 8. SidebarSourceRow Integration & Tooltip Helper
+
+    @Test("SidebarSourceRow tooltip target tracks truncation and dismisses on click or menu hover")
+    func sidebarSourceRowTooltipTargetTracksTruncationAndDismissesOnClickOrMenuHover() async throws {
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let shortTitle = "Apple Notes"
+        let longTitle = "Distributed Systems: Principles and Paradigms (3rd Edition).pdf"
+
+        let shortCaptured = CapturedSource(
+            kind: .app,
+            title: shortTitle,
+            url: nil,
+            filePath: nil,
+            appName: "Notes",
+            appBundleID: "com.apple.Notes",
+            canonicalKey: "app:notes"
+        )
+        let longCaptured = CapturedSource(
+            kind: .pdf,
+            title: longTitle,
+            url: nil,
+            filePath: "/books/distributed-systems.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/distributed-systems.pdf"
+        )
+
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Short quote", source: shortCaptured, capturedAt: Date(timeIntervalSince1970: 100)),
+            note: "",
+            tagNames: []
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Long quote", source: longCaptured, capturedAt: Date(timeIntervalSince1970: 200)),
+            note: "",
+            tagNames: []
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        let shortSummary = try #require(vm.sources.first(where: { $0.source.title == shortTitle }))
+        let longSummary = try #require(vm.sources.first(where: { $0.source.title == longTitle }))
+
+        let timings = TooltipHoverTimings(
+            coldDelay: 0.03,
+            warmDelay: 0.01,
+            warmWindow: 0.20,
+            fadeInDuration: 0
+        )
+        let center = NotificationCenter()
+        let controller = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: center
+        )
+        defer { controller.dismiss() }
+
+        let sidebarRoot = SidebarView(vm: vm)
+            .frame(width: MainWindowLayout.sidebarWidth, height: 600)
+            .environment(\.floatingTooltipControllerOverride, controller)
+
+        let window = makeHostedSwiftUIWindow(
+            rootView: sidebarRoot,
+            size: NSSize(width: MainWindowLayout.sidebarWidth, height: 600)
+        )
+        defer { window.close() }
+
+        // Verify sidebar renders both sources cleanly and clicking selects the source via vm.filter.
+        #expect(vm.filteredSourcesForSidebar.map(\.source.title).contains(shortTitle))
+        #expect(vm.filteredSourcesForSidebar.map(\.source.title).contains(longTitle))
+
+        let anchorViews = collectPassThroughAnchorViews(in: window.contentView)
+            .sorted { lhs, rhs in
+                lhs.convert(lhs.bounds, to: nil).midY > rhs.convert(rhs.bounds, to: nil).midY
+            }
+        #expect(anchorViews.count >= 2)
+        for anchor in anchorViews {
+            #expect(anchor.hitTest(NSPoint(x: 10, y: 10)) == nil)
+        }
+
+        let topSourceID = try #require(vm.filteredSourcesForSidebar.first?.id)
+        let topRowAnchor = try #require(anchorViews.first)
+        let longRowAnchor = topSourceID == longSummary.id ? topRowAnchor : anchorViews[1]
+
+        // Clicking the hosted SidebarSourceRow passes through TooltipAnchorView and selects the source via vm.filter.
+        let clickPointInWindow = longRowAnchor.convert(
+            NSPoint(x: longRowAnchor.bounds.minX + 36, y: longRowAnchor.bounds.midY),
+            to: nil
+        )
+        sendLeftClick(to: window, atWindowPoint: clickPointInWindow)
+        await waitUntil { vm.filter == .source(longSummary.id) }
+        #expect(vm.filter == .source(longSummary.id))
+
+        // Verify unique stable target IDs per source UUID.
+        let shortTargetID = SidebarSourceRowTooltipHelper.targetID(for: shortSummary.id)
+        let longTargetID = SidebarSourceRowTooltipHelper.targetID(for: longSummary.id)
+        #expect(shortTargetID == SidebarSourceRowTooltipHelper.targetID(for: shortSummary.id))
+        #expect(longTargetID == SidebarSourceRowTooltipHelper.targetID(for: longSummary.id))
+        #expect(shortTargetID != longTargetID)
+
+        let rowAnchor = longRowAnchor
+
+        // Hovering a non-truncated source does NOT schedule or display a tooltip.
+        SidebarSourceRowTooltipHelper.handleMainHoverChanged(
+            isHovering: true,
+            isTruncated: false,
+            summary: shortSummary,
+            anchorView: rowAnchor,
+            controller: controller
+        )
+        #expect(controller.pendingTargetID == nil)
+        #expect(controller.isVisible == false)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.isVisible == false)
+
+        // Hovering a truncated source schedules and shows the full source title.
+        SidebarSourceRowTooltipHelper.handleMainHoverChanged(
+            isHovering: true,
+            isTruncated: true,
+            summary: longSummary,
+            anchorView: rowAnchor,
+            controller: controller
+        )
+        #expect(controller.pendingTargetID == longTargetID)
+        await waitUntil { controller.isVisible && controller.activeTargetID == longTargetID }
+        #expect(controller.isVisible == true)
+        #expect(controller.displayedText == longTitle)
+
+        // Hovering the trailing `···` menu immediately dismisses the active tooltip.
+        SidebarSourceRowTooltipHelper.handleTrailingMenuHoverChanged(
+            isHovering: true,
+            sourceID: longSummary.id,
+            controller: controller
+        )
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // Re-show and verify clicking the source immediately dismisses the tooltip.
+        SidebarSourceRowTooltipHelper.handleMainHoverChanged(
+            isHovering: true,
+            isTruncated: true,
+            summary: longSummary,
+            anchorView: rowAnchor,
+            controller: controller
+        )
+        await waitUntil { controller.isVisible && controller.activeTargetID == longTargetID }
+        #expect(controller.isVisible == true)
+
+        SidebarSourceRowTooltipHelper.handleSourceClicked(
+            sourceID: longSummary.id,
+            controller: controller
+        )
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+    }
+
     // MARK: - Helpers
 
     private func waitUntil(
@@ -493,5 +760,79 @@ struct SourceTitleTooltipTests {
         window.contentView = scrollView
         window.orderBack(nil)
         return (window, scrollView, anchor)
+    }
+
+    private func makeHostedSwiftUIWindow<Content: View>(
+        rootView: Content,
+        size: NSSize
+    ) -> NSWindow {
+        _ = NSApplication.shared
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 200, width: size.width, height: size.height),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        window.orderBack(nil)
+        renderHostedWindow(window)
+        return window
+    }
+
+    private func renderHostedWindow(_ window: NSWindow) {
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.06))
+        if let contentView = window.contentView,
+           let rep = contentView.bitmapImageRepForCachingDisplay(in: contentView.bounds) {
+            contentView.cacheDisplay(in: contentView.bounds, to: rep)
+        }
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.06))
+    }
+
+    private func collectPassThroughAnchorViews(in root: NSView?) -> [NSView] {
+        guard let root else { return [] }
+        var matches: [NSView] = []
+        if String(describing: type(of: root)).contains("PassThroughAnchorNSView") {
+            matches.append(root)
+        }
+        for subview in root.subviews {
+            matches.append(contentsOf: collectPassThroughAnchorViews(in: subview))
+        }
+        return matches
+    }
+
+    private func sendLeftClick(to window: NSWindow, atWindowPoint point: NSPoint) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let down = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: point,
+            modifierFlags: [],
+            timestamp: now,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1
+        ) {
+            window.sendEvent(down)
+        }
+        if let up = NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: point,
+            modifierFlags: [],
+            timestamp: now + 0.01,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 0
+        ) {
+            window.sendEvent(up)
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
     }
 }

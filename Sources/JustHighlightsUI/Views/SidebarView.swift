@@ -734,6 +734,49 @@ private struct SidebarSectionDisclosureButton: View {
     }
 }
 
+@MainActor
+internal enum SidebarSourceRowTooltipHelper {
+    static func targetID(for sourceID: UUID) -> String {
+        "sidebar.source.\(sourceID.uuidString)"
+    }
+
+    static func handleMainHoverChanged(
+        isHovering: Bool,
+        isTruncated: Bool,
+        summary: SourceSummary,
+        anchorView: NSView?,
+        controller: FloatingTooltipPanelController
+    ) {
+        let id = targetID(for: summary.id)
+        if isHovering && isTruncated {
+            controller.hoverEntered(
+                targetID: id,
+                text: summary.source.title,
+                placement: .trailing,
+                anchorView: anchorView
+            )
+        } else {
+            controller.hoverExited(targetID: id)
+        }
+    }
+
+    static func handleTrailingMenuHoverChanged(
+        isHovering: Bool,
+        sourceID: UUID,
+        controller: FloatingTooltipPanelController
+    ) {
+        guard isHovering else { return }
+        controller.dismiss(targetID: targetID(for: sourceID))
+    }
+
+    static func handleSourceClicked(
+        sourceID: UUID,
+        controller: FloatingTooltipPanelController
+    ) {
+        controller.dismiss(targetID: targetID(for: sourceID))
+    }
+}
+
 private struct SidebarSourceRow<MenuContent: View>: View {
     let summary: SourceSummary
     let isSelected: Bool
@@ -741,7 +784,15 @@ private struct SidebarSourceRow<MenuContent: View>: View {
     let onSelect: () -> Void
     private let menuContent: () -> MenuContent
 
+    @Environment(\.floatingTooltipControllerOverride) private var tooltipControllerOverride
+    @StateObject private var rowAnchorBox = TooltipAnchorBox()
     @State private var isHovered: Bool = false
+    @State private var isTitleTruncated: Bool = false
+    @State private var isMainAreaHovered: Bool = false
+
+    private var tooltipController: FloatingTooltipPanelController {
+        tooltipControllerOverride ?? .shared
+    }
 
     init(
         summary: SourceSummary,
@@ -761,7 +812,13 @@ private struct SidebarSourceRow<MenuContent: View>: View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
 
         HStack(spacing: SageSpacing.gutterXS) {
-            Button(action: onSelect) {
+            Button {
+                SidebarSourceRowTooltipHelper.handleSourceClicked(
+                    sourceID: summary.id,
+                    controller: tooltipController
+                )
+                onSelect()
+            } label: {
                 HStack(spacing: SageSpacing.gutterSM) {
                     Image(systemName: summary.source.kind.sidebarSymbolName)
                         .font(.system(size: 13, weight: .medium))
@@ -777,6 +834,12 @@ private struct SidebarSourceRow<MenuContent: View>: View {
                         )
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .observeSingleLineTruncation(
+                            text: summary.source.title,
+                            style: .bodySm
+                        ) { truncated in
+                            isTitleTruncated = truncated
+                        }
 
                     Spacer(minLength: SageSpacing.gutterXS)
 
@@ -796,6 +859,16 @@ private struct SidebarSourceRow<MenuContent: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hovering in
+                isMainAreaHovered = hovering
+                SidebarSourceRowTooltipHelper.handleMainHoverChanged(
+                    isHovering: hovering,
+                    isTruncated: isTitleTruncated,
+                    summary: summary,
+                    anchorView: rowAnchorBox.view,
+                    controller: tooltipController
+                )
+            }
 
             Menu {
                 menuContent()
@@ -817,15 +890,59 @@ private struct SidebarSourceRow<MenuContent: View>: View {
             .padding(.vertical, SageSpacing.gutterXS)
             .opacity(isHovered ? 1 : 0)
             .allowsHitTesting(isHovered)
+            .onHover { hovering in
+                SidebarSourceRowTooltipHelper.handleTrailingMenuHoverChanged(
+                    isHovering: hovering,
+                    sourceID: summary.id,
+                    controller: tooltipController
+                )
+            }
             .help(Text(verbatim: actionsHelp))
             .accessibilityLabel(Text(verbatim: actionsHelp))
         }
         .background(shape.fill(backgroundColor))
+        .background(TooltipAnchorView(anchorBox: rowAnchorBox))
         .contentShape(shape)
         .onHover { hovering in
             withAnimation(SageMotion.stateChange) {
                 isHovered = hovering
             }
+        }
+        .onChange(of: isTitleTruncated) { _, newValue in
+            let targetID = SidebarSourceRowTooltipHelper.targetID(for: summary.id)
+            let controller = tooltipController
+            if controller.activeTargetID == targetID || controller.pendingTargetID == targetID {
+                controller.updateTargetIfActive(
+                    targetID: targetID,
+                    text: summary.source.title,
+                    isTruncated: newValue,
+                    placement: .trailing,
+                    anchorView: rowAnchorBox.view
+                )
+            } else if isMainAreaHovered && newValue {
+                SidebarSourceRowTooltipHelper.handleMainHoverChanged(
+                    isHovering: true,
+                    isTruncated: true,
+                    summary: summary,
+                    anchorView: rowAnchorBox.view,
+                    controller: controller
+                )
+            }
+        }
+        .onChange(of: summary.source.title) { _, newTitle in
+            tooltipController.updateTargetIfActive(
+                targetID: SidebarSourceRowTooltipHelper.targetID(for: summary.id),
+                text: newTitle,
+                isTruncated: isTitleTruncated,
+                placement: .trailing,
+                anchorView: rowAnchorBox.view
+            )
+        }
+        .onDisappear {
+            isMainAreaHovered = false
+            tooltipController.dismiss(
+                targetID: SidebarSourceRowTooltipHelper.targetID(for: summary.id)
+            )
         }
     }
 
