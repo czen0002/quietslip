@@ -771,3 +771,27 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-quick-note-panel-crash`，分支 `fix/quick-note-panel-crash`）完成 TDD 实现（先 RED 后 GREEN）与 SDK 26.5 运行时冒烟验证，经全新独立 Reviewer 审查一次 `APPROVED`（0 Critical / 0 Important），并经本机真机实测「Capture with note」与「Quick Save → Add note」双路径确认后快进合入 `main`，清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test`：**335 / 335 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 187、`AppLocalizationTests` 15），覆盖全部 40 个测试套件。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.15.1` build `27`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.16.0 快捷批注与快速编辑弹窗顶栏精简记录（2026-12-25）
+
+### 变更：精简 `QuickNotePanel` 与 `QuickEditHighlightSheet` 顶栏（`939c5de`、`a6a11b2`、`92eaa29`、`3c6c097`）
+
+* **设计规格与计划**：
+  * `docs/superpowers/specs/2026-12-25-modal-header-cleanup-design.md`、`docs/superpowers/plans/2026-12-25-modal-header-cleanup.md`
+  * 移除两个编辑弹窗顶栏中与底部「取消」按钮功能重合的右上角 `×` 关闭按钮，使两个窗口的取消交互统一收敛为「底部取消按钮 + `Esc` 键」（均保持无 `⌘W` 关闭）；同步优化 `QuickNotePanel` 顶栏左右视觉平衡，并移除 `QuickEditHighlightSheet` 顶栏中非必要的时间信息以释放长来源标题展示宽度。
+* **核心实现**：
+  * **Task 1 — `QuickNotePanel` 顶栏精简与快捷键徽章右对齐（`92eaa29`）**：
+    * 修改 `Sources/JustHighlightsUI/Panels/QuickNotePanelController.swift` 中 `QuickNoteContentView.headerSection`（暴露为 `internal` 供结构测试校验）：移除 `closeShape` 与右上角 `×` 按钮，将 `SageShortcutBadge(shortcutText)` 移至 `Spacer` 之后（右对齐，与 `ToastSavedView.headerRow` 视觉风格一致），保留动态快捷键刷新、动态高度夹紧、`Esc`（含输入法组词守卫）及底栏取消/保存交互。
+    * 更新 `Tests/JustHighlightsUITests/FloatingPanelsRedesignTests.swift`：补充三语顶栏结构断言（无按钮、顺序 `[titleText, spacer, shortcutBadge]`）与 live panel 顶栏无关闭按钮、左下角 `Cancel` 关闭及展开/收起与 `460pt` 紧凑屏幕防裁剪验证，并清理未用的 `hostedTopRightActionProxy`。
+  * **Task 2 — `QuickEditHighlightSheet` 顶栏精简与时间戳清理（`3c6c097`）**：
+    * 修改 `Sources/JustHighlightsUI/Views/QuickEditHighlightSheet.swift`：移除顶栏右上角 `×` 按钮与副标题行 `· yyyy-MM-dd HH:mm` 时间信息，副标题仅保留单行尾部截断的 `detail.source.title` 并以 `Spacer(minLength: 0)` 占满右侧剩余宽度；同步删除不再使用的私有 `dateFormatter` 与 `formatTimestamp(_:)` 辅助代码，保留 `L10n.App.close` 公共本地化键不变。
+    * 更新 `Tests/JustHighlightsUITests/BoardAndQuickEditViewTests.swift`：补充三语无时间戳负向断言，并新增 `quickEditHighlightSheetHasNoHeaderCloseButtonAndFooterActionsRemainInteractive` 验证顶栏无交互按钮且底栏 Cancel / Save Changes 交互正常。
+  * **版本升级**：
+    * `AppSupport/Info.plist` 版本号升级至 `1.16.0`（`CFBundleVersion` 升至 `28`）。
+* **审查与验证状态**：
+  * 按项目完整特性流程（`brainstorming → writing-plans → 隔离 worktree 严格串行 Task 1 → Task 2`）在 `.worktrees/modal-header-cleanup`（分支 `feat/modal-header-cleanup`）完成双独立 Subagent（Implementer + Task Reviewer）闭环审查；全任务完工后经全新独立 **Final Whole-Branch Reviewer** 整支审查一次 `APPROVED`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与功能分支。
+  * `main` 主目录复跑全量 `swift test`：**336 / 336 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 188、`AppLocalizationTests` 15），覆盖全部 40 个测试套件。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.16.0` build `28`），并通过 `codesign --verify --deep --strict`。
