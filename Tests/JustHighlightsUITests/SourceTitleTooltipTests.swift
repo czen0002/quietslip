@@ -1,4 +1,5 @@
 import AppKit
+import AppLocalization
 import CaptureEngine
 import CoreModel
 import Foundation
@@ -690,6 +691,347 @@ struct SourceTitleTooltipTests {
             sourceID: longSummary.id,
             controller: controller
         )
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+    }
+
+    // MARK: - 9. Middle Pane Single-Source Header Context
+
+    @Test("singleSourceHeaderTooltipContext resolves accurately across all filter states")
+    func singleSourceHeaderTooltipContextResolvesAcrossAllFilterStates() throws {
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let title1 = "Distributed Systems: Principles and Paradigms (3rd Edition).pdf"
+        let title2 = "Apple Notes"
+        let tagName = "systems"
+
+        let source1 = CapturedSource(
+            kind: .pdf,
+            title: title1,
+            url: nil,
+            filePath: "/books/distributed-systems.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/distributed-systems.pdf"
+        )
+        let source2 = CapturedSource(
+            kind: .app,
+            title: title2,
+            url: nil,
+            filePath: nil,
+            appName: "Notes",
+            appBundleID: "com.apple.Notes",
+            canonicalKey: "app:notes"
+        )
+
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Consensus quote", source: source1, capturedAt: Date(timeIntervalSince1970: 100)),
+            note: "Important note",
+            tagNames: [tagName]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Short note quote", source: source2, capturedAt: Date(timeIntervalSince1970: 200)),
+            note: "",
+            tagNames: []
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        let s1 = try #require(vm.sources.first(where: { $0.source.title == title1 }))
+        let s2 = try #require(vm.sources.first(where: { $0.source.title == title2 }))
+        let t1 = try #require(vm.tags.first(where: { $0.tag.name == tagName }))
+        let annotatedLabel = L10n.Sidebar.annotated(language: .en)
+
+        // 1. `.all` -> nil
+        vm.filter = .all
+        #expect(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en) == nil)
+
+        // 2. Annotated only -> nil
+        vm.filter = HighlightFilter(annotationScope: .annotated)
+        #expect(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en) == nil)
+
+        // 3. Multi-source selection -> nil
+        vm.filter = HighlightFilter(sourceIDs: [s1.id, s2.id])
+        #expect(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en) == nil)
+
+        // 4. Pure single source -> non-nil
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        let pureContext = try #require(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en))
+        #expect(pureContext.fullSourceTitle == s1.source.title)
+        #expect(pureContext.displayedHeaderTitle == s1.source.title)
+        #expect(pureContext.sourcePrefixTitle == s1.source.title)
+        #expect(pureContext.hasTrailingSegments == false)
+
+        // 5. Single source + annotated
+        vm.filter = HighlightFilter(annotationScope: .annotated, sourceIDs: [s1.id])
+        let annotatedContext = try #require(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en))
+        #expect(annotatedContext.fullSourceTitle == s1.source.title)
+        #expect(annotatedContext.sourcePrefixTitle == "\(annotatedLabel) · \(s1.source.title)")
+        #expect(annotatedContext.displayedHeaderTitle == "\(annotatedLabel) · \(s1.source.title)")
+        #expect(annotatedContext.hasTrailingSegments == false)
+
+        // 6. Single source + annotated + tag
+        vm.filter = HighlightFilter(annotationScope: .annotated, sourceIDs: [s1.id], tagIDs: [t1.id])
+        let combinedContext = try #require(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en))
+        #expect(combinedContext.fullSourceTitle == s1.source.title)
+        #expect(combinedContext.sourcePrefixTitle == "\(annotatedLabel) · \(s1.source.title)")
+        #expect(combinedContext.displayedHeaderTitle == "\(annotatedLabel) · \(s1.source.title) · #\(t1.tag.name)")
+        #expect(combinedContext.hasTrailingSegments == true)
+
+        // 7. Transient missing activeSourceSummary (unknown source UUID) -> nil
+        vm.filter = HighlightFilter(sourceIDs: [UUID()])
+        #expect(HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en) == nil)
+    }
+
+    // MARK: - 10. Middle Header Truncation Observer (Combined Filters & Live Resize)
+
+    @Test("Middle header truncation ignores trailing tag overflow for short source and flips on live resize")
+    func middleHeaderTruncationHandlesCombinedShortSourceWithLongTagAndLiveResize() async {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        final class HeaderHarnessState: ObservableObject {
+            @Published var context: SingleSourceHeaderTooltipContext
+            @Published var width: CGFloat
+
+            init(context: SingleSourceHeaderTooltipContext, width: CGFloat) {
+                self.context = context
+                self.width = width
+            }
+        }
+
+        struct HeaderHarnessView: View {
+            @ObservedObject var state: HeaderHarnessState
+            let onTruncationChange: (Bool) -> Void
+
+            var body: some View {
+                HStack(spacing: 0) {
+                    Text(state.context.displayedHeaderTitle)
+                        .sageText(.titleLg, color: SageColors.onSurface)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .observeSingleLineTruncation(
+                            text: state.context.displayedHeaderTitle,
+                            style: .titleLg,
+                            prefixText: state.context.sourcePrefixTitle,
+                            hasTrailingSegments: state.context.hasTrailingSegments,
+                            onChange: onTruncationChange
+                        )
+                    Spacer(minLength: 0)
+                }
+                .frame(width: state.width, alignment: .leading)
+                .padding(.horizontal, SageSpacing.gutterXL)
+            }
+        }
+
+        let shortSourceTitle = "Apple Notes"
+        let longTagSuffix = "#very-long-tag-name-that-overflows-the-subheader-width"
+        let shortSourceWithLongTag = SingleSourceHeaderTooltipContext(
+            fullSourceTitle: shortSourceTitle,
+            displayedHeaderTitle: "\(shortSourceTitle) · \(longTagSuffix)",
+            sourcePrefixTitle: shortSourceTitle,
+            hasTrailingSegments: true
+        )
+
+        let annotatedLabel = L10n.Sidebar.annotated(language: .en)
+        let longSourceTitle = "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf"
+        let longSourcePrefix = "\(annotatedLabel) · \(longSourceTitle)"
+        let longSourceCombined = SingleSourceHeaderTooltipContext(
+            fullSourceTitle: longSourceTitle,
+            displayedHeaderTitle: "\(longSourcePrefix) · #systems",
+            sourcePrefixTitle: longSourcePrefix,
+            hasTrailingSegments: true
+        )
+
+        let state = HeaderHarnessState(context: shortSourceWithLongTag, width: 320)
+        var latestTruncation: Bool?
+
+        let window = makeHostedSwiftUIWindow(
+            rootView: HeaderHarnessView(state: state) { truncated in
+                latestTruncation = truncated
+            },
+            size: NSSize(width: 1080, height: 80)
+        )
+        defer { window.close() }
+
+        // 1. Narrow 320pt header with short source + long trailing tag -> false (only tag overflows)
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation != nil }
+        await waitUntil(timeout: .milliseconds(200)) { latestTruncation == true }
+        #expect(latestTruncation == false)
+
+        // 2. Narrow 320pt header with long source + annotated + tag -> true
+        state.context = longSourceCombined
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        // 3. Widening the same long single-source header from 320pt to 960pt flips isTruncated to false
+        state.width = 960
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation == false }
+        #expect(latestTruncation == false)
+    }
+
+    // MARK: - 11. HighlightListView Header Tooltip Integration & Lifecycle
+
+    @Test("HighlightListView header tooltip shows fullSourceTitle below anchor and dismisses on resize or filter change")
+    func highlightListHeaderTooltipLifecycleFollowsSingleSourceSelectionAndTruncation() async throws {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let longTitle = "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf"
+        let secondTitle = "Apple Notes"
+
+        let source1 = CapturedSource(
+            kind: .pdf,
+            title: longTitle,
+            url: nil,
+            filePath: "/books/distributed-systems.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/distributed-systems.pdf"
+        )
+        let source2 = CapturedSource(
+            kind: .app,
+            title: secondTitle,
+            url: nil,
+            filePath: nil,
+            appName: "Notes",
+            appBundleID: "com.apple.Notes",
+            canonicalKey: "app:notes"
+        )
+
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Consensus quote", source: source1, capturedAt: Date(timeIntervalSince1970: 100)),
+            note: "Annotated note",
+            tagNames: ["systems"]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Notes quote", source: source2, capturedAt: Date(timeIntervalSince1970: 200)),
+            note: "",
+            tagNames: []
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        let s1 = try #require(vm.sources.first(where: { $0.source.title == longTitle }))
+        let s2 = try #require(vm.sources.first(where: { $0.source.title == secondTitle }))
+        let t1 = try #require(vm.tags.first(where: { $0.tag.name == "systems" }))
+
+        vm.filter = HighlightFilter(annotationScope: .annotated, sourceIDs: [s1.id], tagIDs: [t1.id])
+        vm.reload()
+
+        let timings = TooltipHoverTimings(
+            coldDelay: 0.03,
+            warmDelay: 0.01,
+            warmWindow: 0.20,
+            fadeInDuration: 0
+        )
+        let center = NotificationCenter()
+        let controller = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: center
+        )
+        defer { controller.dismiss() }
+
+        let rootView = HighlightListView(vm: vm)
+            .frame(width: 320, height: 600)
+            .environment(\.appLanguage, .en)
+            .environment(\.floatingTooltipControllerOverride, controller)
+
+        let window = makeHostedSwiftUIWindow(
+            rootView: rootView,
+            size: NSSize(width: 320, height: 600)
+        )
+        defer { window.close() }
+
+        let headerAnchors = collectPassThroughAnchorViews(in: window.contentView)
+        let headerAnchor = try #require(headerAnchors.first)
+        #expect(headerAnchor.window === window)
+        #expect(headerAnchor.hitTest(NSPoint(x: 10, y: 10)) == nil)
+
+        let combinedContext = try #require(
+            HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+        #expect(combinedContext.fullSourceTitle == longTitle)
+        #expect(combinedContext.displayedHeaderTitle != longTitle)
+
+        // 1. Hovered + truncated displays fullSourceTitle (not combined annotated/tag string) below the header anchor.
+        HighlightListView.syncHeaderTooltip(
+            isHovered: true,
+            isTruncated: true,
+            context: combinedContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        #expect(controller.pendingTargetID == HighlightListView.headerSourceTooltipTargetID)
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == HighlightListView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+        #expect(controller.displayedText == longTitle)
+
+        if let panel = controller.panel {
+            let anchorScreenRect = window.convertToScreen(headerAnchor.convert(headerAnchor.bounds, to: nil))
+            #expect(panel.frame.maxY <= anchorScreenRect.minY)
+        }
+
+        // 2. Flipping isTruncated to false (simulating split-view widening) dismisses immediately.
+        HighlightListView.syncHeaderTooltip(
+            isHovered: true,
+            isTruncated: false,
+            context: combinedContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 3. Re-show and switch vm.filter from single source to .all -> dismisses via live filter change.
+        HighlightListView.syncHeaderTooltip(
+            isHovered: true,
+            isTruncated: true,
+            context: combinedContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == HighlightListView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+
+        vm.filter = .all
+        renderHostedWindow(window)
+        await waitUntil { !controller.isVisible }
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 4. Re-select single source, show tooltip, then switch to multi-source -> dismisses immediately.
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        renderHostedWindow(window)
+        let pureContext = try #require(
+            HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+        HighlightListView.syncHeaderTooltip(
+            isHovered: true,
+            isTruncated: true,
+            context: pureContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == HighlightListView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+
+        vm.filter = HighlightFilter(sourceIDs: [s1.id, s2.id])
+        renderHostedWindow(window)
+        await waitUntil { !controller.isVisible }
         #expect(controller.isVisible == false)
         #expect(controller.activeTargetID == nil)
         #expect(controller.pendingTargetID == nil)
