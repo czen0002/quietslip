@@ -316,17 +316,17 @@ struct AppLocalizationTests {
         #expect(L10n.Sidebar.filterPlaceholder(language: .zhHans) == "筛选来源与标签…")
         #expect(L10n.Sidebar.filterPlaceholder(language: .zhHant) == "篩選來源與標籤…")
 
-        #expect(L10n.Sidebar.toggleHideHelp(language: .en) == "Hide Sidebar (⌘⌥S)")
-        #expect(L10n.Sidebar.toggleHideHelp(language: .zhHans) == "隐藏侧边栏 (⌘⌥S)")
-        #expect(L10n.Sidebar.toggleHideHelp(language: .zhHant) == "隱藏側邊欄 (⌘⌥S)")
+        #expect(L10n.Sidebar.toggleHideHelp(language: .en) == "Hide Sidebar (⌘1)")
+        #expect(L10n.Sidebar.toggleHideHelp(language: .zhHans) == "隐藏侧边栏 (⌘1)")
+        #expect(L10n.Sidebar.toggleHideHelp(language: .zhHant) == "隱藏側邊欄 (⌘1)")
 
-        #expect(L10n.Sidebar.toggleShowHelp(language: .en) == "Show Sidebar (⌘⌥S)")
-        #expect(L10n.Sidebar.toggleShowHelp(language: .zhHans) == "显示侧边栏 (⌘⌥S)")
-        #expect(L10n.Sidebar.toggleShowHelp(language: .zhHant) == "顯示側邊欄 (⌘⌥S)")
+        #expect(L10n.Sidebar.toggleShowHelp(language: .en) == "Show Sidebar (⌘1)")
+        #expect(L10n.Sidebar.toggleShowHelp(language: .zhHans) == "显示侧边栏 (⌘1)")
+        #expect(L10n.Sidebar.toggleShowHelp(language: .zhHant) == "顯示側邊欄 (⌘1)")
 
-        #expect(L10n.Sidebar.shortcutHint(language: .en) == "Sidebar: ⌘⌥S")
-        #expect(L10n.Sidebar.shortcutHint(language: .zhHans) == "侧边栏：⌘⌥S")
-        #expect(L10n.Sidebar.shortcutHint(language: .zhHant) == "側邊欄：⌘⌥S")
+        #expect(L10n.Sidebar.shortcutHint(language: .en) == "Sidebar: ⌘1")
+        #expect(L10n.Sidebar.shortcutHint(language: .zhHans) == "侧边栏：⌘1")
+        #expect(L10n.Sidebar.shortcutHint(language: .zhHant) == "側邊欄：⌘1")
 
         #expect(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .en) == "Capture ⌥⇧H")
         #expect(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .zhHans) == "捕获 ⌥⇧H")
@@ -484,7 +484,417 @@ struct AppLocalizationTests {
         #expect(L10n.HighlightList.clearFiltersButton(language: .zhHant) == "清除篩選條件")
     }
 
+    @Test("Customizable shortcut settings and conflict warning strings resolve accurately across all languages")
+    func customizableShortcutSettingsAndConflictStrings() {
+        // App.toggleBoardMode
+        #expect(L10n.App.toggleBoardMode(language: .en) == "Toggle Focus Board")
+        #expect(L10n.App.toggleBoardMode(language: .zhHans) == "切换聚焦看板")
+        #expect(L10n.App.toggleBoardMode(language: .zhHant) == "切換聚焦看板")
+
+        // Settings shortcut section, reset, groups, and action labels/descriptions
+        #expect(L10n.Settings.shortcutsSection(language: .en) == "Shortcuts")
+        #expect(L10n.Settings.shortcutsSection(language: .zhHans) == "快捷键")
+        #expect(L10n.Settings.shortcutsSection(language: .zhHant) == "快速鍵")
+
+        #expect(L10n.Settings.resetShortcutsButton(language: .en) == "Reset to Defaults")
+        #expect(L10n.Settings.resetShortcutsButton(language: .zhHans) == "恢复默认")
+        #expect(L10n.Settings.resetShortcutsButton(language: .zhHant) == "恢復預設")
+
+        let settingsHelpers: [(String, (ResolvedLanguage) -> String)] = [
+            ("shortcutsSection", { L10n.Settings.shortcutsSection(language: $0) }),
+            ("resetShortcutsButton", { L10n.Settings.resetShortcutsButton(language: $0) }),
+            ("globalShortcutsGroupTitle", { L10n.Settings.globalShortcutsGroupTitle(language: $0) }),
+            ("globalShortcutsGroupSubtitle", { L10n.Settings.globalShortcutsGroupSubtitle(language: $0) }),
+            ("windowShortcutsGroupTitle", { L10n.Settings.windowShortcutsGroupTitle(language: $0) }),
+            ("windowShortcutsGroupSubtitle", { L10n.Settings.windowShortcutsGroupSubtitle(language: $0) }),
+            ("panelShortcutsGroupTitle", { L10n.Settings.panelShortcutsGroupTitle(language: $0) }),
+            ("panelShortcutsGroupSubtitle", { L10n.Settings.panelShortcutsGroupSubtitle(language: $0) }),
+            ("openMainWindowShortcutLabel", { L10n.Settings.openMainWindowShortcutLabel(language: $0) }),
+            ("openMainWindowShortcutDescription", { L10n.Settings.openMainWindowShortcutDescription(language: $0) }),
+            ("toggleSidebarShortcutLabel", { L10n.Settings.toggleSidebarShortcutLabel(language: $0) }),
+            ("toggleSidebarShortcutDescription", { L10n.Settings.toggleSidebarShortcutDescription(language: $0) }),
+            ("toggleBoardModeShortcutLabel", { L10n.Settings.toggleBoardModeShortcutLabel(language: $0) }),
+            ("toggleBoardModeShortcutDescription", { L10n.Settings.toggleBoardModeShortcutDescription(language: $0) }),
+            ("focusSearchShortcutLabel", { L10n.Settings.focusSearchShortcutLabel(language: $0) }),
+            ("focusSearchShortcutDescription", { L10n.Settings.focusSearchShortcutDescription(language: $0) }),
+            ("quickSaveNoteShortcutLabel", { L10n.Settings.quickSaveNoteShortcutLabel(language: $0) }),
+            ("quickSaveNoteShortcutDescription", { L10n.Settings.quickSaveNoteShortcutDescription(language: $0) }),
+            ("quickSaveAndViewShortcutLabel", { L10n.Settings.quickSaveAndViewShortcutLabel(language: $0) }),
+            ("quickSaveAndViewShortcutDescription", { L10n.Settings.quickSaveAndViewShortcutDescription(language: $0) })
+        ]
+
+        for (name, helper) in settingsHelpers {
+            let enValue = helper(.en)
+            let zhHansValue = helper(.zhHans)
+            let zhHantValue = helper(.zhHant)
+
+            assertCleanLocalizedString(enValue, context: "Settings.\(name) [en]")
+            assertCleanLocalizedString(zhHansValue, context: "Settings.\(name) [zh-Hans]")
+            assertCleanLocalizedString(zhHantValue, context: "Settings.\(name) [zh-Hant]")
+            #expect(enValue != zhHansValue, "Settings.\(name) should be localized between en and zh-Hans")
+        }
+
+        // Existing Settings shortcut labels remain intact
+        #expect(L10n.Settings.globalShortcutsSection(language: .en) == "Global Shortcuts")
+        #expect(L10n.Settings.quickSaveLabel(language: .en) == "Quick Save")
+        #expect(L10n.Settings.captureWithNoteLabel(language: .en) == "Capture with Note")
+
+        // ShortcutRecorder static labels
+        #expect(L10n.ShortcutRecorder.recordPlaceholder(language: .en) == "Record Shortcut")
+        #expect(L10n.ShortcutRecorder.recordPlaceholder(language: .zhHans) == "点击录制")
+        #expect(L10n.ShortcutRecorder.recordPlaceholder(language: .zhHant) == "點擊錄製")
+
+        #expect(L10n.ShortcutRecorder.pressPlaceholder(language: .en) == "Press Shortcut…")
+        #expect(L10n.ShortcutRecorder.pressPlaceholder(language: .zhHans) == "请按快捷键…")
+        #expect(L10n.ShortcutRecorder.pressPlaceholder(language: .zhHant) == "請按快速鍵…")
+
+        #expect(L10n.ShortcutRecorder.clearAccessibilityLabel(language: .en) == "Clear Shortcut")
+        #expect(L10n.ShortcutRecorder.clearAccessibilityLabel(language: .zhHans) == "清空快捷键")
+        #expect(L10n.ShortcutRecorder.clearAccessibilityLabel(language: .zhHant) == "清除快速鍵")
+
+        #expect(L10n.ShortcutRecorder.alertUseAnywayButton(language: .en) == "Use Anyway")
+        #expect(L10n.ShortcutRecorder.alertUseAnywayButton(language: .zhHans) == "仍要使用")
+        #expect(L10n.ShortcutRecorder.alertUseAnywayButton(language: .zhHant) == "仍要使用")
+
+        #expect(L10n.ShortcutRecorder.alertRecordAgainButton(language: .en) == "Record Again")
+        #expect(L10n.ShortcutRecorder.alertRecordAgainButton(language: .zhHans) == "重新录制")
+        #expect(L10n.ShortcutRecorder.alertRecordAgainButton(language: .zhHant) == "重新錄製")
+
+        let recorderStaticHelpers: [(String, (ResolvedLanguage) -> String)] = [
+            ("conflictSystemInline", { L10n.ShortcutRecorder.conflictSystemInline(language: $0) }),
+            ("alertSystemConflictTitle", { L10n.ShortcutRecorder.alertSystemConflictTitle(language: $0) }),
+            ("alertSystemConflictMessage", { L10n.ShortcutRecorder.alertSystemConflictMessage(language: $0) })
+        ]
+
+        for (name, helper) in recorderStaticHelpers {
+            let enValue = helper(.en)
+            let zhHansValue = helper(.zhHans)
+            let zhHantValue = helper(.zhHant)
+
+            assertCleanLocalizedString(enValue, context: "ShortcutRecorder.\(name) [en]")
+            assertCleanLocalizedString(zhHansValue, context: "ShortcutRecorder.\(name) [zh-Hans]")
+            assertCleanLocalizedString(zhHantValue, context: "ShortcutRecorder.\(name) [zh-Hant]")
+            #expect(enValue != zhHansValue, "ShortcutRecorder.\(name) should be localized between en and zh-Hans")
+        }
+
+        // ShortcutRecorder formatted conflict messages include their dynamic titles
+        for language in ResolvedLanguage.allCases {
+            let appInline = L10n.ShortcutRecorder.conflictAppInline("Toggle Sidebar", language: language)
+            assertCleanLocalizedString(appInline, context: "conflictAppInline [\(language.rawValue)]")
+            #expect(appInline.contains("Toggle Sidebar"))
+
+            let menuInline = L10n.ShortcutRecorder.conflictMenuInline("Close Window", language: language)
+            assertCleanLocalizedString(menuInline, context: "conflictMenuInline [\(language.rawValue)]")
+            #expect(menuInline.contains("Close Window"))
+
+            let appAlert = L10n.ShortcutRecorder.alertAppConflictTitle("Quick Save", language: language)
+            assertCleanLocalizedString(appAlert, context: "alertAppConflictTitle [\(language.rawValue)]")
+            #expect(appAlert.contains("Quick Save"))
+
+            let menuAlert = L10n.ShortcutRecorder.alertMenuConflictTitle("Hide JustHighlights", language: language)
+            assertCleanLocalizedString(menuAlert, context: "alertMenuConflictTitle [\(language.rawValue)]")
+            #expect(menuAlert.contains("Hide JustHighlights"))
+        }
+
+        #expect(
+            L10n.ShortcutRecorder.conflictAppInline("X", language: .en)
+                != L10n.ShortcutRecorder.conflictAppInline("X", language: .zhHans)
+        )
+        #expect(
+            L10n.ShortcutRecorder.conflictMenuInline("X", language: .en)
+                != L10n.ShortcutRecorder.conflictMenuInline("X", language: .zhHans)
+        )
+        #expect(
+            L10n.ShortcutRecorder.alertAppConflictTitle("X", language: .en)
+                != L10n.ShortcutRecorder.alertAppConflictTitle("X", language: .zhHans)
+        )
+        #expect(
+            L10n.ShortcutRecorder.alertMenuConflictTitle("X", language: .en)
+                != L10n.ShortcutRecorder.alertMenuConflictTitle("X", language: .zhHans)
+        )
+    }
+
+    @Test("Parameterized shortcut hints render custom values and clean fallbacks for nil or whitespace")
+    func parameterizedShortcutHintsCustomAndFallbackBehavior() {
+        let nilOrBlankInputs: [String?] = [nil, "", "   ", "\t\n "]
+
+        for language in ResolvedLanguage.allCases {
+            // Sidebar.toggleHideHelp
+            let customHide = L10n.Sidebar.toggleHideHelp(shortcut: "⌃⌥S", language: language)
+            assertCleanLocalizedString(customHide, context: "toggleHideHelp custom [\(language.rawValue)]")
+            #expect(customHide.contains("(⌃⌥S)"))
+
+            let trimmedHide = L10n.Sidebar.toggleHideHelp(shortcut: " ⌃⌥S ", language: language)
+            #expect(trimmedHide == customHide)
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.Sidebar.toggleHideHelp(shortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "toggleHideHelp nil [\(language.rawValue)]")
+                #expect(!fallback.contains("("))
+                #expect(!fallback.contains(")"))
+            }
+
+            // Sidebar.toggleShowHelp
+            let customShow = L10n.Sidebar.toggleShowHelp(shortcut: "⌃⌥S", language: language)
+            assertCleanLocalizedString(customShow, context: "toggleShowHelp custom [\(language.rawValue)]")
+            #expect(customShow.contains("(⌃⌥S)"))
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.Sidebar.toggleShowHelp(shortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "toggleShowHelp nil [\(language.rawValue)]")
+                #expect(!fallback.contains("("))
+                #expect(!fallback.contains(")"))
+            }
+
+            // Sidebar.shortcutHint
+            let defaultSidebarHint = L10n.Sidebar.shortcutHint(language: language)
+            assertCleanLocalizedString(defaultSidebarHint, context: "shortcutHint default [\(language.rawValue)]")
+            #expect(defaultSidebarHint.contains("⌘1"))
+
+            let customSidebarHint = L10n.Sidebar.shortcutHint(shortcut: "⌃1", language: language)
+            assertCleanLocalizedString(customSidebarHint, context: "shortcutHint custom [\(language.rawValue)]")
+            #expect(customSidebarHint.contains("⌃1"))
+
+            let blankSidebarHint = L10n.Sidebar.shortcutHint(shortcut: "   ", language: language)
+            assertCleanLocalizedString(blankSidebarHint, context: "shortcutHint blank [\(language.rawValue)]")
+            #expect(!blankSidebarHint.hasSuffix(" "))
+            #expect(!blankSidebarHint.hasSuffix(":"))
+            #expect(!blankSidebarHint.hasSuffix("："))
+
+            // MainWindow.toggleViewModeHelp
+            let defaultViewMode = L10n.MainWindow.toggleViewModeHelp(language: language)
+            assertCleanLocalizedString(defaultViewMode, context: "toggleViewModeHelp default [\(language.rawValue)]")
+            #expect(defaultViewMode.contains("(⌘2)"))
+
+            let customViewMode = L10n.MainWindow.toggleViewModeHelp(shortcut: "⌃2", language: language)
+            assertCleanLocalizedString(customViewMode, context: "toggleViewModeHelp custom [\(language.rawValue)]")
+            #expect(customViewMode.contains("(⌃2)"))
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.MainWindow.toggleViewModeHelp(shortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "toggleViewModeHelp nil [\(language.rawValue)]")
+                #expect(!fallback.contains("("))
+                #expect(!fallback.contains(")"))
+            }
+
+            // Board.returnToListButton
+            let defaultReturn = L10n.Board.returnToListButton(language: language)
+            assertCleanLocalizedString(defaultReturn, context: "returnToListButton default [\(language.rawValue)]")
+            #expect(defaultReturn.contains("(⌘2)"))
+
+            let customReturn = L10n.Board.returnToListButton(shortcut: "⌃2", language: language)
+            assertCleanLocalizedString(customReturn, context: "returnToListButton custom [\(language.rawValue)]")
+            #expect(customReturn.contains("(⌃2)"))
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.Board.returnToListButton(shortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "returnToListButton nil [\(language.rawValue)]")
+                #expect(!fallback.contains("("))
+                #expect(!fallback.contains(")"))
+            }
+
+            // MenuBar.recentHighlightsEmpty
+            let defaultMenuEmpty = L10n.MenuBar.recentHighlightsEmpty(language: language)
+            assertCleanLocalizedString(defaultMenuEmpty, context: "recentHighlightsEmpty default [\(language.rawValue)]")
+            #expect(defaultMenuEmpty.contains("⌥⇧H"))
+
+            let customMenuEmpty = L10n.MenuBar.recentHighlightsEmpty(shortcut: "⌃⇧K", language: language)
+            assertCleanLocalizedString(customMenuEmpty, context: "recentHighlightsEmpty custom [\(language.rawValue)]")
+            #expect(customMenuEmpty.contains("⌃⇧K"))
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.MenuBar.recentHighlightsEmpty(shortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "recentHighlightsEmpty nil [\(language.rawValue)]")
+                #expect(!fallback.contains("⌥⇧H"))
+            }
+
+            // HighlightList.emptyDescription — all 4 combinations + whitespace normalization
+            let hlDefault = L10n.HighlightList.emptyDescription(language: language)
+            assertCleanLocalizedString(hlDefault, context: "HighlightList.emptyDescription default [\(language.rawValue)]")
+            #expect(hlDefault.contains("⌥⇧H"))
+            #expect(hlDefault.contains("⌥⇧N"))
+
+            let hlBoth = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: "⌃⇧A",
+                captureWithNoteShortcut: "⌃⇧B",
+                language: language
+            )
+            assertCleanLocalizedString(hlBoth, context: "HighlightList.emptyDescription both [\(language.rawValue)]")
+            #expect(hlBoth.contains("⌃⇧A"))
+            #expect(hlBoth.contains("⌃⇧B"))
+
+            let hlQuickOnly = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: "⌃⇧A",
+                captureWithNoteShortcut: nil,
+                language: language
+            )
+            assertCleanLocalizedString(hlQuickOnly, context: "HighlightList.emptyDescription quickOnly [\(language.rawValue)]")
+            #expect(hlQuickOnly.contains("⌃⇧A"))
+            #expect(!hlQuickOnly.contains("⌥⇧N"))
+
+            let hlQuickOnlyBlankOther = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: " ⌃⇧A ",
+                captureWithNoteShortcut: "   ",
+                language: language
+            )
+            #expect(hlQuickOnlyBlankOther == hlQuickOnly)
+
+            let hlNoteOnly = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: nil,
+                captureWithNoteShortcut: "⌃⇧B",
+                language: language
+            )
+            assertCleanLocalizedString(hlNoteOnly, context: "HighlightList.emptyDescription noteOnly [\(language.rawValue)]")
+            #expect(hlNoteOnly.contains("⌃⇧B"))
+            #expect(!hlNoteOnly.contains("⌥⇧H"))
+
+            let hlNeither = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: nil,
+                captureWithNoteShortcut: nil,
+                language: language
+            )
+            assertCleanLocalizedString(hlNeither, context: "HighlightList.emptyDescription neither [\(language.rawValue)]")
+            #expect(!hlNeither.contains("⌥⇧H"))
+            #expect(!hlNeither.contains("⌥⇧N"))
+
+            let hlNeitherBlank = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: " ",
+                captureWithNoteShortcut: "\t",
+                language: language
+            )
+            #expect(hlNeitherBlank == hlNeither)
+
+            // QuickEdit.footerHint
+            let defaultQuickEdit = L10n.QuickEdit.footerHint(language: language)
+            assertCleanLocalizedString(defaultQuickEdit, context: "QuickEdit.footerHint default [\(language.rawValue)]")
+            #expect(defaultQuickEdit.contains("⌘↩"))
+
+            let customQuickEdit = L10n.QuickEdit.footerHint(saveShortcut: "⌃↩", language: language)
+            assertCleanLocalizedString(customQuickEdit, context: "QuickEdit.footerHint custom [\(language.rawValue)]")
+            #expect(customQuickEdit.contains("⌃↩"))
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.QuickEdit.footerHint(saveShortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "QuickEdit.footerHint nil [\(language.rawValue)]")
+                #expect(!fallback.contains("·"))
+            }
+
+            // QuickNote.saveAndViewHelp
+            let defaultSaveAndView = L10n.QuickNote.saveAndViewHelp(language: language)
+            assertCleanLocalizedString(defaultSaveAndView, context: "QuickNote.saveAndViewHelp default [\(language.rawValue)]")
+            #expect(defaultSaveAndView.contains("(⇧⌘↩)"))
+
+            let customSaveAndView = L10n.QuickNote.saveAndViewHelp(shortcut: "⌃⇧↩", language: language)
+            assertCleanLocalizedString(customSaveAndView, context: "QuickNote.saveAndViewHelp custom [\(language.rawValue)]")
+            #expect(customSaveAndView.contains("(⌃⇧↩)"))
+
+            for blank in nilOrBlankInputs {
+                let fallback = L10n.QuickNote.saveAndViewHelp(shortcut: blank, language: language)
+                assertCleanLocalizedString(fallback, context: "QuickNote.saveAndViewHelp nil [\(language.rawValue)]")
+                #expect(!fallback.contains("("))
+                #expect(!fallback.contains(")"))
+            }
+
+            // QuickNote.footerHint — all 4 combinations
+            let qnDefault = L10n.QuickNote.footerHint(language: language)
+            assertCleanLocalizedString(qnDefault, context: "QuickNote.footerHint default [\(language.rawValue)]")
+            #expect(qnDefault.contains("⌘↩"))
+            #expect(qnDefault.contains("⇧⌘↩"))
+
+            let qnSaveOnly = L10n.QuickNote.footerHint(saveShortcut: "⌃↩", saveAndViewShortcut: nil, language: language)
+            assertCleanLocalizedString(qnSaveOnly, context: "QuickNote.footerHint saveOnly [\(language.rawValue)]")
+            #expect(qnSaveOnly.contains("⌃↩"))
+            #expect(!qnSaveOnly.contains("⇧⌘↩"))
+
+            let qnViewOnly = L10n.QuickNote.footerHint(saveShortcut: "  ", saveAndViewShortcut: "⌃⇧↩", language: language)
+            assertCleanLocalizedString(qnViewOnly, context: "QuickNote.footerHint viewOnly [\(language.rawValue)]")
+            #expect(qnViewOnly.contains("⌃⇧↩"))
+            #expect(!qnViewOnly.contains("⌘↩"))
+
+            let qnNeither = L10n.QuickNote.footerHint(saveShortcut: nil, saveAndViewShortcut: nil, language: language)
+            assertCleanLocalizedString(qnNeither, context: "QuickNote.footerHint neither [\(language.rawValue)]")
+            #expect(!qnNeither.contains("·"))
+
+            // Onboarding.samplePassage — all 4 combinations + whitespace normalization
+            let obDefault = L10n.Onboarding.samplePassage(language: language)
+            assertCleanLocalizedString(obDefault, context: "Onboarding.samplePassage default [\(language.rawValue)]")
+            #expect(obDefault.contains("⌥⇧H"))
+            #expect(obDefault.contains("⌥⇧N"))
+
+            let obBoth = L10n.Onboarding.samplePassage(
+                quickSaveShortcut: "⌃⇧H",
+                captureWithNoteShortcut: "⌃⇧N",
+                language: language
+            )
+            assertCleanLocalizedString(obBoth, context: "Onboarding.samplePassage both [\(language.rawValue)]")
+            #expect(obBoth.contains("⌃⇧H"))
+            #expect(obBoth.contains("⌃⇧N"))
+
+            let obQuickOnly = L10n.Onboarding.samplePassage(
+                quickSaveShortcut: "⌃⇧H",
+                captureWithNoteShortcut: nil,
+                language: language
+            )
+            assertCleanLocalizedString(obQuickOnly, context: "Onboarding.samplePassage quickOnly [\(language.rawValue)]")
+            #expect(obQuickOnly.contains("⌃⇧H"))
+            #expect(!obQuickOnly.contains("⌥⇧N"))
+
+            let obNoteOnly = L10n.Onboarding.samplePassage(
+                quickSaveShortcut: "  ",
+                captureWithNoteShortcut: "⌃⇧N",
+                language: language
+            )
+            assertCleanLocalizedString(obNoteOnly, context: "Onboarding.samplePassage noteOnly [\(language.rawValue)]")
+            #expect(obNoteOnly.contains("⌃⇧N"))
+            #expect(!obNoteOnly.contains("⌥⇧H"))
+
+            let obNeither = L10n.Onboarding.samplePassage(
+                quickSaveShortcut: nil,
+                captureWithNoteShortcut: nil,
+                language: language
+            )
+            assertCleanLocalizedString(obNeither, context: "Onboarding.samplePassage neither [\(language.rawValue)]")
+            #expect(!obNeither.contains("⌥⇧H"))
+            #expect(!obNeither.contains("⌥⇧N"))
+            #expect(!obNeither.contains("("))
+            #expect(!obNeither.contains("（"))
+        }
+
+        // Exact spot checks for key nil fallbacks across all 3 locales
+        #expect(L10n.Sidebar.toggleHideHelp(shortcut: nil, language: .en) == "Hide Sidebar")
+        #expect(L10n.Sidebar.toggleHideHelp(shortcut: nil, language: .zhHans) == "隐藏侧边栏")
+        #expect(L10n.Sidebar.toggleHideHelp(shortcut: nil, language: .zhHant) == "隱藏側邊欄")
+
+        #expect(L10n.Sidebar.toggleShowHelp(shortcut: nil, language: .en) == "Show Sidebar")
+        #expect(L10n.Sidebar.toggleShowHelp(shortcut: nil, language: .zhHans) == "显示侧边栏")
+        #expect(L10n.Sidebar.toggleShowHelp(shortcut: nil, language: .zhHant) == "顯示側邊欄")
+
+        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .en) == "Return to List Mode")
+        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHans) == "返回列表模式")
+        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHant) == "返回列表模式")
+
+        #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: .en) == "Esc Cancel")
+        #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: .zhHans) == "Esc 取消")
+        #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: .zhHant) == "Esc 取消")
+
+        #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .en) == "Save and view this highlight in the main window")
+        #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .zhHans) == "保存并在主窗口查看该高亮")
+        #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .zhHant) == "儲存並在主視窗檢視此高亮")
+    }
+
     // MARK: - Helpers
+
+    private func assertCleanLocalizedString(_ value: String, context: String) {
+        #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(context) must not be empty")
+        #expect(!value.contains("()"), "\(context) must not contain empty parentheses '()': \(value)")
+        #expect(!value.contains("( )"), "\(context) must not contain blank parentheses '( )': \(value)")
+        #expect(!value.contains("（）"), "\(context) must not contain empty full-width parentheses '（）': \(value)")
+        #expect(!value.contains("（ ）"), "\(context) must not contain blank full-width parentheses '（ ）': \(value)")
+        #expect(!value.contains("%@"), "\(context) must not contain unformatted placeholder '%@': \(value)")
+        #expect(!value.contains("%1$@"), "\(context) must not contain unformatted placeholder '%1$@': \(value)")
+        #expect(!value.contains("%2$@"), "\(context) must not contain unformatted placeholder '%2$@': \(value)")
+        #expect(!value.contains("  "), "\(context) must not contain double spaces: \(value)")
+    }
 
     private func extractFormatSignature(
         from template: String,

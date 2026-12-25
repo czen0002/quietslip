@@ -1,6 +1,7 @@
 /* App & Common Actions */
 "app.open_main_window" = "Open Main Window";
 "app.menu.toggle_sidebar" = "Toggle Sidebar";
+"app.menu.toggle_board_mode" = "Toggle Focus Board";
 "app.menu.search_highlights" = "Search Highlights…";
 "app.language.follow_system" = "Follow System";
 "app.action.cancel" = "Cancel";
@@ -16,6 +17,26 @@
 "settings.section.global_shortcuts" = "Global Shortcuts";
 "settings.shortcut.quick_save" = "Quick Save";
 "settings.shortcut.capture_with_note" = "Capture with Note";
+"settings.section.shortcuts" = "Shortcuts";
+"settings.shortcuts.reset_button" = "Reset to Defaults";
+"settings.shortcuts.group.global_title" = "Global Shortcuts";
+"settings.shortcuts.group.global_subtitle" = "Trigger from any app with selected text";
+"settings.shortcuts.group.window_title" = "Main Window & Navigation";
+"settings.shortcuts.group.window_subtitle" = "Works while JustHighlights is active";
+"settings.shortcuts.group.panel_title" = "Floating Panels & Sheets";
+"settings.shortcuts.group.panel_subtitle" = "Works in Quick Note and Quick Edit";
+"settings.shortcut.open_main_window" = "Open Main Window";
+"settings.shortcut.open_main_window_description" = "Bring the JustHighlights library window to front";
+"settings.shortcut.toggle_sidebar" = "Toggle Sidebar";
+"settings.shortcut.toggle_sidebar_description" = "Show or hide the left library sidebar";
+"settings.shortcut.toggle_board_mode" = "Toggle Focus Board";
+"settings.shortcut.toggle_board_mode_description" = "Switch between List View and Focus Board mode";
+"settings.shortcut.focus_search" = "Search Highlights";
+"settings.shortcut.focus_search_description" = "Focus the search bar in the main window";
+"settings.shortcut.quick_save_note" = "Save Note / Changes";
+"settings.shortcut.quick_save_note_description" = "Save and close the Quick Note panel or Quick Edit sheet";
+"settings.shortcut.quick_save_and_view" = "Save & View in Library";
+"settings.shortcut.quick_save_and_view_description" = "Save in Quick Note and jump to the highlight in the main window";
 "settings.section.general_and_appearance" = "General & Appearance";
 "settings.language.label" = "Language";
 "settings.language.restart_hint" = "In-app UI updated. Restart to also apply to system menus and file dialogs.";
@@ -35,6 +56,20 @@
 "settings.section.local_storage" = "Local Storage";
 "settings.storage.path_label" = "SQLite Library Path";
 "settings.storage.reveal_in_finder" = "Reveal in Finder";
+
+/* Shortcut Recorder */
+"shortcut_recorder.placeholder.record" = "Record Shortcut";
+"shortcut_recorder.placeholder.press" = "Press Shortcut…";
+"shortcut_recorder.clear_accessibility_label" = "Clear Shortcut";
+"shortcut_recorder.conflict.system_inline" = "Conflicts with a macOS system shortcut";
+"shortcut_recorder.conflict.app_inline" = "Conflicts with \"%@\"";
+"shortcut_recorder.conflict.menu_inline" = "Conflicts with menu item \"%@\"";
+"shortcut_recorder.alert.app_conflict_title" = "This shortcut is already used by \"%@\".";
+"shortcut_recorder.alert.menu_conflict_title" = "This shortcut is already used by the menu item \"%@\".";
+"shortcut_recorder.alert.system_conflict_title" = "This shortcut conflicts with a macOS system shortcut.";
+"shortcut_recorder.alert.system_conflict_message" = "macOS may intercept this key combination before JustHighlights receives it. You can still use it anyway or record a different shortcut.";
+"shortcut_recorder.alert.use_anyway" = "Use Anyway";
+"shortcut_recorder.alert.record_again" = "Record Again";
 
 /* Onboarding */
 "onboarding.window_title" = "Welcome to JustHighlights";
@@ -56,7 +91,10 @@
 "onboarding.shortcuts.capture_with_note_description" = "Open a quick-note panel to add notes and tags before saving";
 "onboarding.practice.prompt" = "Sample text (select any text below and press a shortcut to try)";
 "onboarding.practice.captured_badge" = "Captured!";
-"onboarding.practice.sample_passage" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (default ⌥⇧H) or Capture with Note (default ⌥⇧N) to try seamless highlight capture!";
+"onboarding.practice.sample_passage" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (%1$@) or Capture with Note (%2$@) to try seamless highlight capture!";
+"onboarding.practice.sample_passage_quick_save_only" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (%@) to try seamless highlight capture!";
+"onboarding.practice.sample_passage_capture_with_note_only" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Capture with Note (%@) to try seamless highlight capture!";
+"onboarding.practice.sample_passage_no_shortcuts" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nConfigure a Quick Save or Capture with Note shortcut above, then select any sentence here to try seamless highlight capture!";
 "onboarding.button.back" = "Back";
 "onboarding.button.next" = "Next";
 "onboarding.button.finish" = "Finish & Get Started";
@@ -68,7 +106,8 @@
 "menubar.accessibility.not_granted_help" = "Click to open setup guide";
 "menubar.recent.title" = "Recent Highlights";
 "menubar.recent.click_to_copy" = "Click to copy text";
-"menubar.recent.empty" = "No highlights yet. Select text and press ⌥⇧H to capture.";
+"menubar.recent.empty" = "No highlights yet. Configure a Quick Save shortcut in Settings to capture.";
+"menubar.recent.empty_with_shortcut" = "No highlights yet. Select text and press %@ to capture.";
 "menubar.copied" = "Copied";
 "menubar.action.open_main_window" = "Open Library";
 "menubar.action.settings" = "Settings";
@@ -79,7 +118,8 @@
 "main_window.highlight_count_other" = "%d highlights";
 "main_window.view_mode.list" = "List View";
 "main_window.view_mode.board" = "Board View";
-"main_window.view_mode.toggle_help" = "Switch between List and Focus Board mode (⌘2)";
+"main_window.view_mode.toggle_help" = "Switch between List and Focus Board mode";
+"main_window.view_mode.toggle_help_with_shortcut" = "Switch between List and Focus Board mode (%@)";
 "main_window.export.button" = "Export Markdown";
 "main_window.export.help.single" = "Export current source as Markdown";
 "main_window.export.help.multiple" = "Export selected sources as Markdown";
@@ -102,9 +142,12 @@
 /* Sidebar */
 "sidebar.section.library" = "Library";
 "sidebar.filter.placeholder" = "Filter sources & tags…";
-"sidebar.toggle.hide_help" = "Hide Sidebar (⌘⌥S)";
-"sidebar.toggle.show_help" = "Show Sidebar (⌘⌥S)";
-"sidebar.shortcut_hint" = "Sidebar: ⌘⌥S";
+"sidebar.toggle.hide_help" = "Hide Sidebar";
+"sidebar.toggle.hide_help_with_shortcut" = "Hide Sidebar (%@)";
+"sidebar.toggle.show_help" = "Show Sidebar";
+"sidebar.toggle.show_help_with_shortcut" = "Show Sidebar (%@)";
+"sidebar.shortcut_hint" = "Sidebar: %@";
+"sidebar.shortcut_hint_no_shortcut" = "Sidebar";
 "sidebar.footer.capture_shortcut" = "Capture %@";
 "sidebar.source_actions.help" = "Source Actions";
 "sidebar.all_highlights" = "All Highlights";
@@ -154,7 +197,10 @@
 "highlight_list.empty.search_title" = "No Matching Highlights";
 "highlight_list.empty.title" = "No Highlights Yet";
 "highlight_list.empty.search_description" = "Try a different search query or switch to another filter.";
-"highlight_list.empty.description" = "Select text in any app and press ⌥⇧H to quick save, or ⌥⇧N to capture with a note.";
+"highlight_list.empty.description" = "Select text in any app and press %1$@ to quick save, or %2$@ to capture with a note.";
+"highlight_list.empty.description_quick_save_only" = "Select text in any app and press %@ to quick save.";
+"highlight_list.empty.description_capture_with_note_only" = "Select text in any app and press %@ to capture with a note.";
+"highlight_list.empty.description_no_shortcuts" = "Configure a global capture shortcut in Settings, then select text in any app to save highlights.";
 "highlight_list.empty.clear_search" = "Clear Search";
 "highlight_list.empty.filtered_title" = "No Matching Highlights";
 "highlight_list.empty.filtered_description" = "Try removing a source, tag, or annotation filter to see more highlights.";
@@ -171,7 +217,8 @@
 "board.drop_badge" = "Drop to Merge";
 "board.empty.title" = "No Highlights in This View";
 "board.empty.search_description" = "Try a different search query, or return to List mode to switch sources or tags.";
-"board.empty.return_to_list" = "Return to List Mode (⌘2)";
+"board.empty.return_to_list" = "Return to List Mode";
+"board.empty.return_to_list_with_shortcut" = "Return to List Mode (%@)";
 
 /* Inspector */
 "inspector.empty.title" = "No Highlight Selected";
@@ -212,7 +259,8 @@
 "quick_edit.tags.placeholder" = "Add tag (Return or comma to confirm)…";
 "quick_edit.tags.suggested_label" = "Suggested:";
 "quick_edit.action.save_changes" = "Save Changes";
-"quick_edit.footer.hint" = "Esc Cancel · ⌘↩ Save";
+"quick_edit.footer.hint" = "Esc Cancel";
+"quick_edit.footer.hint_with_shortcut" = "Esc Cancel · %@ Save";
 
 /* Quick Note Panel */
 "quick_note.window_title" = "Quick Note";
@@ -222,9 +270,13 @@
 "quick_note.quote.collapse" = "Collapse";
 "quick_note.note_placeholder" = "Add a note…";
 "quick_note.tags_placeholder" = "Add tag…";
-"quick_note.footer.hint" = "Esc Cancel · ⌘↩ Save · ⇧⌘↩ View";
+"quick_note.footer.hint" = "Esc Cancel · %1$@ Save · %2$@ View";
+"quick_note.footer.hint_save_only" = "Esc Cancel · %@ Save";
+"quick_note.footer.hint_view_only" = "Esc Cancel · %@ View";
+"quick_note.footer.hint_no_shortcuts" = "Esc Cancel";
 "quick_note.action.save_and_view" = "Save & View";
-"quick_note.action.save_and_view_help" = "Save and view this highlight in the main window (⇧⌘↩)";
+"quick_note.action.save_and_view_help" = "Save and view this highlight in the main window";
+"quick_note.action.save_and_view_help_with_shortcut" = "Save and view this highlight in the main window (%@)";
 
 /* Toast Panel */
 "toast.saved.title" = "Highlight Saved";

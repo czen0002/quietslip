@@ -1,6 +1,14 @@
 import Foundation
 
 public enum L10n {
+    private static func normalizedShortcut(_ shortcut: String?) -> String? {
+        guard let trimmed = shortcut?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
     // MARK: - App & Common Actions
 
     public enum App {
@@ -10,6 +18,10 @@ public enum L10n {
 
         public static func toggleSidebar(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("app.menu.toggle_sidebar", language: language)
+        }
+
+        public static func toggleBoardMode(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("app.menu.toggle_board_mode", language: language)
         }
 
         public static func searchHighlights(language: ResolvedLanguage? = nil) -> String {
@@ -66,6 +78,86 @@ public enum L10n {
 
         public static func captureWithNoteLabel(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("settings.shortcut.capture_with_note", language: language)
+        }
+
+        public static func shortcutsSection(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.section.shortcuts", language: language)
+        }
+
+        public static func resetShortcutsButton(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.reset_button", language: language)
+        }
+
+        public static func globalShortcutsGroupTitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.group.global_title", language: language)
+        }
+
+        public static func globalShortcutsGroupSubtitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.group.global_subtitle", language: language)
+        }
+
+        public static func windowShortcutsGroupTitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.group.window_title", language: language)
+        }
+
+        public static func windowShortcutsGroupSubtitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.group.window_subtitle", language: language)
+        }
+
+        public static func panelShortcutsGroupTitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.group.panel_title", language: language)
+        }
+
+        public static func panelShortcutsGroupSubtitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcuts.group.panel_subtitle", language: language)
+        }
+
+        public static func openMainWindowShortcutLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.open_main_window", language: language)
+        }
+
+        public static func openMainWindowShortcutDescription(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.open_main_window_description", language: language)
+        }
+
+        public static func toggleSidebarShortcutLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.toggle_sidebar", language: language)
+        }
+
+        public static func toggleSidebarShortcutDescription(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.toggle_sidebar_description", language: language)
+        }
+
+        public static func toggleBoardModeShortcutLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.toggle_board_mode", language: language)
+        }
+
+        public static func toggleBoardModeShortcutDescription(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.toggle_board_mode_description", language: language)
+        }
+
+        public static func focusSearchShortcutLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.focus_search", language: language)
+        }
+
+        public static func focusSearchShortcutDescription(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.focus_search_description", language: language)
+        }
+
+        public static func quickSaveNoteShortcutLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.quick_save_note", language: language)
+        }
+
+        public static func quickSaveNoteShortcutDescription(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.quick_save_note_description", language: language)
+        }
+
+        public static func quickSaveAndViewShortcutLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.quick_save_and_view", language: language)
+        }
+
+        public static func quickSaveAndViewShortcutDescription(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("settings.shortcut.quick_save_and_view_description", language: language)
         }
 
         public static func generalAndAppearanceSection(language: ResolvedLanguage? = nil) -> String {
@@ -142,6 +234,58 @@ public enum L10n {
 
         public static func revealInFinder(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("settings.storage.reveal_in_finder", language: language)
+        }
+    }
+
+    // MARK: - Shortcut Recorder
+
+    public enum ShortcutRecorder {
+        public static func recordPlaceholder(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.placeholder.record", language: language)
+        }
+
+        public static func pressPlaceholder(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.placeholder.press", language: language)
+        }
+
+        public static func clearAccessibilityLabel(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.clear_accessibility_label", language: language)
+        }
+
+        public static func conflictSystemInline(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.conflict.system_inline", language: language)
+        }
+
+        public static func conflictAppInline(_ otherActionTitle: String, language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.formatted("shortcut_recorder.conflict.app_inline", language: language, otherActionTitle)
+        }
+
+        public static func conflictMenuInline(_ menuItemTitle: String, language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.formatted("shortcut_recorder.conflict.menu_inline", language: language, menuItemTitle)
+        }
+
+        public static func alertAppConflictTitle(_ otherActionTitle: String, language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.formatted("shortcut_recorder.alert.app_conflict_title", language: language, otherActionTitle)
+        }
+
+        public static func alertMenuConflictTitle(_ menuItemTitle: String, language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.formatted("shortcut_recorder.alert.menu_conflict_title", language: language, menuItemTitle)
+        }
+
+        public static func alertSystemConflictTitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.alert.system_conflict_title", language: language)
+        }
+
+        public static func alertSystemConflictMessage(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.alert.system_conflict_message", language: language)
+        }
+
+        public static func alertUseAnywayButton(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.alert.use_anyway", language: language)
+        }
+
+        public static func alertRecordAgainButton(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("shortcut_recorder.alert.record_again", language: language)
         }
     }
 
@@ -224,8 +368,34 @@ public enum L10n {
             AppLocalization.string("onboarding.practice.captured_badge", language: language)
         }
 
-        public static func samplePassage(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("onboarding.practice.sample_passage", language: language)
+        public static func samplePassage(
+            quickSaveShortcut: String? = "⌥⇧H",
+            captureWithNoteShortcut: String? = "⌥⇧N",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            switch (L10n.normalizedShortcut(quickSaveShortcut), L10n.normalizedShortcut(captureWithNoteShortcut)) {
+            case let (quickSave?, captureWithNote?):
+                return AppLocalization.formatted(
+                    "onboarding.practice.sample_passage",
+                    language: language,
+                    quickSave,
+                    captureWithNote
+                )
+            case let (quickSave?, nil):
+                return AppLocalization.formatted(
+                    "onboarding.practice.sample_passage_quick_save_only",
+                    language: language,
+                    quickSave
+                )
+            case let (nil, captureWithNote?):
+                return AppLocalization.formatted(
+                    "onboarding.practice.sample_passage_capture_with_note_only",
+                    language: language,
+                    captureWithNote
+                )
+            case (nil, nil):
+                return AppLocalization.string("onboarding.practice.sample_passage_no_shortcuts", language: language)
+            }
         }
 
         public static func backButton(language: ResolvedLanguage? = nil) -> String {
@@ -268,8 +438,14 @@ public enum L10n {
             AppLocalization.string("menubar.recent.click_to_copy", language: language)
         }
 
-        public static func recentHighlightsEmpty(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("menubar.recent.empty", language: language)
+        public static func recentHighlightsEmpty(
+            shortcut: String? = "⌥⇧H",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("menubar.recent.empty_with_shortcut", language: language, shortcut)
+            }
+            return AppLocalization.string("menubar.recent.empty", language: language)
         }
 
         public static func copied(language: ResolvedLanguage? = nil) -> String {
@@ -305,8 +481,14 @@ public enum L10n {
             AppLocalization.string("main_window.view_mode.board", language: language)
         }
 
-        public static func toggleViewModeHelp(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("main_window.view_mode.toggle_help", language: language)
+        public static func toggleViewModeHelp(
+            shortcut: String? = "⌘2",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("main_window.view_mode.toggle_help_with_shortcut", language: language, shortcut)
+            }
+            return AppLocalization.string("main_window.view_mode.toggle_help", language: language)
         }
 
         public static func exportButton(language: ResolvedLanguage? = nil) -> String {
@@ -391,16 +573,34 @@ public enum L10n {
             AppLocalization.string("sidebar.filter.placeholder", language: language)
         }
 
-        public static func toggleHideHelp(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("sidebar.toggle.hide_help", language: language)
+        public static func toggleHideHelp(
+            shortcut: String? = "⌘1",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("sidebar.toggle.hide_help_with_shortcut", language: language, shortcut)
+            }
+            return AppLocalization.string("sidebar.toggle.hide_help", language: language)
         }
 
-        public static func toggleShowHelp(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("sidebar.toggle.show_help", language: language)
+        public static func toggleShowHelp(
+            shortcut: String? = "⌘1",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("sidebar.toggle.show_help_with_shortcut", language: language, shortcut)
+            }
+            return AppLocalization.string("sidebar.toggle.show_help", language: language)
         }
 
-        public static func shortcutHint(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("sidebar.shortcut_hint", language: language)
+        public static func shortcutHint(
+            shortcut: String = "⌘1",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("sidebar.shortcut_hint", language: language, shortcut)
+            }
+            return AppLocalization.string("sidebar.shortcut_hint_no_shortcut", language: language)
         }
 
         public static func footerCaptureShortcut(_ shortcut: String, language: ResolvedLanguage? = nil) -> String {
@@ -604,8 +804,34 @@ public enum L10n {
             AppLocalization.string("highlight_list.empty.search_description", language: language)
         }
 
-        public static func emptyDescription(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("highlight_list.empty.description", language: language)
+        public static func emptyDescription(
+            quickSaveShortcut: String? = "⌥⇧H",
+            captureWithNoteShortcut: String? = "⌥⇧N",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            switch (L10n.normalizedShortcut(quickSaveShortcut), L10n.normalizedShortcut(captureWithNoteShortcut)) {
+            case let (quickSave?, captureWithNote?):
+                return AppLocalization.formatted(
+                    "highlight_list.empty.description",
+                    language: language,
+                    quickSave,
+                    captureWithNote
+                )
+            case let (quickSave?, nil):
+                return AppLocalization.formatted(
+                    "highlight_list.empty.description_quick_save_only",
+                    language: language,
+                    quickSave
+                )
+            case let (nil, captureWithNote?):
+                return AppLocalization.formatted(
+                    "highlight_list.empty.description_capture_with_note_only",
+                    language: language,
+                    captureWithNote
+                )
+            case (nil, nil):
+                return AppLocalization.string("highlight_list.empty.description_no_shortcuts", language: language)
+            }
         }
 
         public static func clearSearchButton(language: ResolvedLanguage? = nil) -> String {
@@ -667,8 +893,14 @@ public enum L10n {
             AppLocalization.string("board.empty.search_description", language: language)
         }
 
-        public static func returnToListButton(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("board.empty.return_to_list", language: language)
+        public static func returnToListButton(
+            shortcut: String? = "⌘2",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("board.empty.return_to_list_with_shortcut", language: language, shortcut)
+            }
+            return AppLocalization.string("board.empty.return_to_list", language: language)
         }
     }
 
@@ -822,8 +1054,14 @@ public enum L10n {
             AppLocalization.string("quick_edit.action.save_changes", language: language)
         }
 
-        public static func footerHint(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_edit.footer.hint", language: language)
+        public static func footerHint(
+            saveShortcut: String? = "⌘↩",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let saveShortcut = L10n.normalizedShortcut(saveShortcut) {
+                return AppLocalization.formatted("quick_edit.footer.hint_with_shortcut", language: language, saveShortcut)
+            }
+            return AppLocalization.string("quick_edit.footer.hint", language: language)
         }
     }
 
@@ -858,16 +1096,35 @@ public enum L10n {
             AppLocalization.string("quick_note.tags_placeholder", language: language)
         }
 
-        public static func footerHint(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_note.footer.hint", language: language)
+        public static func footerHint(
+            saveShortcut: String? = "⌘↩",
+            saveAndViewShortcut: String? = "⇧⌘↩",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            switch (L10n.normalizedShortcut(saveShortcut), L10n.normalizedShortcut(saveAndViewShortcut)) {
+            case let (save?, saveAndView?):
+                return AppLocalization.formatted("quick_note.footer.hint", language: language, save, saveAndView)
+            case let (save?, nil):
+                return AppLocalization.formatted("quick_note.footer.hint_save_only", language: language, save)
+            case let (nil, saveAndView?):
+                return AppLocalization.formatted("quick_note.footer.hint_view_only", language: language, saveAndView)
+            case (nil, nil):
+                return AppLocalization.string("quick_note.footer.hint_no_shortcuts", language: language)
+            }
         }
 
         public static func saveAndViewButton(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("quick_note.action.save_and_view", language: language)
         }
 
-        public static func saveAndViewHelp(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_note.action.save_and_view_help", language: language)
+        public static func saveAndViewHelp(
+            shortcut: String? = "⇧⌘↩",
+            language: ResolvedLanguage? = nil
+        ) -> String {
+            if let shortcut = L10n.normalizedShortcut(shortcut) {
+                return AppLocalization.formatted("quick_note.action.save_and_view_help_with_shortcut", language: language, shortcut)
+            }
+            return AppLocalization.string("quick_note.action.save_and_view_help", language: language)
         }
     }
 
