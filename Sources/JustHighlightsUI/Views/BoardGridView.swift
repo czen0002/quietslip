@@ -49,7 +49,8 @@ public struct BoardGridView: View {
         .sheet(item: $editingHighlight) { detail in
             QuickEditHighlightSheet(
                 detail: detail,
-                availableTags: vm.tags.map(\.tag)
+                availableTags: vm.tags.map(\.tag),
+                shortcutStore: shortcutStore
             ) { quote, note, tagNames in
                 vm.updateHighlight(
                     id: detail.id,

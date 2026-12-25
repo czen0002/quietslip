@@ -1,5 +1,6 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import SwiftUI
 
@@ -8,6 +9,7 @@ public struct QuickEditHighlightSheet: View {
     public let availableTags: [Tag]
     public let onSave: (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
 
+    @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
 
@@ -23,13 +25,16 @@ public struct QuickEditHighlightSheet: View {
         case tagInput
     }
 
+    @MainActor
     public init(
         detail: HighlightDetail,
         availableTags: [Tag] = [],
+        shortcutStore: AppShortcutStore? = nil,
         onSave: @escaping (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
     ) {
         self.detail = detail
         self.availableTags = availableTags
+        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
         self.onSave = onSave
         _quoteDraft = State(initialValue: detail.highlight.quote)
         _noteDraft = State(initialValue: detail.highlight.note)
@@ -260,9 +265,14 @@ public struct QuickEditHighlightSheet: View {
 
     private var footerSection: some View {
         HStack(spacing: SageSpacing.gutterMD) {
-            Text(L10n.QuickEdit.footerHint(language: language))
-                .sageText(.monoSm, color: SageColors.onSurfaceVariant)
-                .lineLimit(1)
+            Text(
+                L10n.QuickEdit.footerHint(
+                    saveShortcut: shortcutStore.displayString(for: .quickSave),
+                    language: language
+                )
+            )
+            .sageText(.monoSm, color: SageColors.onSurfaceVariant)
+            .lineLimit(1)
 
             Spacer(minLength: SageSpacing.gutterSM)
 
@@ -277,7 +287,7 @@ public struct QuickEditHighlightSheet: View {
                     save()
                 }
                 .buttonStyle(SagePrimaryButtonStyle())
-                .keyboardShortcut(.return, modifiers: .command)
+                .keyboardShortcut(shortcutStore.swiftUIShortcut(for: .quickSave))
                 .disabled(!canSave)
             }
         }

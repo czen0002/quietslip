@@ -1,8 +1,8 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CaptureEngine
 import CoreModel
-import KeyboardShortcuts
 import os
 import SwiftUI
 
@@ -21,6 +21,8 @@ private final class QuickNotePanel: NSPanel {
     var onSaveShortcut: (() -> Void)?
     var onSaveAndOpenShortcut: (() -> Void)?
     var onCancelShortcut: (() -> Void)?
+    var saveComboProvider: (() -> ShortcutKeyCombo?)?
+    var saveAndOpenComboProvider: (() -> ShortcutKeyCombo?)?
 
     init(contentRect: NSRect) {
         super.init(
@@ -63,7 +65,9 @@ private final class QuickNotePanel: NSPanel {
             if let action = QuickNotePanelController.resolveKeyAction(
                 keyCode: event.keyCode,
                 modifierFlags: event.modifierFlags,
-                hasMarkedText: hasMarkedText
+                hasMarkedText: hasMarkedText,
+                saveCombo: saveComboProvider?(),
+                saveAndOpenCombo: saveAndOpenComboProvider?()
             ) {
                 switch action {
                 case .cancel:
@@ -159,17 +163,6 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     internal static let maxPanelHeight: CGFloat = 580
 
     private static let screenMargin: CGFloat = 24
-    private static let fallbackCaptureWithNoteShortcut = "⌥⇧N"
-
-    internal static func resolvedCaptureWithNoteShortcutDisplay(
-        shortcut: KeyboardShortcuts.Shortcut? = KeyboardShortcuts.getShortcut(for: .captureWithNote)
-    ) -> String {
-        guard let shortcut else {
-            return fallbackCaptureWithNoteShortcut
-        }
-        let text = shortcut.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? fallbackCaptureWithNoteShortcut : text
-    }
 
     internal static func clampedPanelFrame(
         for desiredSize: NSSize,
@@ -209,21 +202,24 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     internal static func resolveKeyAction(
         keyCode: UInt16,
         modifierFlags: NSEvent.ModifierFlags,
-        hasMarkedText: Bool
+        hasMarkedText: Bool,
+        saveCombo: ShortcutKeyCombo? = AppShortcutAction.quickSave.defaultCombo,
+        saveAndOpenCombo: ShortcutKeyCombo? = AppShortcutAction.quickSaveAndView.defaultCombo
     ) -> QuickNoteKeyAction? {
         let flags = modifierFlags.intersection([.command, .option, .control, .shift])
         if keyCode == 53 && flags.isEmpty {
             return hasMarkedText ? nil : .cancel
         }
-        if (keyCode == 36 || keyCode == 76) && flags == .command {
-            return .saveOnly
-        }
-        if (keyCode == 36 || keyCode == 76) && flags == [.command, .shift] {
+        if let saveAndOpenCombo, saveAndOpenCombo.matches(keyCode: keyCode, modifierFlags: modifierFlags) {
             return .saveAndOpen
+        }
+        if let saveCombo, saveCombo.matches(keyCode: keyCode, modifierFlags: modifierFlags) {
+            return .saveOnly
         }
         return nil
     }
 
+    private let shortcutStore: AppShortcutStore
     private var panel: QuickNotePanel?
     private var draft: QuickNoteDraft?
     private var onSaveHandler: ((_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void)?
@@ -236,7 +232,8 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         panel
     }
 
-    public override init() {
+    public init(shortcutStore: AppShortcutStore? = nil) {
+        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
         super.init()
     }
 
@@ -354,10 +351,16 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         targetPanel.onCancelShortcut = { [weak self] in
             self?.dismiss()
         }
+        targetPanel.saveComboProvider = { [weak self] in
+            self?.shortcutStore.combo(for: .quickSave)
+        }
+        targetPanel.saveAndOpenComboProvider = { [weak self] in
+            self?.shortcutStore.combo(for: .quickSaveAndView)
+        }
 
         let rootView = QuickNoteContentView(
             draft: newDraft,
-            shortcutText: Self.resolvedCaptureWithNoteShortcutDisplay(),
+            shortcutStore: shortcutStore,
             onSave: { [weak self] in
                 self?.commitSave(mode: .saveOnly)
             },
@@ -540,11 +543,10 @@ private final class QuickNoteHeightTracker: Sendable {
 
 internal struct QuickNoteContentView: View {
     private static let expandedQuoteMaxHeight: CGFloat = 148
-    private static let shortcutDidChangeNotification = Notification.Name(
-        "KeyboardShortcuts_shortcutByNameDidChange"
-    )
 
     @ObservedObject var draft: QuickNoteDraft
+    @ObservedObject private var shortcutStore: AppShortcutStore
+    private let shortcutTextOverride: String?
     let onSave: () -> Void
     let onSaveAndOpen: () -> Void
     let onCancel: () -> Void
@@ -552,7 +554,6 @@ internal struct QuickNoteContentView: View {
 
     @Environment(\.appLanguage) private var language
     @FocusState private var focusedField: FocusField?
-    @State private var shortcutText: String
     @State private var heightTracker = QuickNoteHeightTracker()
 
     private enum FocusField: Hashable {
@@ -564,6 +565,7 @@ internal struct QuickNoteContentView: View {
     @MainActor
     init(
         draft: QuickNoteDraft,
+        shortcutStore: AppShortcutStore? = nil,
         shortcutText: String? = nil,
         initialQuoteExpanded: Bool = false,
         onSave: @escaping () -> Void,
@@ -572,14 +574,34 @@ internal struct QuickNoteContentView: View {
         onPreferredHeightChange: (@Sendable (CGFloat) -> Void)? = nil
     ) {
         self.draft = draft
+        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
+        self.shortcutTextOverride = shortcutText
         self.onSave = onSave
         self.onSaveAndOpen = onSaveAndOpen
         self.onCancel = onCancel
         self.onPreferredHeightChange = onPreferredHeightChange
         draft.isQuoteExpanded = initialQuoteExpanded
-        _shortcutText = State(
-            initialValue: shortcutText ?? QuickNotePanelController.resolvedCaptureWithNoteShortcutDisplay()
-        )
+    }
+
+    private var resolvedCaptureShortcutText: String? {
+        let raw = shortcutTextOverride ?? shortcutStore.displayString(for: .captureWithNote)
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private var resolvedSaveShortcutText: String? {
+        shortcutStore.displayString(for: .quickSave).flatMap {
+            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+    }
+
+    private var resolvedSaveAndOpenShortcutText: String? {
+        shortcutStore.displayString(for: .quickSaveAndView).flatMap {
+            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
     }
 
     var body: some View {
@@ -637,11 +659,6 @@ internal struct QuickNoteContentView: View {
             DispatchQueue.main.async {
                 focusedField = .note
             }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: Self.shortcutDidChangeNotification)
-        ) { _ in
-            shortcutText = QuickNotePanelController.resolvedCaptureWithNoteShortcutDisplay()
         }
     }
 
@@ -703,7 +720,9 @@ internal struct QuickNoteContentView: View {
 
             Spacer(minLength: SageSpacing.gutterSM)
 
-            SageShortcutBadge(shortcutText)
+            if let badgeText = resolvedCaptureShortcutText {
+                SageShortcutBadge(badgeText)
+            }
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterMD)
@@ -917,7 +936,10 @@ internal struct QuickNoteContentView: View {
     }
 
     private var footerSection: some View {
-        HStack(spacing: SageSpacing.gutterMD) {
+        let saveAndOpenShortcut = resolvedSaveAndOpenShortcutText
+        let saveShortcut = resolvedSaveShortcutText
+
+        return HStack(spacing: SageSpacing.gutterMD) {
             Button(action: onCancel) {
                 HStack(spacing: SageSpacing.gutterSM) {
                     Text(L10n.App.cancel(language: language))
@@ -933,18 +955,22 @@ internal struct QuickNoteContentView: View {
                 Button(action: onSaveAndOpen) {
                     HStack(spacing: SageSpacing.gutterSM) {
                         Text(L10n.QuickNote.saveAndViewButton(language: language))
-                        Text("⇧⌘↩")
-                            .sageText(.monoSm, color: SageColors.onSurfaceVariant)
+                        if let saveAndOpenShortcut {
+                            Text(saveAndOpenShortcut)
+                                .sageText(.monoSm, color: SageColors.onSurfaceVariant)
+                        }
                     }
                 }
                 .buttonStyle(SageSecondaryButtonStyle())
-                .help(L10n.QuickNote.saveAndViewHelp(language: language))
+                .help(L10n.QuickNote.saveAndViewHelp(shortcut: saveAndOpenShortcut, language: language))
 
                 Button(action: onSave) {
                     HStack(spacing: SageSpacing.gutterSM) {
                         Text(L10n.App.save(language: language))
-                        Text("⌘↩")
-                            .sageText(.monoSm, color: SageColors.onPrimary.opacity(0.8))
+                        if let saveShortcut {
+                            Text(saveShortcut)
+                                .sageText(.monoSm, color: SageColors.onPrimary.opacity(0.8))
+                        }
                     }
                 }
                 .buttonStyle(SagePrimaryButtonStyle())

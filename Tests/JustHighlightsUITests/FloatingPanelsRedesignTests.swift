@@ -1,8 +1,8 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import Foundation
-import KeyboardShortcuts
 import SwiftUI
 import Testing
 @testable import JustHighlightsUI
@@ -29,12 +29,37 @@ struct FloatingPanelsRedesignTests {
         #expect(SourceKind.pdf.panelIconName == "doc.richtext")
         #expect(SourceKind.app.panelIconName == "app.dashed")
 
-        #expect(ToastPanelController.resolvedCaptureShortcutDisplay(shortcut: nil) == "⌥⇧H")
-        let customShortcut = KeyboardShortcuts.Shortcut(.k, modifiers: [.command, .shift])
-        #expect(
-            ToastPanelController.resolvedCaptureShortcutDisplay(shortcut: customShortcut)
-                == customShortcut.description
+        let store = AppShortcutStore.makeEphemeralDefault()
+        #expect(store.displayString(for: .captureSilent) == "⌥⇧H")
+
+        let customCombo = ShortcutKeyCombo(key: .k, modifiers: [.command, .shift])
+        store.set(customCombo, for: .captureSilent)
+        #expect(store.displayString(for: .captureSilent) == customCombo.displayString)
+
+        let toastController = ToastPanelController(shortcutStore: store)
+        let (detail, _) = makeRichQuickNoteDetail(longQuote: false)
+        toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
+        #expect(toastController.lastSavedShortcutText == customCombo.displayString)
+
+        store.set(nil, for: .captureSilent)
+        #expect(store.displayString(for: .captureSilent) == nil)
+        toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
+        #expect(toastController.lastSavedShortcutText == nil)
+        toastController.dismiss()
+
+        let nilBadgeToast = ToastSavedView(
+            quote: detail.highlight.quote,
+            sourceTitle: detail.source.title,
+            sourceKind: detail.source.kind,
+            shortcutText: nil,
+            onOpen: {},
+            onAnnotate: {},
+            onUndo: {},
+            onHoverChanged: { _ in }
         )
+        let nilBadgeStrings = collectSwiftUITextStrings(for: nilBadgeToast, language: .en)
+        #expect(!nilBadgeStrings.contains("⌥⇧H"))
+        #expect(!nilBadgeStrings.contains(customCombo.displayString))
     }
 
     // MARK: - ToastSavedView Localization
@@ -256,7 +281,13 @@ struct FloatingPanelsRedesignTests {
         #expect(QuickNotePanelController.minPanelHeight == 420)
         #expect(QuickNotePanelController.maxPanelHeight == 580)
 
-        #expect(QuickNotePanelController.resolvedCaptureWithNoteShortcutDisplay(shortcut: nil) == "⌥⇧N")
+        let store = AppShortcutStore.makeEphemeralDefault()
+        #expect(store.displayString(for: .captureWithNote) == "⌥⇧N")
+        let customNoteCombo = ShortcutKeyCombo(key: .n, modifiers: [.control, .shift])
+        store.set(customNoteCombo, for: .captureWithNote)
+        #expect(store.displayString(for: .captureWithNote) == customNoteCombo.displayString)
+        store.set(nil, for: .captureWithNote)
+        #expect(store.displayString(for: .captureWithNote) == nil)
 
         // 1. Standard display: oversized expanded height clamps to maxPanelHeight and stays inside visibleFrame
         let standardScreen = NSRect(x: 0, y: 0, width: 1440, height: 900)

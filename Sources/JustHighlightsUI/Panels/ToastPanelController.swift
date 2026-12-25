@@ -1,8 +1,8 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CaptureEngine
 import CoreModel
-import KeyboardShortcuts
 import SwiftUI
 
 internal extension SourceKind {
@@ -54,11 +54,12 @@ public final class ToastPanelController {
 
     internal static let panelWidth: CGFloat = 380
     private static let screenMargin: CGFloat = 16
-    private static let fallbackCaptureShortcut = "⌥⇧H"
 
     internal private(set) var activeAutoDismissDuration: TimeInterval = ToastPanelController.autoDismissDuration
     internal private(set) var lastNotice: (message: String, isError: Bool)?
+    internal private(set) var lastSavedShortcutText: String?
 
+    private let shortcutStore: AppShortcutStore
     private var panel: NonActivatingToastPanel?
     private var dismissTask: Task<Void, Never>?
     private var currentToken: UUID?
@@ -67,16 +68,8 @@ public final class ToastPanelController {
     private var activeAnnotateAction: (() -> Void)?
     private var activeUndoAction: (() -> Void)?
 
-    public init() {}
-
-    internal static func resolvedCaptureShortcutDisplay(
-        shortcut: KeyboardShortcuts.Shortcut? = KeyboardShortcuts.getShortcut(for: .captureSilent)
-    ) -> String {
-        guard let shortcut else {
-            return fallbackCaptureShortcut
-        }
-        let text = shortcut.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? fallbackCaptureShortcut : text
+    public init(shortcutStore: AppShortcutStore? = nil) {
+        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
     }
 
     public func showSaved(
@@ -93,11 +86,17 @@ public final class ToastPanelController {
         activeUndoAction = onUndo
 
         let language = AppLocalization.activeLanguage
+        let shortcutText = shortcutStore.displayString(for: .captureSilent).flatMap {
+            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        lastSavedShortcutText = shortcutText
+
         let content = ToastSavedView(
             quote: Self.collapsedPreview(detail.highlight.quote),
             sourceTitle: detail.source.title,
             sourceKind: detail.source.kind,
-            shortcutText: Self.resolvedCaptureShortcutDisplay(),
+            shortcutText: shortcutText,
             onOpen: { [weak self] in
                 self?.performOpenAction()
             },
@@ -125,6 +124,7 @@ public final class ToastPanelController {
         let token = UUID()
         clearActiveActions()
         lastNotice = (message: message, isError: isError)
+        lastSavedShortcutText = nil
         if let onTap {
             activeOpenAction = onTap
         }
@@ -148,6 +148,7 @@ public final class ToastPanelController {
     public func dismiss() {
         clearActiveActions()
         lastNotice = nil
+        lastSavedShortcutText = nil
         dismissTask?.cancel()
         dismissTask = nil
         currentToken = nil
@@ -303,7 +304,7 @@ internal struct ToastSavedView: View {
     let quote: String
     let sourceTitle: String
     let sourceKind: SourceKind
-    let shortcutText: String
+    let shortcutText: String?
     let onOpen: () -> Void
     let onAnnotate: () -> Void
     let onUndo: () -> Void
@@ -311,6 +312,12 @@ internal struct ToastSavedView: View {
 
     @Environment(\.appLanguage) private var language
     @State private var isHovered = false
+
+    private var resolvedShortcutText: String? {
+        guard let shortcutText else { return nil }
+        let trimmed = shortcutText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
 
     var body: some View {
         ZStack {
@@ -357,7 +364,9 @@ internal struct ToastSavedView: View {
 
             Spacer(minLength: SageSpacing.gutterSM)
 
-            SageShortcutBadge(shortcutText)
+            if let badgeText = resolvedShortcutText {
+                SageShortcutBadge(badgeText)
+            }
         }
     }
 

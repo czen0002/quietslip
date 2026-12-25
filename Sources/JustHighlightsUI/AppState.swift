@@ -87,15 +87,16 @@ public final class AppState: ObservableObject {
         canRelaunchApplication: Bool? = nil,
         shortcutStore: AppShortcutStore? = nil
     ) {
+        let resolvedShortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
         self.repository = repository
         self.coordinator = coordinator
         self.settings = settings
-        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
+        self.shortcutStore = resolvedShortcutStore
         self.databaseURL = databaseURL
         self.accessibility = accessibility
         self.hotkeyService = hotkeyService
-        self.toastController = toastController ?? ToastPanelController()
-        self.quickNoteController = quickNoteController ?? QuickNotePanelController()
+        self.toastController = toastController ?? ToastPanelController(shortcutStore: resolvedShortcutStore)
+        self.quickNoteController = quickNoteController ?? QuickNotePanelController(shortcutStore: resolvedShortcutStore)
         self.startupErrorMessage = startupErrorMessage
         self.relaunchHandler = relaunchHandler
         self.canRelaunchApplication = canRelaunchApplication ?? (Bundle.main.bundleURL.pathExtension == "app")
