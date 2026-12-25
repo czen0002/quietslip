@@ -117,7 +117,8 @@ let package = Package(
                 "AppLocalization",
                 "CoreModel",
                 "Storage",
-                "CaptureEngine"
+                "CaptureEngine",
+                "KeyboardShortcuts"
             ]
         ),
         .testTarget(
