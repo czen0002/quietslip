@@ -348,7 +348,8 @@ struct FloatingPanelsRedesignTests {
             )
 
             let collapsedStrings = collectSwiftUITextStrings(for: collapsedView, language: lang)
-            #expect(collapsedStrings.contains(L10n.QuickNote.windowTitle(language: lang)))
+            let expectedTitle = L10n.QuickNote.windowTitle(language: lang)
+            #expect(collapsedStrings.contains(expectedTitle))
             #expect(collapsedStrings.contains("⌥⇧N"))
             #expect(collapsedStrings.contains(L10n.QuickNote.sourceTitleLabel(language: lang)))
             #expect(collapsedStrings.contains(L10n.Inspector.quoteTitle(language: lang)))
@@ -361,6 +362,20 @@ struct FloatingPanelsRedesignTests {
             #expect(collapsedStrings.contains(L10n.App.save(language: lang)))
             #expect(collapsedStrings.contains("#workflow"))
             #expect(collapsedStrings.contains("#typography"))
+
+            let headerElements = inspectHeaderElements(
+                for: collapsedView.headerSection,
+                expectedTitle: expectedTitle,
+                language: lang
+            )
+            #expect(
+                !headerElements.contains(.button),
+                "Expected QuickNoteContentView.headerSection to have no close button, found \(headerElements)"
+            )
+            #expect(
+                headerElements == [.titleText, .spacer, .shortcutBadge],
+                "Expected QuickNoteContentView.headerSection order [titleText, spacer, shortcutBadge], found \(headerElements)"
+            )
 
             let expandedDraft = QuickNoteDraft(detail: detail, availableTags: [workflowTag, typographyTag])
             let expandedView = QuickNoteContentView(
@@ -503,8 +518,8 @@ struct FloatingPanelsRedesignTests {
         }
     }
 
-    @Test("Live QuickNotePanel clears titlebar safe-area inset so header sits flush at top and close button dismisses")
-    func liveQuickNotePanelHasNoTitlebarSafeAreaGapAndCloseButtonWorks() throws {
+    @Test("Live QuickNotePanel clears titlebar safe-area inset with no header close button and bottom-left Cancel dismisses")
+    func liveQuickNotePanelHasFlushHeaderWithoutCloseButtonAndCancelButtonDismisses() throws {
         _ = NSApplication.shared
         let controller = QuickNotePanelController()
         defer { controller.dismiss() }
@@ -520,23 +535,24 @@ struct FloatingPanelsRedesignTests {
         let contentView = try #require(panel.contentView)
         renderWindow(panel)
 
-        // Header close button sits at top-right of the card (12pt top padding, 32pt height) —
-        // NOT pushed down by an extra 32pt transparent titlebar safe-area dead strip (~44pt).
-        let closeProxy = try #require(
-            hostedTopRightActionProxy(in: panel),
-            "Expected header close button proxy in live QuickNotePanel"
-        )
-        let closeFrame = closeProxy.convert(closeProxy.bounds, to: nil)
-        let topInset = contentView.bounds.maxY - closeFrame.maxY
+        #expect(contentView.safeAreaInsets.top == 0)
         #expect(
-            topInset <= 20,
-            "Expected header close button flush near panel top (<= 20pt), got \(topInset)pt (indicates titlebar safe-area gap)"
+            hostedHeaderActionProxies(in: panel).isEmpty,
+            "Expected zero interactive action proxies in QuickNotePanel header band"
         )
-        #expect(closeFrame.minY >= contentView.bounds.minY)
-        #expect(closeFrame.maxY <= contentView.bounds.maxY)
 
-        // Clicking header close button cleanly dismisses the panel
-        clickViewCenter(closeProxy, in: panel)
+        let cancelProxy = try #require(
+            hostedBottomLeftActionProxy(in: panel),
+            "Expected bottom-left Cancel button proxy in live QuickNotePanel"
+        )
+        let cancelFrame = cancelProxy.convert(cancelProxy.bounds, to: nil)
+        #expect(
+            contentView.bounds.contains(cancelFrame),
+            "Footer Cancel button clipped: \(cancelFrame) vs \(contentView.bounds)"
+        )
+
+        // Clicking bottom-left Cancel button cleanly dismisses the panel
+        clickViewCenter(cancelProxy, in: panel)
         renderWindow(panel)
         #expect(controller.isPresented == false)
     }
@@ -592,13 +608,15 @@ struct FloatingPanelsRedesignTests {
             )
             #expect(standardFrame.contains(panel.frame))
 
-            // Header close button and footer Save button must remain strictly inside panel bounds (unclipped)
-            let closeProxy = try #require(hostedTopRightActionProxy(in: panel))
+            // Header must remain flush with zero close button, and footer Cancel/Save buttons must stay strictly inside panel bounds
+            #expect(hostedHeaderActionProxies(in: panel).isEmpty)
+            #expect(contentView.safeAreaInsets.top == 0)
+            let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
             let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
-            let closeFrame = closeProxy.convert(closeProxy.bounds, to: nil)
+            let cancelFrame = cancelProxy.convert(cancelProxy.bounds, to: nil)
             let saveFrame = saveProxy.convert(saveProxy.bounds, to: nil)
-            #expect(contentView.bounds.contains(closeFrame), "Header close button clipped: \(closeFrame) vs \(contentView.bounds)")
-            #expect(contentView.bounds.contains(saveFrame), "Footer save button clipped: \(saveFrame) vs \(contentView.bounds)")
+            #expect(contentView.bounds.contains(cancelFrame), "Footer Cancel button clipped: \(cancelFrame) vs \(contentView.bounds)")
+            #expect(contentView.bounds.contains(saveFrame), "Footer Save button clipped: \(saveFrame) vs \(contentView.bounds)")
 
             // Collapse the quote back and verify panel shrinks cleanly
             let collapseProxy = try #require(hostedQuoteToggleProxy(in: panel))
@@ -638,9 +656,11 @@ struct FloatingPanelsRedesignTests {
             #expect(panel.frame.height <= QuickNotePanelController.maxPanelHeight)
             #expect(standardFrame.contains(panel.frame))
 
-            let closeProxy = try #require(hostedTopRightActionProxy(in: panel))
+            #expect(hostedHeaderActionProxies(in: panel).isEmpty)
+            #expect(contentView.safeAreaInsets.top == 0)
+            let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
             let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
-            #expect(contentView.bounds.contains(closeProxy.convert(closeProxy.bounds, to: nil)))
+            #expect(contentView.bounds.contains(cancelProxy.convert(cancelProxy.bounds, to: nil)))
             #expect(contentView.bounds.contains(saveProxy.convert(saveProxy.bounds, to: nil)))
         }
     }
@@ -681,12 +701,15 @@ struct FloatingPanelsRedesignTests {
             "Expected panel frame \(panel.frame) strictly inside compact visibleFrame \(compactFrame)"
         )
 
-        let closeProxy = try #require(hostedTopRightActionProxy(in: panel))
+        #expect(hostedHeaderActionProxies(in: panel).isEmpty)
+        #expect(contentView.safeAreaInsets.top == 0)
+
+        let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
         let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
-        let closeFrame = closeProxy.convert(closeProxy.bounds, to: nil)
+        let cancelFrame = cancelProxy.convert(cancelProxy.bounds, to: nil)
         let saveFrame = saveProxy.convert(saveProxy.bounds, to: nil)
 
-        #expect(contentView.bounds.contains(closeFrame), "Header close button clipped on compact screen")
+        #expect(contentView.bounds.contains(cancelFrame), "Footer Cancel button clipped on compact screen")
         #expect(contentView.bounds.contains(saveFrame), "Footer Save button clipped on compact screen")
 
         // Verify footer Save button is actually clickable on the compact clamped panel
@@ -849,16 +872,26 @@ struct FloatingPanelsRedesignTests {
         return false
     }
 
-    private func hostedTopRightActionProxy(in window: NSWindow) -> NSView? {
+    private func hostedHeaderActionProxies(in window: NSWindow) -> [NSView] {
+        guard let contentView = window.contentView else { return [] }
+        let headerBottom = contentView.bounds.maxY - 60
+        return hostedActionProxies(in: window).filter { view in
+            guard !isInsideScrollView(view) else { return false }
+            let frame = view.convert(view.bounds, to: nil)
+            return frame.maxY > headerBottom
+        }
+    }
+
+    private func hostedBottomLeftActionProxy(in window: NSWindow) -> NSView? {
         hostedActionProxies(in: window)
             .filter { !isInsideScrollView($0) }
-            .max { lhs, rhs in
+            .min { lhs, rhs in
                 let lhsFrame = lhs.convert(lhs.bounds, to: nil)
                 let rhsFrame = rhs.convert(rhs.bounds, to: nil)
-                if abs(lhsFrame.maxY - rhsFrame.maxY) > 10 {
-                    return lhsFrame.maxY < rhsFrame.maxY
+                if abs(lhsFrame.minY - rhsFrame.minY) > 10 {
+                    return lhsFrame.minY < rhsFrame.minY
                 }
-                return lhsFrame.maxX < rhsFrame.maxX
+                return lhsFrame.minX < rhsFrame.minX
             }
     }
 
@@ -925,6 +958,74 @@ struct FloatingPanelsRedesignTests {
             pressure: 0.0
         ) {
             window.sendEvent(up)
+        }
+    }
+
+    private enum HeaderElementKind: Equatable {
+        case titleText
+        case spacer
+        case shortcutBadge
+        case button
+    }
+
+    private func inspectHeaderElements<V: View>(
+        for view: @autoclosure () -> V,
+        expectedTitle: String,
+        language: ResolvedLanguage
+    ) -> [HeaderElementKind] {
+        AppLocalization.withLanguage(language) {
+            var result: [HeaderElementKind] = []
+            walkHeaderStructure(view(), expectedTitle: expectedTitle, depth: 0, into: &result)
+            return result
+        }
+    }
+
+    private func walkHeaderStructure(
+        _ value: Any,
+        expectedTitle: String,
+        depth: Int,
+        into result: inout [HeaderElementKind]
+    ) {
+        guard depth < 60 else { return }
+
+        if value is Text {
+            var texts = Set<String>()
+            extractStringsInsideText(value, depth: 0, into: &texts)
+            if texts.contains(expectedTitle) {
+                result.append(.titleText)
+            }
+            return
+        }
+
+        if value is Spacer {
+            result.append(.spacer)
+            return
+        }
+
+        if value is SageShortcutBadge {
+            result.append(.shortcutBadge)
+            return
+        }
+
+        if String(reflecting: type(of: value)).hasPrefix("SwiftUI.Button<") {
+            result.append(.button)
+            return
+        }
+
+        if value is Image || value is Color {
+            return
+        }
+
+        for child in Mirror(reflecting: value).children {
+            if child.label == "action" || child.label == "onCancel" {
+                continue
+            }
+            walkHeaderStructure(
+                child.value,
+                expectedTitle: expectedTitle,
+                depth: depth + 1,
+                into: &result
+            )
         }
     }
 

@@ -686,10 +686,8 @@ internal struct QuickNoteContentView: View {
         .frame(width: QuickNotePanelController.panelWidth, alignment: .leading)
     }
 
-    private var headerSection: some View {
-        let closeShape = RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-
-        return HStack(spacing: SageSpacing.gutterSM) {
+    internal var headerSection: some View {
+        HStack(spacing: SageSpacing.gutterSM) {
             RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
                 .fill(SageColors.primary)
                 .frame(width: 28, height: 28)
@@ -703,21 +701,9 @@ internal struct QuickNoteContentView: View {
                 .sageText(.titleMd, color: SageColors.onSurface)
                 .lineLimit(1)
 
-            SageShortcutBadge(shortcutText)
-
             Spacer(minLength: SageSpacing.gutterSM)
 
-            Button(action: onCancel) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .buttonStyle(SageIconButtonStyle(size: 32))
-            .background(closeShape.fill(SageColors.surfaceContainerLowest))
-            .overlay(
-                closeShape.strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
-            )
-            .help(Text(verbatim: L10n.App.close(language: language)))
-            .accessibilityLabel(Text(verbatim: L10n.App.close(language: language)))
+            SageShortcutBadge(shortcutText)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterMD)
