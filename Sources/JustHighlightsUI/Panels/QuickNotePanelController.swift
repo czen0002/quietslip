@@ -52,6 +52,8 @@ private final class QuickNotePanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func cancelOperation(_ sender: Any?) {
+        let hasMarkedText = (firstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
+        guard !hasMarkedText else { return }
         onCancelShortcut?()
     }
 
@@ -62,27 +64,49 @@ private final class QuickNotePanel: NSPanel {
             if event.keyCode == 53 && flags.isEmpty && hasMarkedText {
                 return false
             }
-            if let action = QuickNotePanelController.resolveKeyAction(
-                keyCode: event.keyCode,
-                modifierFlags: event.modifierFlags,
-                hasMarkedText: hasMarkedText,
-                saveCombo: saveComboProvider?(),
-                saveAndOpenCombo: saveAndOpenComboProvider?()
-            ) {
-                switch action {
-                case .cancel:
-                    onCancelShortcut?()
-                case .saveOnly:
-                    makeFirstResponder(nil)
-                    onSaveShortcut?()
-                case .saveAndOpen:
-                    makeFirstResponder(nil)
-                    onSaveAndOpenShortcut?()
-                }
+            if handleShortcutKeyDown(event) {
                 return true
             }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown && handleShortcutKeyDown(event) {
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    private func handleShortcutKeyDown(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown else {
+            return false
+        }
+        let hasMarkedText = (firstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 53 && flags.isEmpty && hasMarkedText {
+            return false
+        }
+        guard let action = QuickNotePanelController.resolveKeyAction(
+            keyCode: event.keyCode,
+            modifierFlags: event.modifierFlags,
+            hasMarkedText: hasMarkedText,
+            saveCombo: saveComboProvider?(),
+            saveAndOpenCombo: saveAndOpenComboProvider?()
+        ) else {
+            return false
+        }
+        switch action {
+        case .cancel:
+            onCancelShortcut?()
+        case .saveOnly:
+            makeFirstResponder(nil)
+            onSaveShortcut?()
+        case .saveAndOpen:
+            makeFirstResponder(nil)
+            onSaveAndOpenShortcut?()
+        }
+        return true
     }
 }
 

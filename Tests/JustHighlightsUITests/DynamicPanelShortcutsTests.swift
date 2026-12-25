@@ -232,6 +232,136 @@ struct DynamicPanelShortcutsTests {
         #expect(capturedModes == [.saveOnly, .saveAndOpen])
     }
 
+    @Test("QuickNotePanel sendEvent intercepts non-Command custom shortcuts while Note editor has focus without blocking typing or IME Escape")
+    func quickNotePanelSendEventHandlesNonCommandCustomShortcutsWhileNoteEditorHasFocus() throws {
+        _ = NSApplication.shared
+        let store = AppShortcutStore.makeEphemeralDefault()
+        store.set(ShortcutKeyCombo(key: .return, modifiers: [.option]), for: .quickSave)
+        store.set(ShortcutKeyCombo(key: .s, modifiers: [.control]), for: .quickSaveAndView)
+
+        let controller = QuickNotePanelController(shortcutStore: store)
+        defer { controller.dismiss() }
+        let (detail, tags) = makeSampleDetailAndTags()
+
+        var savedEvents: [(note: String, mode: QuickNoteSaveMode)] = []
+
+        // 1. Focus Note NSTextView: regular typing passes through, IME Esc passes through, ⌥↩ saves without inserting newline
+        controller.present(for: detail, availableTags: tags) { _, note, _, mode in
+            savedEvents.append((note: note, mode: mode))
+        }
+        let panelA = try #require(controller.currentPanel)
+        renderWindow(panelA)
+        let contentA = try #require(panelA.contentView)
+        let noteTextViewA = try #require(
+            descendants(of: contentA, matching: NSTextView.self).first(where: { $0.isEditable }),
+            "Expected editable Note NSTextView in QuickNotePanel"
+        )
+        #expect(panelA.makeFirstResponder(noteTextViewA) == true)
+        #expect(panelA.firstResponder === noteTextViewA)
+        noteTextViewA.setSelectedRange(NSRange(location: noteTextViewA.string.utf16.count, length: 0))
+
+        // Regular bare typing ("a") passes through to the editor and does not trigger save
+        let typeAEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_ANSI_A),
+            modifiers: [],
+            characters: "a",
+            windowNumber: panelA.windowNumber
+        )
+        panelA.sendEvent(typeAEvent)
+        renderWindow(panelA)
+        #expect(controller.isPresented == true)
+        #expect(savedEvents.isEmpty)
+        #expect(noteTextViewA.string.hasSuffix("a"))
+        let noteAfterTyping = noteTextViewA.string
+
+        // IME Escape with marked text must NOT dismiss the panel via performKeyEquivalent or sendEvent
+        noteTextViewA.setMarkedText(
+            "ni",
+            selectedRange: NSRange(location: 2, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+        #expect(noteTextViewA.hasMarkedText() == true)
+        let imeEscEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_Escape),
+            modifiers: [],
+            characters: "\u{1B}",
+            windowNumber: panelA.windowNumber
+        )
+        #expect(panelA.performKeyEquivalent(with: imeEscEvent) == false)
+        panelA.sendEvent(imeEscEvent)
+        #expect(controller.isPresented == true)
+        #expect(savedEvents.isEmpty)
+        // Restore clean note text (remove marked text) before triggering save
+        noteTextViewA.unmarkText()
+        noteTextViewA.string = noteAfterTyping
+        noteTextViewA.didChangeText()
+        renderWindow(panelA)
+
+        // Dispatch non-Command ⌥↩ directly via panel.sendEvent (as AppKit routes non-Command keyDown)
+        let optionReturnEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_Return),
+            modifiers: [.option],
+            characters: "\r",
+            windowNumber: panelA.windowNumber
+        )
+        panelA.sendEvent(optionReturnEvent)
+        #expect(controller.isPresented == false)
+        #expect(savedEvents.count == 1)
+        #expect(savedEvents.last?.mode == .saveOnly)
+        #expect(savedEvents.last?.note == noteAfterTyping)
+        #expect(savedEvents.last?.note.contains("\n") == false)
+
+        // 2. Non-Command ⌃S triggers .saveAndOpen via panel.sendEvent while Note editor is focused
+        controller.present(for: detail, availableTags: tags) { _, note, _, mode in
+            savedEvents.append((note: note, mode: mode))
+        }
+        let panelB = try #require(controller.currentPanel)
+        renderWindow(panelB)
+        let contentB = try #require(panelB.contentView)
+        let noteTextViewB = try #require(
+            descendants(of: contentB, matching: NSTextView.self).first(where: { $0.isEditable })
+        )
+        #expect(panelB.makeFirstResponder(noteTextViewB) == true)
+
+        let controlSEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_ANSI_S),
+            modifiers: [.control],
+            characters: "\u{13}",
+            windowNumber: panelB.windowNumber
+        )
+        panelB.sendEvent(controlSEvent)
+        #expect(controller.isPresented == false)
+        #expect(savedEvents.count == 2)
+        #expect(savedEvents.last?.mode == .saveAndOpen)
+        #expect(savedEvents.last?.note == detail.highlight.note)
+
+        // 3. Bare function key F5 triggers .saveOnly via panel.sendEvent while Note editor is focused
+        store.set(ShortcutKeyCombo(key: .f5, modifiers: []), for: .quickSave)
+        controller.present(for: detail, availableTags: tags) { _, note, _, mode in
+            savedEvents.append((note: note, mode: mode))
+        }
+        let panelC = try #require(controller.currentPanel)
+        renderWindow(panelC)
+        let contentC = try #require(panelC.contentView)
+        let noteTextViewC = try #require(
+            descendants(of: contentC, matching: NSTextView.self).first(where: { $0.isEditable })
+        )
+        #expect(panelC.makeFirstResponder(noteTextViewC) == true)
+
+        let f5Char = String(UnicodeScalar(NSF5FunctionKey)!)
+        let f5Event = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_F5),
+            modifiers: [.function],
+            characters: f5Char,
+            windowNumber: panelC.windowNumber
+        )
+        panelC.sendEvent(f5Event)
+        #expect(controller.isPresented == false)
+        #expect(savedEvents.count == 3)
+        #expect(savedEvents.last?.mode == .saveOnly)
+        #expect(savedEvents.last?.note == detail.highlight.note)
+    }
+
     @Test("Toast, QuickNote, and QuickEdit views reflect custom and cleared shortcuts across all languages while preserving chrome invariants")
     func quickNoteToastAndQuickEditViewsReflectCustomAndClearedShortcutsAcrossLanguages() throws {
         _ = NSApplication.shared
