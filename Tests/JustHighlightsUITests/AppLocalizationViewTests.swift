@@ -13,7 +13,7 @@ import Testing
 @Suite("Localized Views", .serialized)
 @MainActor
 struct AppLocalizationViewTests {
-    @Test("SettingsView renders localized copy, refreshes KeyboardShortcuts recorders, and toggles restart hint across all languages")
+    @Test("SettingsView renders localized copy, updates SageShortcutRecorder controls live, and toggles restart hint across all languages")
     func settingsViewRendersLocalizedCopyAndConditionalRestartHint() throws {
         let previousLanguage = AppLocalization.activeLanguage
         let previousShortcutsCode = KeyboardShortcuts.localizationLanguageCode
@@ -30,6 +30,9 @@ struct AppLocalizationViewTests {
         )
         defer { cleanup() }
 
+        // Clear one global shortcut so its hosted recorder displays localized placeholder copy
+        appState.shortcutStore.set(nil, for: .captureSilent)
+
         let window = makeHostedWindow(
             rootView: LocalizedAppStateHost(appState: appState) {
                 SettingsView(appState: appState)
@@ -38,8 +41,11 @@ struct AppLocalizationViewTests {
         )
         defer { window.close() }
 
-        let initialRecorderIDs = hostedRecorderIdentifiers(in: window)
-        #expect(initialRecorderIDs.count == 2)
+        let initialRecorders = hostedRecorders(in: window)
+        #expect(initialRecorders.count == 8)
+        #expect(initialRecorders.allSatisfy { $0.language == .zhHans })
+        #expect(initialRecorders.contains { $0.displayedText == L10n.ShortcutRecorder.recordPlaceholder(language: .zhHans) })
+        #expect(initialRecorders.contains { $0.accessibilityLabel() == AppShortcutAction.captureSilent.localizedTitle(language: .zhHans) })
 
         // Initial zh-Hans matches launch language -> no restart hint
         let zhHansStrings = collectSwiftUITextStrings(
@@ -55,12 +61,14 @@ struct AppLocalizationViewTests {
         #expect(!zhHansStrings.contains("重新启动"))
         #expect(!zhHansStrings.contains("Restart"))
 
-        // Switch to English -> live host update recreates recorders + restart hint & Restart button appear
+        // Switch to English -> live host update refreshes SageShortcutRecorder controls + restart hint & Restart button appear
         appState.settings.languagePreference = .en
         renderWindow(window)
-        let enRecorderIDs = hostedRecorderIdentifiers(in: window)
-        #expect(enRecorderIDs.count == 2)
-        #expect(enRecorderIDs != initialRecorderIDs)
+        let enRecorders = hostedRecorders(in: window)
+        #expect(enRecorders.count == 8)
+        #expect(enRecorders.allSatisfy { $0.language == .en })
+        #expect(enRecorders.contains { $0.displayedText == L10n.ShortcutRecorder.recordPlaceholder(language: .en) })
+        #expect(enRecorders.contains { $0.accessibilityLabel() == AppShortcutAction.captureSilent.localizedTitle(language: .en) })
 
         let enStrings = collectSwiftUITextStrings(
             for: SettingsView(appState: appState),
@@ -79,9 +87,11 @@ struct AppLocalizationViewTests {
         // Switch to Traditional Chinese -> live host update + zh-Hant restart hint & button
         appState.settings.languagePreference = .zhHant
         renderWindow(window)
-        let zhHantRecorderIDs = hostedRecorderIdentifiers(in: window)
-        #expect(zhHantRecorderIDs.count == 2)
-        #expect(zhHantRecorderIDs != enRecorderIDs)
+        let zhHantRecorders = hostedRecorders(in: window)
+        #expect(zhHantRecorders.count == 8)
+        #expect(zhHantRecorders.allSatisfy { $0.language == .zhHant })
+        #expect(zhHantRecorders.contains { $0.displayedText == L10n.ShortcutRecorder.recordPlaceholder(language: .zhHant) })
+        #expect(zhHantRecorders.contains { $0.accessibilityLabel() == AppShortcutAction.captureSilent.localizedTitle(language: .zhHant) })
 
         let zhHantStrings = collectSwiftUITextStrings(
             for: SettingsView(appState: appState),
@@ -99,6 +109,11 @@ struct AppLocalizationViewTests {
         // Switch back to launch language (zh-Hans) -> restart button disappears
         appState.settings.languagePreference = .zhHans
         renderWindow(window)
+        let restoredRecorders = hostedRecorders(in: window)
+        #expect(restoredRecorders.count == 8)
+        #expect(restoredRecorders.allSatisfy { $0.language == .zhHans })
+        #expect(restoredRecorders.contains { $0.displayedText == L10n.ShortcutRecorder.recordPlaceholder(language: .zhHans) })
+
         let restoredStrings = collectSwiftUITextStrings(
             for: SettingsView(appState: appState),
             language: appState.resolvedLanguage
@@ -147,7 +162,7 @@ struct AppLocalizationViewTests {
         #expect(!zhHansStrings.contains("Next"))
         #expect(!zhHansStrings.contains("Open System Settings"))
 
-        // Advance hosted OnboardingView to Step 2 so we can verify real hosted NSTextView & RecorderCocoa live updates
+        // Advance hosted OnboardingView to Step 2 so we can verify real hosted NSTextView & SageShortcutRecorder live updates
         let nextButtonProxy = try #require(
             hostedBottomRightActionProxy(in: window),
             "Expected Next button proxy in hosted OnboardingView footer"
@@ -160,17 +175,42 @@ struct AppLocalizationViewTests {
             "Expected SelectableSampleTextView NSTextView in hosted OnboardingView Step 2"
         )
         #expect(zhHansSampleText == L10n.Onboarding.samplePassage(language: .zhHans))
-        let zhHansRecorderIDs = hostedRecorderIdentifiers(in: window)
-        #expect(zhHansRecorderIDs.count == 2)
+        let zhHansRecorders = hostedRecorders(in: window)
+        #expect(zhHansRecorders.count == 2)
+        #expect(zhHansRecorders.allSatisfy { $0.language == .zhHans })
+        #expect(
+            Set(zhHansRecorders.compactMap { $0.accessibilityLabel() })
+                == Set([
+                    AppShortcutAction.captureSilent.localizedTitle(language: .zhHans),
+                    AppShortcutAction.captureWithNote.localizedTitle(language: .zhHans)
+                ])
+        )
+        #expect(
+            zhHansRecorders.allSatisfy {
+                $0.clearButton.toolTip == L10n.ShortcutRecorder.clearAccessibilityLabel(language: .zhHans)
+            }
+        )
 
         // Switch to English -> hosted sample passage NSTextView, recorders, and Step 1 copy update live
         appState.settings.languagePreference = .en
         renderWindow(window)
         let enSampleText = try #require(hostedSampleTextView(in: window)?.string)
         #expect(enSampleText == L10n.Onboarding.samplePassage(language: .en))
-        let enRecorderIDs = hostedRecorderIdentifiers(in: window)
-        #expect(enRecorderIDs.count == 2)
-        #expect(enRecorderIDs != zhHansRecorderIDs)
+        let enRecorders = hostedRecorders(in: window)
+        #expect(enRecorders.count == 2)
+        #expect(enRecorders.allSatisfy { $0.language == .en })
+        #expect(
+            Set(enRecorders.compactMap { $0.accessibilityLabel() })
+                == Set([
+                    AppShortcutAction.captureSilent.localizedTitle(language: .en),
+                    AppShortcutAction.captureWithNote.localizedTitle(language: .en)
+                ])
+        )
+        #expect(
+            enRecorders.allSatisfy {
+                $0.clearButton.toolTip == L10n.ShortcutRecorder.clearAccessibilityLabel(language: .en)
+            }
+        )
 
         let enStrings = collectSwiftUITextStrings(
             for: OnboardingView(appState: appState),
@@ -188,9 +228,21 @@ struct AppLocalizationViewTests {
         renderWindow(window)
         let zhHantSampleText = try #require(hostedSampleTextView(in: window)?.string)
         #expect(zhHantSampleText == L10n.Onboarding.samplePassage(language: .zhHant))
-        let zhHantRecorderIDs = hostedRecorderIdentifiers(in: window)
-        #expect(zhHantRecorderIDs.count == 2)
-        #expect(zhHantRecorderIDs != enRecorderIDs)
+        let zhHantRecorders = hostedRecorders(in: window)
+        #expect(zhHantRecorders.count == 2)
+        #expect(zhHantRecorders.allSatisfy { $0.language == .zhHant })
+        #expect(
+            Set(zhHantRecorders.compactMap { $0.accessibilityLabel() })
+                == Set([
+                    AppShortcutAction.captureSilent.localizedTitle(language: .zhHant),
+                    AppShortcutAction.captureWithNote.localizedTitle(language: .zhHant)
+                ])
+        )
+        #expect(
+            zhHantRecorders.allSatisfy {
+                $0.clearButton.toolTip == L10n.ShortcutRecorder.clearAccessibilityLabel(language: .zhHant)
+            }
+        )
 
         let zhHantStrings = collectSwiftUITextStrings(
             for: OnboardingView(appState: appState),
@@ -407,12 +459,9 @@ struct AppLocalizationViewTests {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: duration))
     }
 
-    private func hostedRecorderIdentifiers(in window: NSWindow) -> Set<ObjectIdentifier> {
+    private func hostedRecorders(in window: NSWindow) -> [SageShortcutRecorderNSView] {
         guard let rootView = window.contentView else { return [] }
-        let recorders = descendants(of: rootView, matching: NSView.self).filter { view in
-            String(describing: type(of: view)).contains("RecorderCocoa")
-        }
-        return Set(recorders.map { ObjectIdentifier($0) })
+        return descendants(of: rootView, matching: SageShortcutRecorderNSView.self)
     }
 
     private func hostedSampleTextView(in window: NSWindow) -> NSTextView? {
@@ -496,7 +545,11 @@ struct AppLocalizationViewTests {
             return
         }
 
-        if value is AppState || value is AppSettings || value is LibraryViewModel || value is Image {
+        if value is AppState
+            || value is AppSettings
+            || value is AppShortcutStore
+            || value is LibraryViewModel
+            || value is Image {
             return
         }
 

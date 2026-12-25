@@ -2,7 +2,6 @@ import AppKit
 import AppLocalization
 import CaptureCoordinator
 import CaptureEngine
-import KeyboardShortcuts
 import SwiftUI
 
 public struct OnboardingView: View {
@@ -15,6 +14,7 @@ public struct OnboardingView: View {
 
     @ObservedObject private var appState: AppState
     @ObservedObject private var settings: AppSettings
+    @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.appLanguage) private var language
     private let onDismiss: (() -> Void)?
 
@@ -25,6 +25,7 @@ public struct OnboardingView: View {
     public init(appState: AppState, onDismiss: (() -> Void)? = nil) {
         self.appState = appState
         self.settings = appState.settings
+        self.shortcutStore = appState.shortcutStore
         self.onDismiss = onDismiss
     }
 
@@ -323,8 +324,7 @@ public struct OnboardingView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: SageSpacing.gutterSM)
-                    KeyboardShortcuts.Recorder(for: .captureSilent)
-                        .id("onboarding-captureSilent-\(language.rawValue)")
+                    SageShortcutRecorder(action: .captureSilent, store: shortcutStore)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -340,8 +340,7 @@ public struct OnboardingView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: SageSpacing.gutterSM)
-                    KeyboardShortcuts.Recorder(for: .captureWithNote)
-                        .id("onboarding-captureWithNote-\(language.rawValue)")
+                    SageShortcutRecorder(action: .captureWithNote, store: shortcutStore)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -374,7 +373,13 @@ public struct OnboardingView: View {
                     }
                 }
 
-                SelectableSampleTextView(text: L10n.Onboarding.samplePassage(language: language))
+                SelectableSampleTextView(
+                    text: L10n.Onboarding.samplePassage(
+                        quickSaveShortcut: shortcutStore.displayString(for: .captureSilent),
+                        captureWithNoteShortcut: shortcutStore.displayString(for: .captureWithNote),
+                        language: language
+                    )
+                )
                     .frame(height: 68)
                     .padding(.horizontal, SageSpacing.gutterMD)
                     .padding(.vertical, SageSpacing.gutterSM)

@@ -357,7 +357,14 @@ struct SecondaryViewsRedesignTests {
             #expect(!rendered.contains("just-highlights"))
 
             // 4 grouped sections
-            #expect(rendered.contains(L10n.Settings.globalShortcutsSection(language: lang)))
+            #expect(rendered.contains(L10n.Settings.shortcutsSection(language: lang)))
+            #expect(rendered.contains(L10n.Settings.resetShortcutsButton(language: lang)))
+            #expect(rendered.contains(L10n.Settings.globalShortcutsGroupTitle(language: lang)))
+            #expect(rendered.contains(L10n.Settings.windowShortcutsGroupTitle(language: lang)))
+            #expect(rendered.contains(L10n.Settings.panelShortcutsGroupTitle(language: lang)))
+            for action in AppShortcutAction.allCases {
+                #expect(rendered.contains(action.localizedTitle(language: lang)))
+            }
             #expect(rendered.contains(L10n.Settings.generalAndAppearanceSection(language: lang)))
             #expect(rendered.contains(L10n.Settings.accessibilitySection(language: lang)))
             #expect(rendered.contains(L10n.Settings.localStorageSection(language: lang)))
@@ -393,7 +400,7 @@ struct SecondaryViewsRedesignTests {
         )
         defer { window.close() }
 
-        #expect(hostedRecorderCount(in: window) == 2)
+        #expect(hostedRecorderCount(in: window) == 8)
 
         let backToLibraryProxy = try #require(
             hostedTopRightActionProxy(in: window),
@@ -486,9 +493,7 @@ struct SecondaryViewsRedesignTests {
 
     private func hostedRecorderCount(in window: NSWindow) -> Int {
         guard let rootView = window.contentView else { return 0 }
-        return descendants(of: rootView, matching: NSView.self).filter { view in
-            String(describing: type(of: view)).contains("RecorderCocoa")
-        }.count
+        return descendants(of: rootView, matching: SageShortcutRecorderNSView.self).count
     }
 
     private func hostedSampleTextView(in window: NSWindow) -> NSTextView? {
@@ -579,7 +584,12 @@ struct SecondaryViewsRedesignTests {
             return
         }
 
-        if value is AppState || value is AppSettings || value is LibraryViewModel || value is Image || value is Color {
+        if value is AppState
+            || value is AppSettings
+            || value is AppShortcutStore
+            || value is LibraryViewModel
+            || value is Image
+            || value is Color {
             return
         }
 

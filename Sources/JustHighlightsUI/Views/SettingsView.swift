@@ -2,7 +2,6 @@ import AppKit
 import AppLocalization
 import CaptureCoordinator
 import CaptureEngine
-import KeyboardShortcuts
 import SwiftUI
 
 public struct SettingsView: View {
@@ -10,12 +9,15 @@ public struct SettingsView: View {
 
     @ObservedObject private var appState: AppState
     @ObservedObject private var settings: AppSettings
+    @ObservedObject private var shortcutStore: AppShortcutStore
+    @StateObject private var hostWindowBox = SettingsHostWindowBox()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.appLanguage) private var language
 
     public init(appState: AppState) {
         self.appState = appState
         self.settings = appState.settings
+        self.shortcutStore = appState.shortcutStore
     }
 
     public var body: some View {
@@ -25,7 +27,7 @@ public struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: SageSpacing.gutterXL) {
-                    globalShortcutsSection
+                    shortcutsSection
                     generalAndAppearanceSection
                     accessibilitySection
                     localStorageSection
@@ -35,8 +37,21 @@ public struct SettingsView: View {
         }
         .frame(width: Self.windowSize.width, height: Self.windowSize.height)
         .background(SageColors.surface)
+        .background(
+            SettingsWindowAccessor { window in
+                hostWindowBox.window = window
+            }
+        )
         .onAppear {
             appState.refreshAccessibilityTrust()
+            shortcutStore.refreshConflicts()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            guard let hostWindow = hostWindowBox.window,
+                  (notification.object as? NSWindow) === hostWindow else {
+                return
+            }
+            shortcutStore.refreshConflicts()
         }
         .task {
             while !Task.isCancelled {
@@ -89,49 +104,144 @@ public struct SettingsView: View {
         .background(SageColors.surfaceContainerLow)
     }
 
-    // MARK: - Section 1: Global Shortcuts
+    // MARK: - Section 1: Shortcuts
 
-    private var globalShortcutsSection: some View {
+    private var shortcutsSection: some View {
         VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
-            SageSectionHeader(
-                L10n.Settings.globalShortcutsSection(language: language),
-                systemImage: "keyboard"
-            )
+            HStack(spacing: SageSpacing.gutterSM) {
+                SageSectionHeader(
+                    L10n.Settings.shortcutsSection(language: language),
+                    systemImage: "keyboard"
+                )
+
+                Spacer(minLength: SageSpacing.gutterSM)
+
+                Button {
+                    shortcutStore.resetAll()
+                } label: {
+                    Text(L10n.Settings.resetShortcutsButton(language: language))
+                }
+                .buttonStyle(SageSecondaryButtonStyle(compact: true))
+                .fixedSize()
+                .disabled(!shortcutStore.hasCustomOrDisabledBindings)
+            }
             .padding(.horizontal, SageSpacing.gutterXS)
 
-            groupedCard {
-                HStack(spacing: SageSpacing.gutterLG) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.Settings.quickSaveLabel(language: language))
-                            .sageText(.bodyMd, color: SageColors.onSurface)
-                        Text(L10n.Onboarding.quickSaveDescription(language: language))
-                            .sageText(.bodySm, color: SageColors.onSurfaceVariant)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: SageSpacing.gutterSM)
-                    KeyboardShortcuts.Recorder(for: .captureSilent)
-                        .id("settings-captureSilent-\(language.rawValue)")
+            VStack(alignment: .leading, spacing: SageSpacing.gutterMD) {
+                ForEach(AppShortcutScope.allCases, id: \.self) { scope in
+                    shortcutScopeCard(for: scope)
                 }
-                .padding(.horizontal, SageSpacing.gutterLG)
-                .padding(.vertical, SageSpacing.gutterMD)
-
-                hairlineDivider
-
-                HStack(spacing: SageSpacing.gutterLG) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.Settings.captureWithNoteLabel(language: language))
-                            .sageText(.bodyMd, color: SageColors.onSurface)
-                        Text(L10n.Onboarding.captureWithNoteDescription(language: language))
-                            .sageText(.bodySm, color: SageColors.onSurfaceVariant)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: SageSpacing.gutterSM)
-                    KeyboardShortcuts.Recorder(for: .captureWithNote)
-                        .id("settings-captureWithNote-\(language.rawValue)")
-                }
-                .padding(.horizontal, SageSpacing.gutterLG)
-                .padding(.vertical, SageSpacing.gutterMD)
             }
+        }
+    }
+
+    private func shortcutScopeCard(for scope: AppShortcutScope) -> some View {
+        let actions = AppShortcutAction.actions(in: scope)
+        return groupedCard {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(scopeGroupTitle(for: scope))
+                    .sageText(.labelMd, color: SageColors.onSurface)
+                Text(scopeGroupSubtitle(for: scope))
+                    .sageText(.labelSm, color: SageColors.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SageSpacing.gutterLG)
+            .padding(.vertical, 10)
+            .background(SageColors.surfaceContainerLow)
+
+            hairlineDivider
+
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                if index > 0 {
+                    hairlineDivider
+                }
+                shortcutRow(for: action)
+            }
+        }
+    }
+
+    private func shortcutRow(for action: AppShortcutAction) -> some View {
+        VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
+            HStack(spacing: SageSpacing.gutterLG) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(action.localizedTitle(language: language))
+                        .sageText(.bodyMd, color: SageColors.onSurface)
+                    Text(action.localizedDescription(language: language))
+                        .sageText(.bodySm, color: SageColors.onSurfaceVariant)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: SageSpacing.gutterSM)
+
+                SageShortcutRecorder(action: action, store: shortcutStore)
+            }
+
+            if let rowConflicts = shortcutStore.conflicts[action], !rowConflicts.isEmpty {
+                VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
+                    ForEach(Array(rowConflicts.enumerated()), id: \.offset) { _, conflict in
+                        conflictWarningStrip(for: conflict)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, SageSpacing.gutterLG)
+        .padding(.vertical, SageSpacing.gutterMD)
+    }
+
+    private func conflictWarningStrip(for conflict: ShortcutConflict) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(SageColors.onSecondaryContainer)
+
+            Text(conflictMessage(for: conflict))
+                .sageText(.bodySm, color: SageColors.onSecondaryContainer)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SageSpacing.gutterMD)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
+                .fill(SageColors.secondaryContainer)
+        )
+    }
+
+    private func scopeGroupTitle(for scope: AppShortcutScope) -> String {
+        switch scope {
+        case .global:
+            return L10n.Settings.globalShortcutsGroupTitle(language: language)
+        case .appWindow:
+            return L10n.Settings.windowShortcutsGroupTitle(language: language)
+        case .modalPanel:
+            return L10n.Settings.panelShortcutsGroupTitle(language: language)
+        }
+    }
+
+    private func scopeGroupSubtitle(for scope: AppShortcutScope) -> String {
+        switch scope {
+        case .global:
+            return L10n.Settings.globalShortcutsGroupSubtitle(language: language)
+        case .appWindow:
+            return L10n.Settings.windowShortcutsGroupSubtitle(language: language)
+        case .modalPanel:
+            return L10n.Settings.panelShortcutsGroupSubtitle(language: language)
+        }
+    }
+
+    private func conflictMessage(for conflict: ShortcutConflict) -> String {
+        switch conflict {
+        case .systemShortcut:
+            return L10n.ShortcutRecorder.conflictSystemInline(language: language)
+        case .appShortcut(let otherAction):
+            return L10n.ShortcutRecorder.conflictAppInline(
+                otherAction.localizedTitle(language: language),
+                language: language
+            )
+        case .reservedMenuItem(let title):
+            return L10n.ShortcutRecorder.conflictMenuInline(title, language: language)
         }
     }
 
@@ -418,5 +528,34 @@ public struct SettingsView: View {
         Rectangle()
             .fill(SageColors.outlineVariant)
             .frame(height: SageBorder.hairline)
+    }
+}
+
+@MainActor
+private final class SettingsHostWindowBox: ObservableObject {
+    weak var window: NSWindow?
+}
+
+private struct SettingsWindowAccessor: NSViewRepresentable {
+    let onResolve: @MainActor (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> SettingsWindowObserverNSView {
+        let view = SettingsWindowObserverNSView()
+        view.onWindowChange = onResolve
+        return view
+    }
+
+    func updateNSView(_ nsView: SettingsWindowObserverNSView, context: Context) {
+        nsView.onWindowChange = onResolve
+        onResolve(nsView.window)
+    }
+}
+
+private final class SettingsWindowObserverNSView: NSView {
+    var onWindowChange: (@MainActor (NSWindow?) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindowChange?(window)
     }
 }
