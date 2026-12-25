@@ -1,8 +1,8 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import Foundation
-import KeyboardShortcuts
 import Storage
 import SwiftUI
 import Testing
@@ -446,13 +446,42 @@ struct SidebarRedesignTests {
 
     // MARK: - Dynamic Capture Shortcut Display
 
-    @Test("Sidebar footer capture shortcut formats custom KeyboardShortcuts.Shortcut and falls back to ⌥⇧H when nil")
-    func footerCaptureShortcutDisplayResolvesAndFallsBack() {
-        #expect(SidebarView.resolvedCaptureShortcutDisplay(shortcut: nil) == "⌥⇧H")
+    @Test("Sidebar footer capture shortcut reflects AppShortcutStore default, custom binding, and hides when cleared")
+    func footerCaptureShortcutDisplayReflectsStoreDefaultCustomAndCleared() throws {
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let vm = LibraryViewModel(repository: repo)
+        let shortcutStore = AppShortcutStore.makeEphemeralDefault()
 
-        let custom = KeyboardShortcuts.Shortcut(.k, modifiers: [.command, .shift])
-        #expect(SidebarView.resolvedCaptureShortcutDisplay(shortcut: custom) == custom.description)
-        #expect(!SidebarView.resolvedCaptureShortcutDisplay(shortcut: custom).isEmpty)
+        #expect(shortcutStore.displayString(for: .captureSilent) == "⌥⇧H")
+        let defaultStrings = collectSwiftUITextStrings(
+            for: SidebarView(vm: vm, shortcutStore: shortcutStore),
+            language: .en
+        )
+        #expect(defaultStrings.contains(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .en)))
+        #expect(defaultStrings.contains("⌘,"))
+
+        let custom = ShortcutKeyCombo(key: .k, modifiers: [.command, .shift])
+        shortcutStore.set(custom, for: .captureSilent)
+        let customDisplay = try #require(shortcutStore.displayString(for: .captureSilent))
+        #expect(customDisplay == custom.displayString)
+        #expect(!customDisplay.isEmpty)
+
+        let customStrings = collectSwiftUITextStrings(
+            for: SidebarView(vm: vm, shortcutStore: shortcutStore),
+            language: .en
+        )
+        #expect(customStrings.contains(L10n.Sidebar.footerCaptureShortcut(customDisplay, language: .en)))
+        #expect(!customStrings.contains(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .en)))
+        #expect(customStrings.contains("⌘,"))
+
+        shortcutStore.set(nil, for: .captureSilent)
+        #expect(shortcutStore.displayString(for: .captureSilent) == nil)
+        let clearedStrings = collectSwiftUITextStrings(
+            for: SidebarView(vm: vm, shortcutStore: shortcutStore),
+            language: .en
+        )
+        #expect(!clearedStrings.contains(where: { $0.contains(customDisplay) || $0.contains("⌥⇧H") }))
+        #expect(clearedStrings.contains("⌘,"))
     }
 
     // MARK: - Hosted SidebarView Rendering & Localization
@@ -492,12 +521,13 @@ struct SidebarRedesignTests {
         let vm = LibraryViewModel(repository: repo)
         vm.reload()
 
-        let expectedShortcut = SidebarView.resolvedCaptureShortcutDisplay()
+        let shortcutStore = AppShortcutStore.makeEphemeralDefault()
+        let expectedShortcut = try #require(shortcutStore.displayString(for: .captureSilent))
 
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
             vm.sidebarSearchQuery = ""
 
-            let sidebar = SidebarView(vm: vm)
+            let sidebar = SidebarView(vm: vm, shortcutStore: shortcutStore)
             let window = makeHostedWindow(
                 rootView: sidebar
                     .frame(width: MainWindowLayout.sidebarWidth, height: 720)
@@ -751,7 +781,7 @@ struct SidebarRedesignTests {
             return
         }
 
-        if value is LibraryViewModel || value is Image || value is Color {
+        if value is LibraryViewModel || value is AppShortcutStore || value is Image || value is Color {
             return
         }
 

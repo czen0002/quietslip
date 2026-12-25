@@ -1,8 +1,7 @@
 import AppKit
 import AppLocalization
-import CaptureEngine
+import CaptureCoordinator
 import CoreModel
-import KeyboardShortcuts
 import Storage
 import SwiftUI
 
@@ -127,19 +126,14 @@ internal enum SidebarSourceClickResolver {
 // MARK: - SidebarView
 
 public struct SidebarView: View {
-    private static let fallbackCaptureShortcut = "⌥⇧H"
-    private static let shortcutDidChangeNotification = Notification.Name(
-        "KeyboardShortcuts_shortcutByNameDidChange"
-    )
-
     @ObservedObject private var vm: LibraryViewModel
+    @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.appLanguage) private var language
     @Environment(\.openSettings) private var openSettings
 
     @State private var isSourcesExpanded: Bool = true
     @State private var isTagsExpanded: Bool = true
     @State private var anchorSourceID: UUID?
-    @State private var captureShortcutText: String = SidebarView.resolvedCaptureShortcutDisplay()
     @State private var isSettingsHovered: Bool = false
 
     @State private var renamingSource: SourceSummary?
@@ -151,19 +145,13 @@ public struct SidebarView: View {
     @State private var pendingDeleteSources: [SourceSummary] = []
     @State private var isConfirmingDeleteSources: Bool = false
 
-    public init(vm: LibraryViewModel) {
-        self.vm = vm
-    }
-
     @MainActor
-    internal static func resolvedCaptureShortcutDisplay(
-        shortcut: KeyboardShortcuts.Shortcut? = KeyboardShortcuts.getShortcut(for: .captureSilent)
-    ) -> String {
-        guard let shortcut else {
-            return fallbackCaptureShortcut
-        }
-        let text = shortcut.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? fallbackCaptureShortcut : text
+    public init(
+        vm: LibraryViewModel,
+        shortcutStore: AppShortcutStore? = nil
+    ) {
+        self.vm = vm
+        self.shortcutStore = shortcutStore ?? .makeEphemeralDefault()
     }
 
     public var body: some View {
@@ -180,7 +168,6 @@ public struct SidebarView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onAppear {
-                    captureShortcutText = Self.resolvedCaptureShortcutDisplay()
                     syncAnchorWithFilter(vm.filter)
                     handlePendingSidebarScrollIfNeeded(using: scrollProxy)
                 }
@@ -189,11 +176,6 @@ public struct SidebarView: View {
                 }
                 .onChange(of: vm.filter) { _, newFilter in
                     syncAnchorWithFilter(newFilter)
-                }
-                .onReceive(
-                    NotificationCenter.default.publisher(for: Self.shortcutDidChangeNotification)
-                ) { _ in
-                    captureShortcutText = Self.resolvedCaptureShortcutDisplay()
                 }
             }
 
@@ -284,7 +266,12 @@ public struct SidebarView: View {
     // MARK: - Top Chrome & Brand Identity
 
     private var topWindowChromeRow: some View {
-        HStack(spacing: SageSpacing.gutterSM) {
+        let hideSidebarHelp = L10n.Sidebar.toggleHideHelp(
+            shortcut: shortcutStore.displayString(for: .toggleSidebar),
+            language: language
+        )
+
+        return HStack(spacing: SageSpacing.gutterSM) {
             Color.clear
                 .frame(width: MainWindowLayout.trafficLightClearance, height: 1)
                 .allowsHitTesting(false)
@@ -304,8 +291,8 @@ public struct SidebarView: View {
             .overlay(
                 Circle().strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
             )
-            .help(Text(verbatim: L10n.Sidebar.toggleHideHelp(language: language)))
-            .accessibilityLabel(Text(verbatim: L10n.Sidebar.toggleHideHelp(language: language)))
+            .help(Text(verbatim: hideSidebarHelp))
+            .accessibilityLabel(Text(verbatim: hideSidebarHelp))
         }
         .padding(.horizontal, SageSpacing.gutterLG)
         .padding(.top, SageSpacing.gutterMD)
@@ -490,14 +477,17 @@ public struct SidebarView: View {
                 .frame(height: SageBorder.hairline)
 
             HStack(spacing: SageSpacing.gutterSM) {
-                Text(
-                    L10n.Sidebar.footerCaptureShortcut(
-                        captureShortcutText,
-                        language: language
+                if let captureShortcut = shortcutStore.displayString(for: .captureSilent),
+                   !captureShortcut.isEmpty {
+                    Text(
+                        L10n.Sidebar.footerCaptureShortcut(
+                            captureShortcut,
+                            language: language
+                        )
                     )
-                )
-                .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                .lineLimit(1)
+                    .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                    .lineLimit(1)
+                }
 
                 Spacer(minLength: SageSpacing.gutterSM)
 

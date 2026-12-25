@@ -1,5 +1,6 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import Storage
 import SwiftUI
@@ -60,6 +61,7 @@ public struct MainWindowView: View {
 
 struct MainWindowContentView: View {
     @ObservedObject var appState: AppState
+    @ObservedObject var shortcutStore: AppShortcutStore
     @ObservedObject var vm: LibraryViewModel
     let revisionBridge: LibraryRevisionBridge
     @Environment(\.appLanguage) private var language
@@ -70,11 +72,22 @@ struct MainWindowContentView: View {
     @State private var isTagsPopoverPresented: Bool = false
     @State private var sourcePopoverQuery: String = ""
 
+    init(
+        appState: AppState,
+        vm: LibraryViewModel,
+        revisionBridge: LibraryRevisionBridge
+    ) {
+        self.appState = appState
+        self.shortcutStore = appState.shortcutStore
+        self.vm = vm
+        self.revisionBridge = revisionBridge
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             if !vm.isSidebarCollapsed {
                 HStack(spacing: 0) {
-                    SidebarView(vm: vm)
+                    SidebarView(vm: vm, shortcutStore: shortcutStore)
                         .frame(width: MainWindowLayout.sidebarWidth)
                         .frame(maxHeight: .infinity)
 
@@ -138,6 +151,13 @@ struct MainWindowContentView: View {
                 keyWindow: NSApp?.keyWindow
             ) else { return }
             toggleSidebarAnimated()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .justHighlightsToggleBoardMode)) { _ in
+            guard Self.shouldHandleWindowCommand(
+                hostWindow: hostWindowBox.window,
+                keyWindow: NSApp?.keyWindow
+            ) else { return }
+            vm.toggleBoardMode()
         }
         .onReceive(NotificationCenter.default.publisher(for: .justHighlightsFocusSearch)) { _ in
             guard Self.shouldHandleWindowCommand(
@@ -565,7 +585,12 @@ struct MainWindowContentView: View {
     }
 
     private var collapsedLeadingControls: some View {
-        HStack(spacing: SageSpacing.gutterSM) {
+        let showSidebarHelp = L10n.Sidebar.toggleShowHelp(
+            shortcut: shortcutStore.displayString(for: .toggleSidebar),
+            language: language
+        )
+
+        return HStack(spacing: SageSpacing.gutterSM) {
             Button {
                 toggleSidebarAnimated()
             } label: {
@@ -577,8 +602,8 @@ struct MainWindowContentView: View {
             .overlay(
                 Circle().strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
             )
-            .help(L10n.Sidebar.toggleShowHelp(language: language))
-            .accessibilityLabel(L10n.Sidebar.toggleShowHelp(language: language))
+            .help(showSidebarHelp)
+            .accessibilityLabel(showSidebarHelp)
 
             collapsedFilterBar
         }
@@ -674,11 +699,13 @@ struct MainWindowContentView: View {
     }
 
     private var trailingCommandControls: some View {
-        HStack(spacing: SageSpacing.gutterSM) {
+        let boardShortcut = shortcutStore.displayString(for: .toggleBoardMode)
+
+        return HStack(spacing: SageSpacing.gutterSM) {
             SageSearchField(
                 placeholder: L10n.MainWindow.searchPlaceholder(language: language),
                 text: $vm.searchQuery,
-                shortcutHint: "⌘F",
+                shortcutHint: shortcutStore.displayString(for: .focusSearch),
                 isFocused: $isSearchFocused
             )
             .frame(minWidth: 150, idealWidth: 184, maxWidth: 184)
@@ -696,14 +723,15 @@ struct MainWindowContentView: View {
                             : L10n.MainWindow.listMode(language: language)
                     )
                     .lineLimit(1)
-                    Text("⌘2")
-                        .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                    if let boardShortcut, !boardShortcut.isEmpty {
+                        Text(boardShortcut)
+                            .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                    }
                 }
             }
             .buttonStyle(SageSecondaryButtonStyle(isActive: vm.viewMode == .board))
             .fixedSize(horizontal: true, vertical: false)
-            .keyboardShortcut("2", modifiers: .command)
-            .help(L10n.MainWindow.toggleViewModeHelp(language: language))
+            .help(L10n.MainWindow.toggleViewModeHelp(shortcut: boardShortcut, language: language))
 
             Button {
                 switch Self.toolbarExportMode(for: vm) {
@@ -732,7 +760,7 @@ struct MainWindowContentView: View {
     private var workspaceContent: some View {
         if vm.viewMode == .list {
             HSplitView {
-                HighlightListView(vm: vm)
+                HighlightListView(vm: vm, shortcutStore: shortcutStore)
                     .frame(
                         minWidth: MainWindowLayout.highlightListMinWidth,
                         idealWidth: 420,
@@ -748,7 +776,7 @@ struct MainWindowContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            BoardGridView(vm: vm)
+            BoardGridView(vm: vm, shortcutStore: shortcutStore)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

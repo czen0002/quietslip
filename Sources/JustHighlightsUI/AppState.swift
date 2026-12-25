@@ -362,10 +362,25 @@ public final class AppState: ObservableObject {
 
     // MARK: - App Preferences, Permissions & Onboarding
 
+    public static func managedWindowCommandTitles(
+        for language: ResolvedLanguage
+    ) -> [AppShortcutAction: String] {
+        [
+            .openMainWindow: L10n.App.openMainWindow(language: language),
+            .toggleSidebar: L10n.App.toggleSidebar(language: language),
+            .toggleBoardMode: L10n.App.toggleBoardMode(language: language),
+            .focusSearch: L10n.App.searchHighlights(language: language)
+        ]
+    }
+
     private func syncActiveLanguage() {
         let target = settings.resolvedLanguage
         AppLocalization.setActiveLanguage(target)
         KeyboardShortcuts.localizationLanguageCode = target.keyboardShortcutsCode
+        ShortcutConflictDetector.registerManagedMenuTitles(
+            Self.managedWindowCommandTitles(for: target)
+        )
+        shortcutStore.refreshConflicts()
         if resolvedLanguage != target {
             resolvedLanguage = target
         }

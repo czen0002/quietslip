@@ -1,10 +1,12 @@
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import Storage
 import SwiftUI
 
 public struct BoardGridView: View {
     @ObservedObject private var vm: LibraryViewModel
+    @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.undoManager) private var undoManager
     @Environment(\.appLanguage) private var language
 
@@ -16,8 +18,13 @@ public struct BoardGridView: View {
         GridItem(.adaptive(minimum: 280, maximum: 420), spacing: SageSpacing.gutterLG)
     ]
 
-    public init(vm: LibraryViewModel) {
+    @MainActor
+    public init(
+        vm: LibraryViewModel,
+        shortcutStore: AppShortcutStore? = nil
+    ) {
         self.vm = vm
+        self.shortcutStore = shortcutStore ?? .makeEphemeralDefault()
     }
 
     public var body: some View {
@@ -188,7 +195,11 @@ public struct BoardGridView: View {
             iconName = "square.grid.2x2"
             iconColor = SageColors.primary
             title = L10n.Board.emptyTitle(language: language)
-            description = L10n.HighlightList.emptyDescription(language: language)
+            description = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: shortcutStore.displayString(for: .captureSilent),
+                captureWithNoteShortcut: shortcutStore.displayString(for: .captureWithNote),
+                language: language
+            )
         }
 
         return VStack(spacing: SageSpacing.gutterMD) {
@@ -237,7 +248,12 @@ public struct BoardGridView: View {
                     EmptyView()
                 }
 
-                Button(L10n.Board.returnToListButton(language: language)) {
+                Button(
+                    L10n.Board.returnToListButton(
+                        shortcut: shortcutStore.displayString(for: .toggleBoardMode),
+                        language: language
+                    )
+                ) {
                     vm.toggleBoardMode()
                 }
                 .buttonStyle(SagePrimaryButtonStyle(compact: true))

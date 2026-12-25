@@ -1,8 +1,7 @@
 import AppKit
 import AppLocalization
-import CaptureEngine
+import CaptureCoordinator
 import CoreModel
-import KeyboardShortcuts
 import Storage
 import SwiftUI
 
@@ -60,13 +59,9 @@ internal struct SingleSourceHeaderTooltipContext: Equatable, Sendable {
 
 public struct HighlightListView: View {
     internal static let headerSourceTooltipTargetID = "highlightList.header.source"
-    private static let fallbackQuickSaveShortcut = "⌥⇧H"
-    private static let fallbackCaptureWithNoteShortcut = "⌥⇧N"
-    private static let shortcutDidChangeNotification = Notification.Name(
-        "KeyboardShortcuts_shortcutByNameDidChange"
-    )
 
     @ObservedObject private var vm: LibraryViewModel
+    @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.undoManager) private var undoManager
     @Environment(\.appLanguage) private var language
     @Environment(\.floatingTooltipControllerOverride) private var tooltipControllerOverride
@@ -76,21 +71,18 @@ public struct HighlightListView: View {
     @State private var isHeaderHovered: Bool = false
     @State private var pendingDeleteIDs: Set<UUID> = []
     @State private var isConfirmingDelete: Bool = false
-    @State private var quickSaveShortcutText: String = HighlightListView.resolvedShortcutDisplay(
-        shortcut: KeyboardShortcuts.getShortcut(for: .captureSilent),
-        fallback: HighlightListView.fallbackQuickSaveShortcut
-    )
-    @State private var captureWithNoteShortcutText: String = HighlightListView.resolvedShortcutDisplay(
-        shortcut: KeyboardShortcuts.getShortcut(for: .captureWithNote),
-        fallback: HighlightListView.fallbackCaptureWithNoteShortcut
-    )
 
     private var tooltipController: FloatingTooltipPanelController {
         tooltipControllerOverride ?? .shared
     }
 
-    public init(vm: LibraryViewModel) {
+    @MainActor
+    public init(
+        vm: LibraryViewModel,
+        shortcutStore: AppShortcutStore? = nil
+    ) {
         self.vm = vm
+        self.shortcutStore = shortcutStore ?? .makeEphemeralDefault()
     }
 
     @MainActor
@@ -161,18 +153,6 @@ public struct HighlightListView: View {
         }
     }
 
-    @MainActor
-    internal static func resolvedShortcutDisplay(
-        shortcut: KeyboardShortcuts.Shortcut?,
-        fallback: String
-    ) -> String {
-        guard let shortcut else {
-            return fallback
-        }
-        let text = shortcut.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? fallback : text
-    }
-
     public var body: some View {
         VStack(spacing: 0) {
             streamSubheader
@@ -194,12 +174,6 @@ public struct HighlightListView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SageColors.surfaceContainerLow)
-        .onAppear {
-            refreshShortcutLabels()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Self.shortcutDidChangeNotification)) { _ in
-            refreshShortcutLabels()
-        }
         .alert(
             pendingDeleteIDs.count > 1
                 ? L10n.HighlightList.deleteSelectedHighlights(language: language)
@@ -283,10 +257,13 @@ public struct HighlightListView: View {
 
             Spacer(minLength: SageSpacing.gutterSM)
 
-            Text(L10n.Sidebar.shortcutHint(language: language))
-                .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                .lineLimit(1)
-                .fixedSize()
+            if let sidebarShortcut = shortcutStore.displayString(for: .toggleSidebar),
+               !sidebarShortcut.isEmpty {
+                Text(L10n.Sidebar.shortcutHint(shortcut: sidebarShortcut, language: language))
+                    .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .frame(height: MainWindowLayout.paneHeaderHeight)
@@ -346,17 +323,6 @@ public struct HighlightListView: View {
         }
     }
 
-    private func refreshShortcutLabels() {
-        quickSaveShortcutText = Self.resolvedShortcutDisplay(
-            shortcut: KeyboardShortcuts.getShortcut(for: .captureSilent),
-            fallback: Self.fallbackQuickSaveShortcut
-        )
-        captureWithNoteShortcutText = Self.resolvedShortcutDisplay(
-            shortcut: KeyboardShortcuts.getShortcut(for: .captureWithNote),
-            fallback: Self.fallbackCaptureWithNoteShortcut
-        )
-    }
-
     private func handlePendingScrollIfNeeded(using scrollProxy: ScrollViewProxy) {
         guard let request = vm.scrollRequest else { return }
         vm.consumeScrollRequest(id: request.id)
@@ -371,6 +337,10 @@ public struct HighlightListView: View {
             searchQuery: vm.searchQuery,
             filter: vm.filter
         )
+        let quickSaveShortcut = shortcutStore.displayString(for: .captureSilent)
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let captureWithNoteShortcut = shortcutStore.displayString(for: .captureWithNote)
+            .flatMap { $0.isEmpty ? nil : $0 }
 
         let iconName: String
         let iconColor: Color
@@ -392,7 +362,11 @@ public struct HighlightListView: View {
             iconName = "highlighter"
             iconColor = SageColors.primary
             title = L10n.HighlightList.emptyTitle(language: language)
-            description = L10n.HighlightList.emptyDescription(language: language)
+            description = L10n.HighlightList.emptyDescription(
+                quickSaveShortcut: quickSaveShortcut,
+                captureWithNoteShortcut: captureWithNoteShortcut,
+                language: language
+            )
         }
 
         return VStack(spacing: SageSpacing.gutterMD) {
@@ -454,30 +428,40 @@ public struct HighlightListView: View {
                 }
                 .buttonStyle(SageSecondaryButtonStyle(compact: true))
             case .emptyLibrary:
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: SageSpacing.gutterSM) {
-                        emptyShortcutPill(
-                            shortcut: quickSaveShortcutText,
-                            label: L10n.Settings.quickSaveLabel(language: language)
-                        )
-                        emptyShortcutPill(
-                            shortcut: captureWithNoteShortcutText,
-                            label: L10n.Settings.captureWithNoteLabel(language: language)
-                        )
-                    }
+                if quickSaveShortcut != nil || captureWithNoteShortcut != nil {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: SageSpacing.gutterSM) {
+                            if let quickSaveShortcut {
+                                emptyShortcutPill(
+                                    shortcut: quickSaveShortcut,
+                                    label: L10n.Settings.quickSaveLabel(language: language)
+                                )
+                            }
+                            if let captureWithNoteShortcut {
+                                emptyShortcutPill(
+                                    shortcut: captureWithNoteShortcut,
+                                    label: L10n.Settings.captureWithNoteLabel(language: language)
+                                )
+                            }
+                        }
 
-                    VStack(spacing: SageSpacing.gutterSM) {
-                        emptyShortcutPill(
-                            shortcut: quickSaveShortcutText,
-                            label: L10n.Settings.quickSaveLabel(language: language)
-                        )
-                        emptyShortcutPill(
-                            shortcut: captureWithNoteShortcutText,
-                            label: L10n.Settings.captureWithNoteLabel(language: language)
-                        )
+                        VStack(spacing: SageSpacing.gutterSM) {
+                            if let quickSaveShortcut {
+                                emptyShortcutPill(
+                                    shortcut: quickSaveShortcut,
+                                    label: L10n.Settings.quickSaveLabel(language: language)
+                                )
+                            }
+                            if let captureWithNoteShortcut {
+                                emptyShortcutPill(
+                                    shortcut: captureWithNoteShortcut,
+                                    label: L10n.Settings.captureWithNoteLabel(language: language)
+                                )
+                            }
+                        }
                     }
+                    .padding(.top, SageSpacing.gutterXS)
                 }
-                .padding(.top, SageSpacing.gutterXS)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -486,7 +470,7 @@ public struct HighlightListView: View {
 
     private func emptyShortcutPill(shortcut: String, label: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-        return Text("\(shortcut) \(label)")
+        return Text(verbatim: "\(shortcut) \(label)")
             .sageText(.monoSm, color: SageColors.onSurface, tabularNums: true)
             .lineLimit(1)
             .padding(.horizontal, SageSpacing.gutterMD)

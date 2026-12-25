@@ -68,7 +68,7 @@ struct MainWindowLayoutAlignmentTests {
         )
     }
 
-    @Test("Window command guard scopes ⌘⌥S and ⌘F to the active non-sheet main window")
+    @Test("Window command guard scopes ⌘1, ⌘2, and ⌘F to the active non-sheet main window")
     func windowCommandGuardScopesToActiveNonSheetMainWindow() {
         _ = NSApplication.shared
 
@@ -1600,7 +1600,11 @@ struct MainWindowLayoutAlignmentTests {
             return
         }
 
-        if value is AppState || value is AppSettings || value is LibraryViewModel || value is Image {
+        if value is AppState
+            || value is AppSettings
+            || value is AppShortcutStore
+            || value is LibraryViewModel
+            || value is Image {
             return
         }
 

@@ -1,5 +1,6 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import SwiftUI
 
@@ -7,6 +8,7 @@ public struct MenuBarView: View {
     public static let popoverWidth: CGFloat = 360
 
     @ObservedObject private var appState: AppState
+    @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.appLanguage) private var language
@@ -16,6 +18,7 @@ public struct MenuBarView: View {
 
     public init(appState: AppState) {
         self.appState = appState
+        self.shortcutStore = appState.shortcutStore
     }
 
     public var body: some View {
@@ -109,7 +112,12 @@ public struct MenuBarView: View {
             .padding(.vertical, SageSpacing.gutterXS)
 
             if appState.recentHighlights.isEmpty {
-                Text(L10n.MenuBar.recentHighlightsEmpty(language: language))
+                Text(
+                    L10n.MenuBar.recentHighlightsEmpty(
+                        shortcut: shortcutStore.displayString(for: .captureSilent),
+                        language: language
+                    )
+                )
                     .sageText(.bodySm, color: SageColors.onSurfaceVariant)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -181,7 +189,7 @@ public struct MenuBarView: View {
             actionRow(
                 title: L10n.MenuBar.openMainWindow(language: language),
                 systemImage: "macwindow",
-                shortcut: "⌘0"
+                shortcut: shortcutStore.displayString(for: .openMainWindow)
             ) {
                 if let openMain = appState.onOpenMainWindow {
                     openMain()
@@ -218,7 +226,7 @@ public struct MenuBarView: View {
     private func actionRow(
         title: String,
         systemImage: String,
-        shortcut: String,
+        shortcut: String?,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -234,8 +242,10 @@ public struct MenuBarView: View {
 
                 Spacer()
 
-                Text(shortcut)
-                    .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                if let shortcut, !shortcut.isEmpty {
+                    Text(shortcut)
+                        .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                }
             }
             .padding(.horizontal, SageSpacing.gutterMD)
             .padding(.vertical, SageSpacing.gutterSM)

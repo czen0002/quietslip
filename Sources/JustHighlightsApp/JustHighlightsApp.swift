@@ -1,5 +1,6 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import JustHighlightsUI
 import SwiftUI
 
@@ -97,28 +98,45 @@ private struct LocalizedSceneRoot<Content: View>: View {
 @MainActor
 private struct WindowOpenCommands: Commands {
     @ObservedObject var appState: AppState
+    @ObservedObject var shortcutStore: AppShortcutStore
     let openMainWindow: @MainActor () -> Void
 
+    init(
+        appState: AppState,
+        openMainWindow: @escaping @MainActor () -> Void
+    ) {
+        self.appState = appState
+        self.shortcutStore = appState.shortcutStore
+        self.openMainWindow = openMainWindow
+    }
+
     var body: some Commands {
+        let titles = AppState.managedWindowCommandTitles(for: appState.resolvedLanguage)
+
         CommandGroup(after: .windowList) {
-            Button(L10n.App.openMainWindow(language: appState.resolvedLanguage)) {
+            Button(titles[.openMainWindow] ?? L10n.App.openMainWindow(language: appState.resolvedLanguage)) {
                 openMainWindow()
             }
-            .keyboardShortcut("0", modifiers: .command)
+            .keyboardShortcut(shortcutStore.swiftUIShortcut(for: .openMainWindow))
         }
 
         CommandGroup(replacing: .sidebar) {
-            Button(L10n.App.toggleSidebar(language: appState.resolvedLanguage)) {
+            Button(titles[.toggleSidebar] ?? L10n.App.toggleSidebar(language: appState.resolvedLanguage)) {
                 NotificationCenter.default.post(name: .justHighlightsToggleSidebar, object: nil)
             }
-            .keyboardShortcut("s", modifiers: [.command, .option])
+            .keyboardShortcut(shortcutStore.swiftUIShortcut(for: .toggleSidebar))
+
+            Button(titles[.toggleBoardMode] ?? L10n.App.toggleBoardMode(language: appState.resolvedLanguage)) {
+                NotificationCenter.default.post(name: .justHighlightsToggleBoardMode, object: nil)
+            }
+            .keyboardShortcut(shortcutStore.swiftUIShortcut(for: .toggleBoardMode))
         }
 
         CommandGroup(after: .textEditing) {
-            Button(L10n.App.searchHighlights(language: appState.resolvedLanguage)) {
+            Button(titles[.focusSearch] ?? L10n.App.searchHighlights(language: appState.resolvedLanguage)) {
                 NotificationCenter.default.post(name: .justHighlightsFocusSearch, object: nil)
             }
-            .keyboardShortcut("f", modifiers: .command)
+            .keyboardShortcut(shortcutStore.swiftUIShortcut(for: .focusSearch))
         }
     }
 }
