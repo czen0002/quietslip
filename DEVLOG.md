@@ -749,3 +749,25 @@
   * 按项目规范在独立 worktree（`.worktrees/source-title-hover-tooltip`，分支 `feat/source-title-hover-tooltip`）严格串行完成 Task 1 → Task 3 双独立 Subagent（Implementer + Task Reviewer）闭环审查；随后经全新独立 **Final Whole-Branch Reviewer** 整支审查捕获 1 项后台/Sheet 窗口浮出 Important 问题，派发单轮修复子代理解决并经定向复核全部 `ADDRESSED`（0 新问题）后，快进合入 `main` 并清理临时 worktree 与功能分支。
   * `main` 主目录复跑全量 `swift test`：**334 / 334 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 186、`AppLocalizationTests` 15），覆盖全部 40 个测试套件。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.15.0` build `26`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.15.1 快捷批注浮窗闪退修复记录（2026-12-25）
+
+### 变更：修复 Capture with note 与 Toast「Add note」在 macOS 26/27 SDK 下触发无限布局循环闪退（`720668e`）
+
+* **问题现象与根因定位**：
+  * 使用「Capture with note」快捷键，或在「Quick Save」后点击右上角 Toast 弹窗的「Add note」按钮弹出快捷批注浮窗时，打包版 `JustHighlights.app` 立即意外退出（`NSGenericException` → `+[NSApplication _crashOnException:]` / `SIGTRAP`）。
+  * 结合系统崩溃报告（`JustHighlightsApp-*.ips`）与独立复现二分实验定位根因：`QuickNotePanel` 沿用旧版 `styleMask: [.titled, .closable, .fullSizeContentView]`，且 `presentDraft` 直接将设置了 `hostingView.safeAreaRegions = []` 的 `NSHostingView` 赋给 `panel.contentView`。当应用经 `./scripts/bundle-app.sh` 以 macOS 26.5 SDK（`-platform_version macos 14.0 26.5`）链接运行在 macOS 26/27 上时，`NSHostingView.windowDidLayout()` → `updateAnimatedWindowSize(_:)` 会在每次布局周期将 `32pt` 标题栏高度叠加回窗口高度（`448 → 480 → 512 → ...`），引发无限 `updateConstraints` 循环直至 AppKit 抛出异常强杀进程。
+* **核心实现**：
+  * **无边框悬浮卡片面板（`720668e`）**：
+    * 在 `Sources/JustHighlightsUI/Panels/QuickNotePanelController.swift` 中，将 `QuickNotePanel.init(contentRect:)` 的 `styleMask` 改为 `[.borderless]`（与同项目 `NonActivatingToastPanel`、`NonActivatingTooltipPanel` 保持一致），移除 `.titled` 专属的标题栏与交通灯隐藏配置，并在 `presentDraft` 中移除 `hostingView.safeAreaRegions = []`。
+    * 完整保留 `canBecomeKey = true`、`canBecomeMain = false`、`isMovableByWindowBackground = true`、透明圆角阴影、`Esc` / `⌘↩` / `⇧⌘↩` 快捷键、中文输入法 `Esc` 守卫与动态高度夹紧/展开收起行为。
+  * **回归测试与版本升级**：
+    * 在 `Tests/JustHighlightsUITests/FloatingPanelsRedesignTests.swift` 新增回归测试 `liveQuickNotePanelUsesBorderlessStyleMaskAndStaysHeightStableAcrossLayoutCycles`，验证 `.borderless` 样式、零标题栏高度差、零安全区内边距、焦点/拖动能力及多轮布局显示周期内窗口高度稳定。
+    * `AppSupport/Info.plist` 版本号升级至 `1.15.1`（`CFBundleVersion` 升至 `27`）。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-quick-note-panel-crash`，分支 `fix/quick-note-panel-crash`）完成 TDD 实现（先 RED 后 GREEN）与 SDK 26.5 运行时冒烟验证，经全新独立 Reviewer 审查一次 `APPROVED`（0 Critical / 0 Important），并经本机真机实测「Capture with note」与「Quick Save → Add note」双路径确认后快进合入 `main`，清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test`：**335 / 335 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 187、`AppLocalizationTests` 15），覆盖全部 40 个测试套件。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.15.1` build `27`），并通过 `codesign --verify --deep --strict`。
