@@ -17,7 +17,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
     // MARK: - Capture & CRUD
 
     public func hasDuplicateHighlight(for source: CapturedSource, quote: String) throws -> Bool {
-        struct PDFCandidate {
+        struct LocalFileCandidate {
             let id: String
             let filePath: String?
             let fileBookmark: Data
@@ -25,11 +25,11 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
 
         enum LookupResult {
             case found(Bool)
-            case pdfCandidates([PDFCandidate])
+            case localFileCandidates([LocalFileCandidate])
             case notFound
         }
 
-        let capturedPDFPath = source.kind == .pdf
+        let capturedLocalPath = source.kind != .web
             ? source.filePath.flatMap(fileTracker.normalizePath)
             : nil
 
@@ -47,7 +47,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
                 return .found(exists)
             }
 
-            guard capturedPDFPath != nil else {
+            guard capturedLocalPath != nil else {
                 return .notFound
             }
 
@@ -56,22 +56,22 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
                 sql: """
                 SELECT id, file_path, file_bookmark
                 FROM sources
-                WHERE kind = 'pdf' AND file_bookmark IS NOT NULL
+                WHERE kind != 'web' AND file_bookmark IS NOT NULL
                 ORDER BY updated_at DESC
                 """
             )
-            let candidates = rows.compactMap { row -> PDFCandidate? in
+            let candidates = rows.compactMap { row -> LocalFileCandidate? in
                 guard let id: String = row["id"],
                       let bookmark: Data = row["file_bookmark"] else {
                     return nil
                 }
-                return PDFCandidate(
+                return LocalFileCandidate(
                     id: id,
                     filePath: row["file_path"],
                     fileBookmark: bookmark
                 )
             }
-            return .pdfCandidates(candidates)
+            return .localFileCandidates(candidates)
         }
 
         switch initialResult {
@@ -79,8 +79,8 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
             return exists
         case .notFound:
             return false
-        case .pdfCandidates(let candidates):
-            guard let capturedPath = capturedPDFPath else {
+        case .localFileCandidates(let candidates):
+            guard let capturedPath = capturedLocalPath else {
                 return false
             }
             for candidate in candidates {
@@ -491,14 +491,14 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
             }
             let now = Date()
 
-            if existing.kind == .pdf {
+            if existing.kind != .web {
                 let existingNormalizedPath = normalizedMetadataFilePath(existing.filePath)
                 let incomingNormalizedPath = normalizedMetadataFilePath(filePath)
 
                 if existingNormalizedPath != incomingNormalizedPath {
                     if let newPath = incomingNormalizedPath {
                         let newCanonicalKey = URLNormalizer.canonicalKey(
-                            kind: .pdf,
+                            kind: existing.kind,
                             url: nil,
                             filePath: newPath,
                             appBundleID: existing.appBundleID,
@@ -526,7 +526,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
                         )
                     } else {
                         let fallbackKey = URLNormalizer.canonicalKey(
-                            kind: .pdf,
+                            kind: existing.kind,
                             url: nil,
                             filePath: nil,
                             appBundleID: existing.appBundleID,
@@ -590,7 +590,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
         }
 
         if fileTracker.isAccessibleLocalFile(atPath: currentPath) {
-            if source.kind == .pdf {
+            if source.kind != .web {
                 let needsRefresh: Bool
                 if let existingBookmark = source.fileBookmark {
                     if let resolved = fileTracker.resolveBookmark(existingBookmark) {
@@ -1034,7 +1034,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
             let mergedFilePath = existing.filePath ?? captured.filePath
             let mergedUpdatedAt = max(existing.updatedAt, timestamp)
             var mergedBookmark = existing.fileBookmark
-            if existing.kind == .pdf,
+            if existing.kind != .web,
                mergedBookmark == nil,
                let path = mergedFilePath,
                !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1068,7 +1068,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
             return existing
         }
 
-        if captured.kind == .pdf,
+        if captured.kind != .web,
            let capturedPath = captured.filePath.flatMap(fileTracker.normalizePath) {
             let candidatesSQL = """
                 SELECT
@@ -1084,7 +1084,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
                     created_at AS s_created_at,
                     updated_at AS s_updated_at
                 FROM sources
-                WHERE kind = 'pdf' AND file_bookmark IS NOT NULL
+                WHERE kind != 'web' AND file_bookmark IS NOT NULL
                 ORDER BY updated_at DESC
                 """
             let candidateRows = try Row.fetchAll(db, sql: candidatesSQL)
@@ -1128,7 +1128,7 @@ public final class SQLiteHighlightRepository: HighlightRepository, Sendable {
         }
 
         let initialBookmark: Data?
-        if captured.kind == .pdf,
+        if captured.kind != .web,
            let path = captured.filePath,
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             initialBookmark = fileTracker.createBookmark(forPath: path)

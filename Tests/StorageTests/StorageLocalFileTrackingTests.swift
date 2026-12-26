@@ -95,10 +95,14 @@ struct StorageLocalFileTrackingTests {
         return dir
     }
 
-    private func writeTempPDF(in dir: URL, name: String, body: String = "%PDF-1.4\n%sample\n") throws -> URL {
+    private func writeTempFile(in dir: URL, name: String, body: String) throws -> URL {
         let fileURL = dir.appendingPathComponent(name, isDirectory: false)
         try Data(body.utf8).write(to: fileURL)
         return fileURL
+    }
+
+    private func writeTempPDF(in dir: URL, name: String, body: String = "%PDF-1.4\n%sample\n") throws -> URL {
+        try writeTempFile(in: dir, name: name, body: body)
     }
 
     private func makePDFCapturedSource(
@@ -116,6 +120,29 @@ struct StorageLocalFileTrackingTests {
             appBundleID: appBundleID,
             canonicalKey: URLNormalizer.canonicalKey(
                 kind: .pdf,
+                url: nil,
+                filePath: path,
+                appBundleID: appBundleID,
+                cleanedTitle: title
+            )
+        )
+    }
+
+    private func makeAppFileCapturedSource(
+        path: String,
+        title: String,
+        appName: String,
+        appBundleID: String
+    ) -> CapturedSource {
+        CapturedSource(
+            kind: .app,
+            title: title,
+            url: nil,
+            filePath: path,
+            appName: appName,
+            appBundleID: appBundleID,
+            canonicalKey: URLNormalizer.canonicalKey(
+                kind: .app,
                 url: nil,
                 filePath: path,
                 appBundleID: appBundleID,
@@ -960,5 +987,372 @@ struct StorageLocalFileTrackingTests {
         #expect(try repo.hasDuplicateHighlight(for: movedSourceA, quote: "Quote in A") == true)
         #expect(writeSucceededDuringResolve.withLock { $0 } == true)
         #expect(stubTracker.createBookmarkCallCount == callsBeforeCheck)
+    }
+
+    @Test("non-PDF file capture creates bookmark and self-heals on move and rename while preserving title")
+    func nonPDFFileCaptureCreatesBookmarkAndSelfHealsOnMoveAndRename() throws {
+        let tempDir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let tracker = LiveLocalFileTracker()
+        let db = try DatabaseManager.openInMemory()
+        let repo = SQLiteHighlightRepository(dbWriter: db.dbWriter, fileTracker: tracker)
+
+        let origURL = try writeTempFile(in: tempDir, name: "notes.txt", body: "Initial plain text notes\n")
+        let origPath = origURL.path(percentEncoded: false)
+        let capturedAt = Date(timeIntervalSince1970: 1_700_002_000)
+
+        let saved = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Plain text highlight",
+                source: makeAppFileCapturedSource(
+                    path: origPath,
+                    title: "My Notes",
+                    appName: "Sublime Text",
+                    appBundleID: "com.sublimetext.4"
+                ),
+                capturedAt: capturedAt
+            ),
+            note: "Keep note",
+            tagNames: ["notes"]
+        )
+
+        #expect(saved.source.kind == .app)
+        #expect(saved.source.fileBookmark != nil)
+        let persistedBeforeMove = try #require(try repo.fetchHighlight(id: saved.id))
+        #expect(persistedBeforeMove.source.fileBookmark != nil)
+
+        let movedDir = tempDir.appendingPathComponent("ArchivedNotes", isDirectory: true)
+        try FileManager.default.createDirectory(at: movedDir, withIntermediateDirectories: true)
+        let movedURL = movedDir.appendingPathComponent("renamed-notes.txt", isDirectory: false)
+        try FileManager.default.moveItem(at: origURL, to: movedURL)
+        let movedPath = movedURL.path(percentEncoded: false)
+
+        let resolution = try repo.resolveLocalFile(sourceID: saved.source.id)
+        guard case .relocated(let oldPath, let newPath) = resolution else {
+            Issue.record("Expected .relocated for moved .txt file, got \(resolution)")
+            return
+        }
+        #expect(oldPath == tracker.normalizePath(origPath))
+        #expect(tracker.isSameFile(pathA: newPath, pathB: movedPath))
+
+        let fetchedAfterMove = try #require(try repo.fetchHighlight(id: saved.id))
+        #expect(fetchedAfterMove.source.id == saved.source.id)
+        #expect(fetchedAfterMove.source.title == "My Notes")
+        #expect(fetchedAfterMove.source.createdAt == capturedAt)
+        #expect(fetchedAfterMove.source.updatedAt == capturedAt)
+        #expect(fetchedAfterMove.source.filePath == newPath)
+        #expect(fetchedAfterMove.source.canonicalKey == "file:\(newPath)")
+        let refreshedBookmark = try #require(fetchedAfterMove.source.fileBookmark)
+        let resolvedRefreshed = try #require(tracker.resolveBookmark(refreshedBookmark))
+        #expect(tracker.isSameFile(pathA: resolvedRefreshed.path, pathB: movedPath))
+
+        // Legacy .app source with file_path but NULL file_bookmark backfills bookmark on exact re-capture
+        let legacyURL = try writeTempFile(in: tempDir, name: "legacy.txt", body: "Legacy text\n")
+        let legacyPath = legacyURL.path(percentEncoded: false)
+        let legacyID = UUID()
+        let legacyKey = URLNormalizer.canonicalKey(
+            kind: .app,
+            url: nil,
+            filePath: legacyPath,
+            appBundleID: "com.sublimetext.4",
+            cleanedTitle: "Legacy Notes"
+        )
+        try db.dbWriter.write { database in
+            try database.execute(
+                sql: """
+                INSERT INTO sources (
+                    id, kind, canonical_key, title, url, file_path, file_bookmark,
+                    app_name, app_bundle_id, created_at, updated_at
+                ) VALUES (?, 'app', ?, ?, NULL, ?, NULL, 'Sublime Text', 'com.sublimetext.4', 100.0, 100.0)
+                """,
+                arguments: [legacyID.uuidString, legacyKey, "Legacy Notes", legacyPath]
+            )
+        }
+        let backfilled = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Backfilled quote",
+                source: makeAppFileCapturedSource(
+                    path: legacyPath,
+                    title: "Legacy Notes",
+                    appName: "Sublime Text",
+                    appBundleID: "com.sublimetext.4"
+                ),
+                capturedAt: Date(timeIntervalSince1970: 100.0)
+            ),
+            note: "",
+            tagNames: []
+        )
+        #expect(backfilled.source.id == legacyID)
+        #expect(backfilled.source.fileBookmark != nil)
+    }
+
+    @Test("cross-editor non-PDF move re-capture unifies into existing source and deduplicates quotes")
+    func crossEditorNonPDFMoveReCaptureUnifiesAndDeduplicates() throws {
+        let tempDir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let tracker = LiveLocalFileTracker()
+        let db = try DatabaseManager.openInMemory()
+        let repo = SQLiteHighlightRepository(dbWriter: db.dbWriter, fileTracker: tracker)
+
+        let origURL = try writeTempFile(in: tempDir, name: "guide.md", body: "# Design Guide\n\nQ1\nQ2\n")
+        let origPath = origURL.path(percentEncoded: false)
+        let t1 = Date(timeIntervalSince1970: 1_700_002_100)
+
+        let first = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Q1",
+                source: makeAppFileCapturedSource(
+                    path: origPath,
+                    title: "Design Guide",
+                    appName: "MacDown 3000",
+                    appBundleID: "app.macdown.macdown3000"
+                ),
+                capturedAt: t1
+            ),
+            note: "",
+            tagNames: []
+        )
+        let originalBookmark = try #require(first.source.fileBookmark)
+
+        let movedDir = tempDir.appendingPathComponent("subdir", isDirectory: true)
+        try FileManager.default.createDirectory(at: movedDir, withIntermediateDirectories: true)
+        let movedURL = movedDir.appendingPathComponent("architecture.md", isDirectory: false)
+        try FileManager.default.moveItem(at: origURL, to: movedURL)
+        let movedPath = movedURL.path(percentEncoded: false)
+        let normalizedMovedPath = try #require(tracker.normalizePath(movedPath))
+
+        let sublimeSource = makeAppFileCapturedSource(
+            path: movedPath,
+            title: "architecture.md",
+            appName: "Sublime Text",
+            appBundleID: "com.sublimetext.4"
+        )
+
+        #expect(try repo.hasDuplicateHighlight(for: sublimeSource, quote: "Q1") == true)
+        #expect(try repo.hasDuplicateHighlight(for: sublimeSource, quote: "Q2") == false)
+
+        // Ensure hasDuplicateHighlight remained read-only
+        let beforeMerge = try #require(try repo.fetchSourceSummaries().first(where: { $0.id == first.source.id })?.source)
+        #expect(beforeMerge.filePath == first.source.filePath)
+        #expect(beforeMerge.canonicalKey == first.source.canonicalKey)
+        #expect(beforeMerge.fileBookmark == originalBookmark)
+
+        let t2 = Date(timeIntervalSince1970: 1_700_002_200)
+        let second = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Q2",
+                source: sublimeSource,
+                capturedAt: t2
+            ),
+            note: "Captured in Sublime Text",
+            tagNames: []
+        )
+
+        #expect(second.source.id == first.source.id)
+        #expect(second.source.title == "Design Guide")
+        #expect(second.source.createdAt == t1)
+        #expect(second.source.updatedAt == t2)
+        #expect(second.source.filePath == normalizedMovedPath)
+        #expect(second.source.canonicalKey == "file:\(normalizedMovedPath)")
+        #expect(second.source.fileBookmark != nil)
+
+        let summaries = try repo.fetchSourceSummaries()
+        #expect(summaries.count == 1)
+        #expect(summaries[0].highlightCount == 2)
+        #expect(summaries[0].source.id == first.source.id)
+        #expect(summaries[0].source.title == "Design Guide")
+        #expect(summaries[0].source.filePath == normalizedMovedPath)
+        #expect(summaries[0].source.canonicalKey == "file:\(normalizedMovedPath)")
+    }
+
+    @Test("non-PDF atomic replace refreshes bookmark without mutating updatedAt and delete reports missing")
+    func nonPDFAtomicReplaceRefreshesBookmarkAndDeleteReportsMissing() throws {
+        let tempDir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let tracker = LiveLocalFileTracker()
+        let db = try DatabaseManager.openInMemory()
+        let repo = SQLiteHighlightRepository(dbWriter: db.dbWriter, fileTracker: tracker)
+
+        let texURL = try writeTempFile(in: tempDir, name: "paper.tex", body: "\\section{Intro}\nVersion 1\n")
+        let texPath = texURL.path(percentEncoded: false)
+        let normalizedTexPath = try #require(tracker.normalizePath(texPath))
+        let capturedAt = Date(timeIntervalSince1970: 1_700_002_300)
+
+        let saved = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Theorem 1",
+                source: makeAppFileCapturedSource(
+                    path: texPath,
+                    title: "Paper Draft",
+                    appName: "Sublime Text",
+                    appBundleID: "com.sublimetext.4"
+                ),
+                capturedAt: capturedAt
+            ),
+            note: "Important proof",
+            tagNames: ["latex"]
+        )
+        #expect(saved.source.fileBookmark != nil)
+
+        // Atomically replace the .tex file at the exact same path (new inode)
+        let replacementURL = try writeTempFile(in: tempDir, name: "paper.replacement.tex", body: "\\section{Intro}\nVersion 2\n")
+        try FileManager.default.removeItem(at: texURL)
+        try FileManager.default.moveItem(at: replacementURL, to: texURL)
+
+        let afterReplaceResolution = try repo.resolveLocalFile(sourceID: saved.source.id)
+        #expect(afterReplaceResolution == .available(path: normalizedTexPath))
+
+        let afterReplaceSource = try #require(
+            try repo.fetchSourceSummaries().first(where: { $0.id == saved.source.id })?.source
+        )
+        #expect(afterReplaceSource.updatedAt == capturedAt)
+        #expect(afterReplaceSource.fileBookmark != nil)
+
+        // Verify the refreshed bookmark tracks a subsequent move of the replaced file
+        let movedDir = tempDir.appendingPathComponent("TeXArchive", isDirectory: true)
+        try FileManager.default.createDirectory(at: movedDir, withIntermediateDirectories: true)
+        let movedTexURL = movedDir.appendingPathComponent("paper-final.tex", isDirectory: false)
+        try FileManager.default.moveItem(at: texURL, to: movedTexURL)
+
+        let afterMoveResolution = try repo.resolveLocalFile(sourceID: saved.source.id)
+        guard case .relocated(let oldPath, let newPath) = afterMoveResolution else {
+            Issue.record("Expected .relocated after moving atomically replaced .tex file, got \(afterMoveResolution)")
+            return
+        }
+        #expect(oldPath == normalizedTexPath)
+        #expect(tracker.isSameFile(pathA: newPath, pathB: movedTexURL.path(percentEncoded: false)))
+
+        // Delete the .tex file and verify .missing while highlights remain intact
+        try FileManager.default.removeItem(at: movedTexURL)
+        let missingResolution = try repo.resolveLocalFile(sourceID: saved.source.id)
+        #expect(missingResolution == .missing(lastKnownPath: newPath))
+
+        let fetched = try #require(try repo.fetchHighlight(id: saved.id))
+        #expect(fetched.highlight.quote == "Theorem 1")
+        #expect(fetched.highlight.note == "Important proof")
+        #expect(fetched.tags.map(\.normalizedName) == ["latex"])
+    }
+
+    @Test("non-PDF manual relocate and metadata path edit or clear sync bookmark and canonicalKey")
+    func nonPDFManualRelocateAndMetadataEditAndClearPath() throws {
+        let tempDir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let tracker = LiveLocalFileTracker()
+        let db = try DatabaseManager.openInMemory()
+        let repo = SQLiteHighlightRepository(dbWriter: db.dbWriter, fileTracker: tracker)
+
+        let md1 = try writeTempFile(in: tempDir, name: "doc1.md", body: "# Doc 1\n")
+        let md2 = try writeTempFile(in: tempDir, name: "doc2.md", body: "# Doc 2\n")
+        let md3 = try writeTempFile(in: tempDir, name: "doc3.md", body: "# Doc 3\n")
+        let txt4 = try writeTempFile(in: tempDir, name: "notes4.txt", body: "Notes 4\n")
+
+        let detail1 = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "MD quote 1",
+                source: makeAppFileCapturedSource(
+                    path: md1.path(percentEncoded: false),
+                    title: "Doc One",
+                    appName: "MacDown 3000",
+                    appBundleID: "app.macdown.macdown3000"
+                ),
+                capturedAt: Date(timeIntervalSince1970: 1_700_002_400)
+            ),
+            note: "",
+            tagNames: []
+        )
+        let detail2 = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "MD quote 2",
+                source: makeAppFileCapturedSource(
+                    path: md2.path(percentEncoded: false),
+                    title: "Doc Two",
+                    appName: "MacDown 3000",
+                    appBundleID: "app.macdown.macdown3000"
+                ),
+                capturedAt: Date(timeIntervalSince1970: 1_700_002_410)
+            ),
+            note: "",
+            tagNames: []
+        )
+
+        // 1. relocateSourceFile on a .md .app source updates path, bookmark, canonicalKey and preserves title
+        let normalizedMD3 = try #require(tracker.normalizePath(md3.path(percentEncoded: false)))
+        let relocated = try repo.relocateSourceFile(id: detail1.source.id, newPath: md3.path(percentEncoded: false))
+        #expect(relocated.id == detail1.source.id)
+        #expect(relocated.title == "Doc One")
+        #expect(relocated.createdAt == detail1.source.createdAt)
+        #expect(relocated.filePath == normalizedMD3)
+        #expect(relocated.canonicalKey == "file:\(normalizedMD3)")
+        let relocatedBM = try #require(relocated.fileBookmark)
+        let resolvedRelocated = try #require(tracker.resolveBookmark(relocatedBM))
+        #expect(tracker.isSameFile(pathA: resolvedRelocated.path, pathB: normalizedMD3))
+
+        // 2. relocateSourceFile colliding with another .app source's file: key throws duplicateSourceCanonicalKey
+        let normalizedMD2 = try #require(tracker.normalizePath(md2.path(percentEncoded: false)))
+        #expect(throws: StorageError.duplicateSourceCanonicalKey("file:\(normalizedMD2)")) {
+            _ = try repo.relocateSourceFile(id: detail1.source.id, newPath: md2.path(percentEncoded: false))
+        }
+        let afterRelocateConflict = try #require(try repo.fetchHighlight(id: detail1.id)?.source)
+        #expect(afterRelocateConflict.filePath == normalizedMD3)
+        #expect(afterRelocateConflict.canonicalKey == "file:\(normalizedMD3)")
+
+        // 3. updateSourceMetadata changing filePath to a new .txt path updates fileBookmark and canonicalKey
+        let normalizedTXT4 = try #require(tracker.normalizePath(txt4.path(percentEncoded: false)))
+        try repo.updateSourceMetadata(
+            id: detail1.source.id,
+            title: "Doc One Updated",
+            url: nil,
+            filePath: txt4.path(percentEncoded: false)
+        )
+        let afterMetadataEdit = try #require(try repo.fetchHighlight(id: detail1.id)?.source)
+        #expect(afterMetadataEdit.title == "Doc One Updated")
+        #expect(afterMetadataEdit.filePath == normalizedTXT4)
+        #expect(afterMetadataEdit.canonicalKey == "file:\(normalizedTXT4)")
+        let editedBM = try #require(afterMetadataEdit.fileBookmark)
+        let resolvedEdited = try #require(tracker.resolveBookmark(editedBM))
+        #expect(tracker.isSameFile(pathA: resolvedEdited.path, pathB: normalizedTXT4))
+
+        // 3b. updateSourceMetadata colliding with another .app source throws duplicateSourceCanonicalKey
+        #expect(throws: StorageError.duplicateSourceCanonicalKey("file:\(normalizedMD2)")) {
+            try repo.updateSourceMetadata(
+                id: detail1.source.id,
+                title: "Should Not Apply",
+                url: nil,
+                filePath: md2.path(percentEncoded: false)
+            )
+        }
+        let afterMetadataConflict = try #require(try repo.fetchHighlight(id: detail1.id)?.source)
+        #expect(afterMetadataConflict.filePath == normalizedTXT4)
+        #expect(afterMetadataConflict.canonicalKey == "file:\(normalizedTXT4)")
+
+        // 4. updateSourceMetadata clearing filePath to nil clears fileBookmark and falls back to app:<bundleID>:<title>
+        try repo.updateSourceMetadata(
+            id: detail1.source.id,
+            title: "Shared App Title",
+            url: nil,
+            filePath: nil
+        )
+        let afterClear1 = try #require(try repo.fetchHighlight(id: detail1.id)?.source)
+        #expect(afterClear1.filePath == nil)
+        #expect(afterClear1.fileBookmark == nil)
+        #expect(afterClear1.canonicalKey == "app:app.macdown.macdown3000:Shared App Title")
+
+        // 5. Clearing filePath when fallback key collides with another source preserves the old canonicalKey
+        let detail2KeyBeforeClear = detail2.source.canonicalKey
+        try repo.updateSourceMetadata(
+            id: detail2.source.id,
+            title: "Shared App Title",
+            url: nil,
+            filePath: nil
+        )
+        let afterClear2 = try #require(try repo.fetchHighlight(id: detail2.id)?.source)
+        #expect(afterClear2.title == "Shared App Title")
+        #expect(afterClear2.filePath == nil)
+        #expect(afterClear2.fileBookmark == nil)
+        #expect(afterClear2.canonicalKey == detail2KeyBeforeClear)
     }
 }
