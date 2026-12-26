@@ -880,3 +880,25 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-tooltip-layout-cycle`，分支 `fix/tooltip-layout-cycle`）完成 TDD 实现（先 RED 后 GREEN）与独立 macOS 26.5 SDK `SwiftUI.App` 实测（修复前 `exit=133` 必现崩溃，修复后 `exit=0` 且 `setFrame` 仅 1 次），经全新独立 Reviewer 审查一次 `APPROVE`（0 Critical / 0 Important），并经本机真机实测通过后快进合入 `main`，已清理临时 worktree 与修复分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**395 / 395 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 221、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.18.1` build `31`，`LC_BUILD_VERSION: minos 14.0, sdk 26.5`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.18.2 展开态顶栏筛选条冗余计数清理记录（2026-12-26）
+
+### 变更：移除三栏展开态顶部栏筛选胶囊右侧的冗余高亮条数（`e4324a3`、`525b46c`）
+
+* **背景与问题**：
+  * 侧边栏展开且存在活动筛选条件时，主窗口顶部栏 `MainWindowContentView.activeFilterChipsBar` 在筛选胶囊列表右侧额外渲染了独立的 `Text("\(vm.highlights.count)")`。
+  * 由于下方中栏列表副标题（`HighlightListView.streamSubheader`）及看板副标题（`BoardGridView.boardSubheader`）已展示当前高亮/卡片条数，该顶栏独立计数属于重复信息。
+* **核心实现**：
+  * **移除顶栏冗余计数（`Sources/JustHighlightsUI/Views/MainWindowView.swift`，`e4324a3`、`525b46c`）**：
+    * 删除 `activeFilterChipsBar` 中 `NonGreedyHorizontalScrollView` 右侧的独立 `Text("\(vm.highlights.count)")`，保留筛选胶囊、`chips.count >= 2` 时的「清除」按钮以及标题栏拖拽/双击穿透布局；
+    * 保持「全部高亮」状态胶囊（`activeFilterStatusPill`）内部计数、侧边栏收起态顶部 5 个筛选芯片计数徽标及中栏/看板副标题计数不变；仅将 `unifiedTopCommandBar` 放宽为 `internal` 供测试端到端校验。
+  * **TDD 回归测试与版本升级（`Tests/JustHighlightsUITests/MainWindowLayoutAlignmentTests.swift`、`AppSupport/Info.plist`）**：
+    * 新增 `expandedTopbarActiveFilterChipsOmitCountWhileStatusPillRetainsIt`（先 RED 复现 4 处失败，修复后 GREEN 通过），直接检查 `unifiedTopCommandBar` 在单筛选（`.source` / `.unannotated`）、多筛选（`.list` 与 `.board`）及 `.all` 状态下的渲染结果；并将 `LocalizedStringKey` 插值解析改为纯 Swift 格式占位符替换（消除 `String(format:arguments:)` 可变参数安全隐患）。
+    * `AppSupport/Info.plist` 版本号升级至 `1.18.2`（`CFBundleVersion` 升至 `32`）。
+* **审查与验证状态**：
+  * 按项目轻量修复流程在独立 worktree（`.worktrees/fix-topbar-filter-count`，分支 `fix/topbar-filter-count`）完成 TDD 实现与双独立 Subagent 闭环审查（初审指出 `String(format:arguments:)` 风险与 `unifiedTopCommandBar` 端到端覆盖建议，打回原 Implementer 修复后复核 `APPROVED`，0 Critical / 0 Important / 0 Minor），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**396 / 396 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 222、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，零项目 Swift 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.18.2` build `32`），并通过 `codesign --verify --deep --strict`。
