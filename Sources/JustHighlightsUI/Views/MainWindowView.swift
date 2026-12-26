@@ -517,7 +517,7 @@ struct MainWindowContentView: View {
         .coordinateSpace(name: MainWindowLayout.topbarCoordinateSpace)
     }
 
-    private var activeFilterChipsBar: some View {
+    var activeFilterChipsBar: some View {
         let chips = Self.expandedActiveFilterChips(for: vm, language: language)
 
         return HStack(spacing: SageSpacing.gutterSM) {
@@ -541,12 +541,6 @@ struct MainWindowContentView: View {
                 .padding(.vertical, 1)
             }
 
-            Text("\(vm.highlights.count)")
-                .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                .lineLimit(1)
-                .fixedSize()
-                .allowsHitTesting(false)
-
             if chips.count >= 2 {
                 Button(L10n.MainWindow.clearAllFilters(language: language)) {
                     vm.filter = .all
@@ -558,7 +552,7 @@ struct MainWindowContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var activeFilterStatusPill: some View {
+    var activeFilterStatusPill: some View {
         HStack(spacing: 6) {
             Image(systemName: "line.3.horizontal.decrease")
                 .font(.system(size: 11, weight: .medium))

@@ -823,6 +823,131 @@ struct MainWindowLayoutAlignmentTests {
         #expect(afterSecondRemoval == filterWithoutTag)
     }
 
+    @Test("Expanded topbar active filter chips bar omits redundant highlight count while All Highlights pill retains it")
+    func expandedTopbarActiveFilterChipsOmitCountWhileStatusPillRetainsIt() throws {
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let sourceA = CapturedSource(
+            kind: .web,
+            title: "Tools for Thought",
+            url: "https://example.com/tools",
+            filePath: nil,
+            appName: "Safari",
+            appBundleID: "com.apple.Safari",
+            canonicalKey: "web:https://example.com/tools"
+        )
+        let sourceB = CapturedSource(
+            kind: .pdf,
+            title: "Elements of Typographic Style",
+            url: nil,
+            filePath: "/books/elements.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/elements.pdf"
+        )
+        let hA1 = try repo.saveCaptured(
+            CapturedPayload(quote: "Quote A1", source: sourceA, capturedAt: Date(timeIntervalSince1970: 10)),
+            note: "Annotated note",
+            tagNames: ["workflow"]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Quote A2", source: sourceA, capturedAt: Date(timeIntervalSince1970: 20)),
+            note: "",
+            tagNames: ["workflow"]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Quote B1", source: sourceB, capturedAt: Date(timeIntervalSince1970: 30)),
+            note: "",
+            tagNames: ["typography"]
+        )
+
+        let suiteName = "justhighlights.tests.topbarcount.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        let stubAX = LayoutStubAccessibilityClient()
+        let coordinator = CaptureCoordinator(
+            repository: repo,
+            accessibility: stubAX,
+            frontmostAppProvider: LayoutStubFrontmostAppProvider(),
+            textExtractor: LayoutStubTextExtractor(),
+            sourceResolver: LayoutStubSourceResolver(),
+            settings: settings
+        )
+        let appState = AppState(
+            repository: repo,
+            coordinator: coordinator,
+            settings: settings,
+            databaseURL: URL(fileURLWithPath: "/tmp/topbar-filter-count-test.sqlite"),
+            accessibility: stubAX,
+            hotkeyService: LayoutStubHotkeyService()
+        )
+        let session = MainWindowSession(appState: appState)
+        let vm = session.vm
+        vm.isSidebarCollapsed = false
+        vm.reload()
+
+        let workflowTag = try #require(vm.tags.first(where: { $0.tag.normalizedName == "workflow" }))
+        let clearTitle = L10n.MainWindow.clearAllFilters(language: .en)
+
+        // 1. Single active filter (.source): shows chip title, omits Clear and omits highlight count
+        vm.filter = .source(hA1.source.id)
+        vm.reload()
+        #expect(vm.highlights.count == 2)
+        let singleSourceStrings = collectSwiftUITextStrings(
+            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterChipsBar,
+            language: .en
+        )
+        #expect(singleSourceStrings.contains("Tools for Thought"))
+        #expect(!singleSourceStrings.contains(clearTitle))
+        #expect(!singleSourceStrings.contains("\(vm.highlights.count)"))
+
+        // 2. Single active filter (.unannotated): shows chip title, omits Clear and omits highlight count
+        vm.filter = .unannotated
+        vm.reload()
+        #expect(vm.highlights.count == 2)
+        let singleUnannotatedStrings = collectSwiftUITextStrings(
+            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterChipsBar,
+            language: .en
+        )
+        #expect(singleUnannotatedStrings.contains(L10n.Sidebar.unannotated(language: .en)))
+        #expect(!singleUnannotatedStrings.contains(clearTitle))
+        #expect(!singleUnannotatedStrings.contains("\(vm.highlights.count)"))
+
+        // 3. Multiple active filters (2+ chips) in both .list and .board modes: shows all chips + Clear, omits count
+        vm.filter = HighlightFilter(
+            annotationScope: .unannotated,
+            sourceIDs: [hA1.source.id],
+            tagIDs: [workflowTag.id]
+        )
+        vm.reload()
+        #expect(vm.highlights.count == 1)
+
+        for mode in [MiddleViewMode.list, .board] {
+            vm.viewMode = mode
+            let multiChipStrings = collectSwiftUITextStrings(
+                in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterChipsBar,
+                language: .en
+            )
+            #expect(multiChipStrings.contains(L10n.Sidebar.unannotated(language: .en)))
+            #expect(multiChipStrings.contains("Tools for Thought"))
+            #expect(multiChipStrings.contains("#workflow"))
+            #expect(multiChipStrings.contains(clearTitle))
+            #expect(!multiChipStrings.contains("\(vm.highlights.count)"))
+        }
+
+        // 4. .all filter: activeFilterStatusPill still retains header title and total highlight count
+        vm.viewMode = .list
+        vm.filter = .all
+        vm.reload()
+        #expect(vm.highlights.count == 3)
+        let statusPillStrings = collectSwiftUITextStrings(
+            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterStatusPill,
+            language: .en
+        )
+        #expect(statusPillStrings.contains(vm.headerTitle(language: .en)))
+        #expect(statusPillStrings.contains("\(vm.highlights.count)"))
+    }
+
     @Test("SageActiveFilterChip maxTitleWidth fits short titles tightly and caps long titles inside a finite-width HStack")
     func activeFilterChipMaxTitleWidthIsNonGreedyInFiniteWidthHStack() throws {
         let frameBox = ActiveChipFrameBox()
@@ -1575,6 +1700,17 @@ struct MainWindowLayoutAlignmentTests {
         }
     }
 
+    private func collectSwiftUITextStrings(
+        in value: @autoclosure () -> Any,
+        language: ResolvedLanguage
+    ) -> Set<String> {
+        AppLocalization.withLanguage(language) {
+            var result = Set<String>()
+            walkSwiftUIValue(value(), depth: 0, into: &result)
+            return result
+        }
+    }
+
     private func walkSwiftUIValue(_ value: Any, depth: Int, into result: inout Set<String>) {
         guard depth < 120 else { return }
 
@@ -1622,6 +1758,12 @@ struct MainWindowLayoutAlignmentTests {
 
     private func extractStringsInsideText(_ value: Any, depth: Int, into result: inout Set<String>) {
         guard depth < 24 else { return }
+        if let localizedKey = value as? LocalizedStringKey,
+           let resolved = resolveLocalizedStringKey(localizedKey),
+           !resolved.isEmpty {
+            result.insert(resolved)
+            return
+        }
         if let text = value as? String, !text.isEmpty {
             result.insert(text)
             return
@@ -1629,6 +1771,52 @@ struct MainWindowLayoutAlignmentTests {
         for child in Mirror(reflecting: value).children {
             extractStringsInsideText(child.value, depth: depth + 1, into: &result)
         }
+    }
+
+    private func resolveLocalizedStringKey(_ localizedKey: LocalizedStringKey) -> String? {
+        let mirror = Mirror(reflecting: localizedKey)
+        guard let formatKey = mirror.children.first(where: { $0.label == "key" })?.value as? String else {
+            return nil
+        }
+        guard let rawArguments = mirror.children.first(where: { $0.label == "arguments" })?.value else {
+            return formatKey
+        }
+        let argumentChildren = Mirror(reflecting: rawArguments).children
+        guard !argumentChildren.isEmpty else {
+            return formatKey
+        }
+        var cVarArgs: [CVarArg] = []
+        for argChild in argumentChildren {
+            if let extracted = extractFormatArgument(argChild.value, depth: 0) {
+                cVarArgs.append(extracted)
+            }
+        }
+        guard !cVarArgs.isEmpty else {
+            return formatKey
+        }
+        return String(format: formatKey, arguments: cVarArgs)
+    }
+
+    private func extractFormatArgument(_ value: Any, depth: Int) -> CVarArg? {
+        guard depth < 8 else { return nil }
+        if let intValue = value as? Int {
+            return Int64(intValue)
+        }
+        if let int64Value = value as? Int64 {
+            return int64Value
+        }
+        if let doubleValue = value as? Double {
+            return doubleValue
+        }
+        if let stringValue = value as? String {
+            return stringValue as NSString
+        }
+        for child in Mirror(reflecting: value).children {
+            if let extracted = extractFormatArgument(child.value, depth: depth + 1) {
+                return extracted
+            }
+        }
+        return nil
     }
 
     // MARK: - Fixtures
