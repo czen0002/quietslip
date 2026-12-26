@@ -855,3 +855,28 @@
   * 按项目完整特性流程在隔离 worktree（`.worktrees/feat-generic-source-recognition`，分支 `feat/generic-source-recognition`）严格串行完成 Task 1 → Task 5 双独立 Subagent（Implementer + Task Reviewer）闭环审查，随后由全新独立 **Final Whole-Branch Reviewer** 整支端到端审查并复核修复波次后最终 `Ready to merge: Yes`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与功能分支。
   * `main` 主目录复跑全量 `swift test`（`-Xswiftc -strict-concurrency=complete`）：**392 / 392 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 218、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.18.0` build `30`），通过 `codesign --verify --deep --strict` 并安装至 `/Applications/JustHighlights.app`。
+
+
+---
+
+## v1.18.1 来源悬停悬浮气泡闪退修复记录（2026-12-26）
+
+### 变更：修复 Retina 屏下来源标题悬浮气泡 `NonActivatingTooltipPanel` 触发无限布局循环闪退（`4e5d4a6`）
+
+* **问题现象与根因定位**：
+  * 测试 `v1.18.0`（及此前 `v1.16.0`）时，在主窗口悬停被截断的来源标题弹出悬浮气泡后，打包版 `JustHighlights.app` 意外退出（`NSGenericException` → `+[NSApplication _crashOnException:]` / `SIGTRAP`）。
+  * 结合系统崩溃报告（`JustHighlightsApp-*.ips`）、macOS Unified Log（明确指向 `<JustHighlightsUI.NonActivatingTooltipPanel>` 触发 `Update Constraints in Window` `limit: 2, count: 8`）与独立 macOS 26.5 SDK `SwiftUI.App` 最小复现和逐变量二分实验定位根因：
+    1. `FloatingTooltipPanelController.show(...)` 在未挂载到屏幕（`displayScale = 1.0`）时测出整数 `fittingSize`，随后将 `NSHostingView(rootView: FloatingTooltipBubbleView(text: text))` 直接赋给 `targetPanel.contentView`；
+    2. 挂载到 Retina（`2x`）屏幕后，`Text` 按 `0.5pt` 精度测量，`CappedTooltipBubbleLayout.sizeThatFits` 原样返回 `.5pt` 小数宽度（如 `173.5`）；
+    3. 在 macOS 26.5 SDK 链接下，`NSHostingView.windowDidLayout()` → `updateAnimatedWindowSize(_:)` 将小数宽度向下取整回写到 `panel.setFrame`（`174.0 → 173.0`），即使清空 `sizingOptions = []` 只要 `NSHostingView` 直接作为 `window.contentView` 仍会触发；
+    4. 窗口变窄 `0.5pt` 后 `.truncationMode(.tail)` 文本截断一个字符并再次测得更小的小数宽度（`171.5 → 171.0 → 163.5 → 163.0 → 159.5 → 159.0`），在单次 `NSDisplayCycle` 内反复触发 `Layout Window ↔ Update Constraints` 直至超过 2 视图窗口上限崩溃。
+* **核心实现（双层防线，`4e5d4a6`）**：
+  * **布局层向上取整与边界防护（`Sources/JustHighlightsUI/Panels/FloatingTooltipPanelController.swift`）**：将 `CappedTooltipBubbleLayout` 设为 `internal` 并在 `sizeThatFits(proposal:subviews:cache:)` 中过滤非有限/负值后对宽高执行 `ceil` 整数化再按 `maxWidth` / `maxHeight` 夹紧，消除气泡自身返回 `.5pt` 小数尺寸的负反馈路径。
+  * **容器层隔离 `NSHostingView` 窗口尺寸接管（`Sources/JustHighlightsUI/Panels/FloatingTooltipPanelController.swift`）**：在 `FloatingTooltipPanelController.show(...)` 中先以 `hostingView.sizingOptions = [.intrinsicContentSize]` 测量并计算 `bubbleSize` 与 `targetFrame`，随后清空 `hostingView.sizingOptions = []` 并用透明纯 `NSView` 容器包裹 `hostingView`（`autoresizingMask = [.width, .height]`，尺寸匹配 `targetFrame.size`）再赋给 `targetPanel.contentView`，彻底切断 `NSHostingView` 反向改框，同时完整保留透明圆角、原生阴影、明暗外观同步、淡入动画与单面板复用。
+  * **回归测试与版本升级**：
+    * 在 `Tests/JustHighlightsUITests/SourceTitleTooltipTests.swift` 新增 3 条回归测试（`cappedTooltipBubbleLayoutCeilsSanitizesAndCapsSizes`、`tooltipBubbleViewReturnsIntegralCeiledSizesUnderRetinaScaleWithoutShrinking`、`panelControllerIsolatesHostingViewInContainerAndStaysStableAcrossLayoutCycles`），先红测稳定复现（10 项断言失败），修复后覆盖 Retina `2x` 多语种零收缩、纯 `NSView` 容器隔离、8 轮布局/渲染周期稳定性、多形态快速切换与窄屏夹紧。
+    * `AppSupport/Info.plist` 版本号升级至 `1.18.1`（`CFBundleVersion` 升至 `31`）。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-tooltip-layout-cycle`，分支 `fix/tooltip-layout-cycle`）完成 TDD 实现（先 RED 后 GREEN）与独立 macOS 26.5 SDK `SwiftUI.App` 实测（修复前 `exit=133` 必现崩溃，修复后 `exit=0` 且 `setFrame` 仅 1 次），经全新独立 Reviewer 审查一次 `APPROVE`（0 Critical / 0 Important），并经本机真机实测通过后快进合入 `main`，已清理临时 worktree 与修复分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**395 / 395 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 221、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.18.1` build `31`，`LC_BUILD_VERSION: minos 14.0, sdk 26.5`），并通过 `codesign --verify --deep --strict`。
