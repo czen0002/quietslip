@@ -40,13 +40,6 @@ public struct LiveProcessOpenFileInspector: ProcessOpenFileInspecting, Sendable 
     ]
 
     private static let excludedPathComponentsLowercased: Set<String> = [
-        ".git",
-        ".trash",
-        ".trashes",
-        ".m2",
-        ".gradle",
-        ".sdkman",
-        ".cache",
         "node_modules"
     ]
 
@@ -118,9 +111,7 @@ public struct LiveProcessOpenFileInspector: ProcessOpenFileInspecting, Sendable 
                 continue
             }
 
-            if components.dropLast().contains(where: {
-                Self.excludedPathComponentsLowercased.contains($0.lowercased())
-            }) {
+            if components.dropLast().contains(where: Self.isExcludedDirectoryComponent) {
                 continue
             }
 
@@ -130,6 +121,13 @@ public struct LiveProcessOpenFileInspector: ProcessOpenFileInspecting, Sendable 
         }
 
         return filtered
+    }
+
+    private static func isExcludedDirectoryComponent(_ component: String) -> Bool {
+        if component.hasPrefix(".") && component != "." && component != ".." {
+            return true
+        }
+        return Self.excludedPathComponentsLowercased.contains(component.lowercased())
     }
 
     private static func isExcludedUserLibraryPath(

@@ -708,14 +708,21 @@ struct SourceResolverTests {
         #expect(inspector.openDocumentFilePaths(pid: 0).isEmpty)
         #expect(inspector.openDocumentFilePaths(pid: -1).isEmpty)
 
-        // Place temp files inside the workspace .build directory (outside /private/)
-        // so /private/ exclusion does not filter out the test fixture.
+        // Place temp files in a non-dot directory outside /private/ so neither /private/
+        // nor hidden dot-directory exclusions filter out the test fixture (including when
+        // running inside a git worktree under `.worktrees/`).
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixtureDir = packageRoot
-            .appendingPathComponent(".build", isDirectory: true)
+        var visibleBaseDir = packageRoot
+        while visibleBaseDir.pathComponents.contains(where: { $0.hasPrefix(".") && $0 != "." && $0 != ".." }) {
+            let parent = visibleBaseDir.deletingLastPathComponent()
+            if parent.path == visibleBaseDir.path { break }
+            visibleBaseDir = parent
+        }
+        let fixtureDir = visibleBaseDir
+            .appendingPathComponent("build", isDirectory: true)
             .appendingPathComponent("test-open-file-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: fixtureDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: fixtureDir) }
@@ -1255,6 +1262,13 @@ struct SourceResolverTests {
             "/Users/czen/Library/Saved Application State/app.txt",
             "/Users/czen/Library/Metadata/index.md",
             "/Users/czen/.git/HEAD.txt",
+            "/Users/czen/.obsidian/notes.md",
+            "/Users/czen/.vscode/readme.txt",
+            "/Users/czen/.cursor/rules.md",
+            "/Users/czen/.config/tool/notes.md",
+            "/Users/czen/.local/share/doc.txt",
+            "/Users/czen/.venv/lib/readme.md",
+            "/Users/czen/.idea/notes.md",
             "/Users/czen/.Trash/old.pdf",
             "/Volumes/External/.Trashes/501/deleted.md",
             "/Users/czen/.m2/repository/readme.txt",
@@ -1320,6 +1334,96 @@ struct SourceResolverTests {
         #expect(obsidian.canonicalKey == "app:md.obsidian:Timeouts - my-wiki")
         #expect(obsidian.displayAppName == "Obsidian")
         #expect(obsidian.displayCategory == .app)
+    }
+
+    @Test("walkOutermostWebArea selects outermost HTTP AXWebArea across nested iframes, ignores non-HTTP, and stops at AXWindow/AXApplication")
+    func walkOutermostWebAreaPrefersOuterDocumentAndRespectsBoundaries() {
+        struct FakeAXNode {
+            let id: Int
+            let role: String?
+            let url: String?
+            let title: String?
+            let parentID: Int?
+        }
+
+        func runWalk(nodes: [FakeAXNode], startID: Int, maxSteps: Int = 40) -> BrowserAXPageInfo? {
+            let byID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })
+            guard let start = byID[startID] else { return nil }
+            return LiveAccessibilityClient.walkOutermostWebArea(
+                startingAt: start,
+                maxSteps: maxSteps,
+                isSameNode: { $0.id == $1.id },
+                role: { $0.role },
+                url: { $0.url },
+                title: { $0.title },
+                parent: { node in node.parentID.flatMap { byID[$0] } }
+            )
+        }
+
+        // 1. Nested iframe AXWebArea -> enclosing outer document AXWebArea -> AXWindow
+        let nestedNodes = [
+            FakeAXNode(id: 1, role: "AXStaticText", url: nil, title: nil, parentID: 2),
+            FakeAXNode(id: 2, role: "AXWebArea", url: "https://embed.example.com/widget", title: "Embedded Widget", parentID: 3),
+            FakeAXNode(id: 3, role: "AXGroup", url: nil, title: nil, parentID: 4),
+            FakeAXNode(id: 4, role: "AXWebArea", url: "https://docs.example.com/article", title: "Main Article", parentID: 5),
+            FakeAXNode(id: 5, role: "AXWindow", url: nil, title: "Main Article — Safari", parentID: 6),
+            FakeAXNode(id: 6, role: "AXApplication", url: nil, title: "Safari", parentID: nil)
+        ]
+        #expect(
+            runWalk(nodes: nestedNodes, startID: 1)
+                == BrowserAXPageInfo(url: "https://docs.example.com/article", title: "Main Article")
+        )
+
+        // 2. Non-HTTP outer AXWebArea is ignored; inner valid HTTP AXWebArea is preserved
+        let nonHTTPOuterNodes = [
+            FakeAXNode(id: 1, role: "AXStaticText", url: nil, title: nil, parentID: 2),
+            FakeAXNode(id: 2, role: "AXWebArea", url: "https://article.example.com/post", title: "Article", parentID: 3),
+            FakeAXNode(id: 3, role: "AXWebArea", url: "about:blank", title: "Blank", parentID: 4),
+            FakeAXNode(id: 4, role: "AXWebArea", url: "file:///tmp/local.html", title: "Local", parentID: 5),
+            FakeAXNode(id: 5, role: "AXWindow", url: nil, title: nil, parentID: nil)
+        ]
+        #expect(
+            runWalk(nodes: nonHTTPOuterNodes, startID: 1)
+                == BrowserAXPageInfo(url: "https://article.example.com/post", title: "Article")
+        )
+
+        // 3. Only non-HTTP AXWebAreas -> returns nil
+        let onlyNonHTTPNodes = [
+            FakeAXNode(id: 1, role: "AXWebArea", url: "about:srcdoc", title: "Srcdoc", parentID: 2),
+            FakeAXNode(id: 2, role: "AXWindow", url: nil, title: nil, parentID: nil)
+        ]
+        #expect(runWalk(nodes: onlyNonHTTPNodes, startID: 1) == nil)
+
+        // 4. Stops at AXWindow and AXApplication (does not walk past boundary)
+        let windowBoundaryNodes = [
+            FakeAXNode(id: 1, role: "AXWebArea", url: "https://inner.example.com/page", title: "Inner", parentID: 2),
+            FakeAXNode(id: 2, role: "AXWindow", url: nil, title: nil, parentID: 3),
+            FakeAXNode(id: 3, role: "AXWebArea", url: "https://above-window.example.com", title: "Should Not Reach", parentID: nil)
+        ]
+        #expect(
+            runWalk(nodes: windowBoundaryNodes, startID: 1)
+                == BrowserAXPageInfo(url: "https://inner.example.com/page", title: "Inner")
+        )
+
+        let appBoundaryNodes = [
+            FakeAXNode(id: 1, role: "AXWebArea", url: "https://inner.example.com/page", title: "Inner", parentID: 2),
+            FakeAXNode(id: 2, role: "AXApplication", url: nil, title: nil, parentID: 3),
+            FakeAXNode(id: 3, role: "AXWebArea", url: "https://above-app.example.com", title: "Should Not Reach", parentID: nil)
+        ]
+        #expect(
+            runWalk(nodes: appBoundaryNodes, startID: 1)
+                == BrowserAXPageInfo(url: "https://inner.example.com/page", title: "Inner")
+        )
+
+        // 5. Cycle detection terminates cleanly and returns outermost valid AXWebArea encountered
+        let cyclicNodes = [
+            FakeAXNode(id: 1, role: "AXWebArea", url: "https://first.example.com", title: "First", parentID: 2),
+            FakeAXNode(id: 2, role: "AXWebArea", url: "https://second.example.com", title: "Second", parentID: 1)
+        ]
+        #expect(
+            runWalk(nodes: cyclicNodes, startID: 1)
+                == BrowserAXPageInfo(url: "https://second.example.com", title: "Second")
+        )
     }
 
     @Test("HotkeyService defines expected default shortcuts Option+Shift+H and Option+Shift+N")

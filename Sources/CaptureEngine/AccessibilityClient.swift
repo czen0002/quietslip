@@ -104,33 +104,63 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
     }
 
     private func webAreaPageInfoFromFocusedElement(appElement: AXUIElement) -> BrowserAXPageInfo? {
-        guard var current = elementAttribute(kAXFocusedUIElementAttribute, on: appElement) else {
+        guard let focused = elementAttribute(kAXFocusedUIElementAttribute, on: appElement) else {
             return nil
         }
 
-        var seen: [AXUIElement] = []
-        seen.reserveCapacity(Self.browserMaxParentSteps)
+        return Self.walkOutermostWebArea(
+            startingAt: focused,
+            maxSteps: Self.browserMaxParentSteps,
+            isSameNode: { CFEqual($0, $1) },
+            role: { stringAttribute(kAXRoleAttribute, on: $0) },
+            url: { urlAttribute(kAXURLAttribute, on: $0) },
+            title: { nonEmptyStringAttribute(kAXTitleAttribute, on: $0) },
+            parent: { elementAttribute(kAXParentAttribute, on: $0) }
+        )
+    }
 
-        for _ in 0..<Self.browserMaxParentSteps {
-            if seen.contains(where: { CFEqual($0, current) }) {
+    internal static func walkOutermostWebArea<Node>(
+        startingAt start: Node,
+        maxSteps: Int = browserMaxParentSteps,
+        isSameNode: (Node, Node) -> Bool,
+        role: (Node) -> String?,
+        url: (Node) -> String?,
+        title: (Node) -> String?,
+        parent: (Node) -> Node?
+    ) -> BrowserAXPageInfo? {
+        guard maxSteps > 0 else { return nil }
+
+        var current = start
+        var seen: [Node] = []
+        seen.reserveCapacity(maxSteps)
+        var outermostWebArea: BrowserAXPageInfo?
+
+        for _ in 0..<maxSteps {
+            if seen.contains(where: { isSameNode($0, current) }) {
                 break
             }
             seen.append(current)
 
-            if stringAttribute(kAXRoleAttribute, on: current) == "AXWebArea",
-               let rawURL = urlAttribute(kAXURLAttribute, on: current),
-               let url = Self.extractHTTPURL(from: rawURL) {
-                let title = nonEmptyStringAttribute(kAXTitleAttribute, on: current)
-                return BrowserAXPageInfo(url: url, title: title)
-            }
-
-            guard let parent = elementAttribute(kAXParentAttribute, on: current) else {
+            let currentRole = role(current)
+            if currentRole == kAXWindowRole || currentRole == kAXApplicationRole {
                 break
             }
-            current = parent
+
+            if currentRole == "AXWebArea",
+               let rawURL = url(current),
+               let validURL = extractHTTPURL(from: rawURL) {
+                let trimmedTitle = title(current)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let normalizedTitle = (trimmedTitle?.isEmpty == false) ? trimmedTitle : nil
+                outermostWebArea = BrowserAXPageInfo(url: validURL, title: normalizedTitle)
+            }
+
+            guard let nextParent = parent(current) else {
+                break
+            }
+            current = nextParent
         }
 
-        return nil
+        return outermostWebArea
     }
 
     private func pageInfoFromWindowBFS(appElement: AXUIElement) -> BrowserAXPageInfo {

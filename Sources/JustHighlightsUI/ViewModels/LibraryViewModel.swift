@@ -74,19 +74,6 @@ public struct LibraryBannerNotice: Equatable, Sendable {
     }
 }
 
-extension SourceKind {
-    var sidebarSymbolName: String {
-        switch self {
-        case .pdf:
-            return "doc.text"
-        case .web:
-            return "globe"
-        case .app:
-            return "app"
-        }
-    }
-}
-
 extension SourceDisplayCategory {
     var symbolName: String {
         switch self {

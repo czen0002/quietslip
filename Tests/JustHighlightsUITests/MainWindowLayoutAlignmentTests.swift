@@ -547,7 +547,7 @@ struct MainWindowLayoutAlignmentTests {
             MainWindowContentView.ExpandedActiveFilterChipItem(
                 id: "sources",
                 title: "Tools for Thought",
-                systemImage: SourceKind.web.sidebarSymbolName,
+                systemImage: SourceDisplayCategory.web.symbolName,
                 style: .standard,
                 maxTitleWidth: 180,
                 action: .clearSources

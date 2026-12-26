@@ -667,4 +667,77 @@ struct PDFFileTrackingUITests {
         #expect(LibraryFilePanels.panelTitle(restrictToPDF: false, language: .zhHans) == "选择本地文件")
         #expect(LibraryFilePanels.panelTitle(restrictToPDF: false, language: .zhHant) == "選擇本機檔案")
     }
+
+    @Test("HighlightInspectorView.shouldShowLocalFileRow keeps non-PDF local file row mounted while editing or when persisted/draft path exists")
+    func shouldShowLocalFileRowVisibilityCases() {
+        // .app with persisted path + empty draft while focused -> true (clearing field mid-edit must not unmount)
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .app,
+                persistedFilePath: "/Users/u/sample3.txt",
+                draftFilePath: "",
+                isEditingFilePath: true
+            ) == true
+        )
+
+        // .app with persisted path + empty draft + unfocused -> true
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .app,
+                persistedFilePath: "/Users/u/sample3.txt",
+                draftFilePath: "",
+                isEditingFilePath: false
+            ) == true
+        )
+
+        // .app with nil persisted path + empty draft + unfocused -> false
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .app,
+                persistedFilePath: nil,
+                draftFilePath: "",
+                isEditingFilePath: false
+            ) == false
+        )
+
+        // .app with whitespace-only persisted/draft + unfocused -> false
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .app,
+                persistedFilePath: "   ",
+                draftFilePath: "\n ",
+                isEditingFilePath: false
+            ) == false
+        )
+
+        // .app with nil persisted path + empty draft + focused -> true
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .app,
+                persistedFilePath: nil,
+                draftFilePath: "",
+                isEditingFilePath: true
+            ) == true
+        )
+
+        // .app with nil persisted path + non-empty draft + unfocused -> true
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .app,
+                persistedFilePath: nil,
+                draftFilePath: "/Users/u/notes.md",
+                isEditingFilePath: false
+            ) == true
+        )
+
+        // .pdf source always shows local file row even with nil path, empty draft, unfocused
+        #expect(
+            HighlightInspectorView.shouldShowLocalFileRow(
+                sourceKind: .pdf,
+                persistedFilePath: nil,
+                draftFilePath: "",
+                isEditingFilePath: false
+            ) == true
+        )
+    }
 }

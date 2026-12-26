@@ -663,7 +663,12 @@ public struct HighlightInspectorView: View {
         let effectiveURL = editingSourceID == source.id ? sourceURLDraft : (source.url ?? "")
         let effectiveFilePath = editingSourceID == source.id ? sourceFilePathDraft : (source.filePath ?? "")
         let showsWebRow = source.kind == .web || !effectiveURL.isEmpty
-        let showsPDFRow = source.kind == .pdf || !effectiveFilePath.isEmpty
+        let showsLocalFileRow = Self.shouldShowLocalFileRow(
+            sourceKind: source.kind,
+            persistedFilePath: source.filePath,
+            draftFilePath: effectiveFilePath,
+            isEditingFilePath: focusedField == .sourceFilePath
+        )
 
         return VStack(alignment: .leading, spacing: SageSpacing.gutterMD) {
             HStack(spacing: SageSpacing.gutterSM) {
@@ -771,7 +776,7 @@ public struct HighlightInspectorView: View {
                 }
             }
 
-            if showsPDFRow {
+            if showsLocalFileRow {
                 let fileStatus = vm.localFileStatus(for: source.id)
                 let hasPath = !effectiveFilePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
@@ -1251,6 +1256,18 @@ public struct HighlightInspectorView: View {
     }
 
     // MARK: - Local File & URL Helpers
+
+    internal static func shouldShowLocalFileRow(
+        sourceKind: SourceKind,
+        persistedFilePath: String?,
+        draftFilePath: String,
+        isEditingFilePath: Bool
+    ) -> Bool {
+        sourceKind == .pdf
+            || !(persistedFilePath ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !draftFilePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || isEditingFilePath
+    }
 
     internal static func performGoToSource(
         highlightID: UUID,
