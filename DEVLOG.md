@@ -795,3 +795,33 @@
   * 按项目完整特性流程（`brainstorming → writing-plans → 隔离 worktree 严格串行 Task 1 → Task 2`）在 `.worktrees/modal-header-cleanup`（分支 `feat/modal-header-cleanup`）完成双独立 Subagent（Implementer + Task Reviewer）闭环审查；全任务完工后经全新独立 **Final Whole-Branch Reviewer** 整支审查一次 `APPROVED`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与功能分支。
   * `main` 主目录复跑全量 `swift test`：**336 / 336 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 31、`JustHighlightsUITests` 188、`AppLocalizationTests` 15），覆盖全部 40 个测试套件。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.16.0` build `28`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.17.0 全应用可自定义快捷键与冲突检测记录（2026-12-26）
+
+### 变更：开放 8 项快捷键自定义、冲突检测与全应用动态同步（`e92f5f1`、`30358c4`、`2716356`、`e432241`、`57fc2ba`、`a70fe58`、`9b5e2c9`、`e9535e8`、`c0a4993`、`a10ac33`、`943eaa3`、`2f3be82`、`29f9517`、`6d4ee8a`、`5cc068b`）
+
+* **设计规格与计划**：
+  * `docs/superpowers/specs/2026-12-25-customizable-shortcuts-design.md`、`docs/superpowers/plans/2026-12-25-customizable-shortcuts.md`
+  * 全面审计应用现有快捷键与 macOS 系统及其他第三方应用的冲突风险，开放全部 8 项非系统标准快捷键的自定义、显式清空禁用与一键恢复默认；同时将「显示 / 隐藏侧边栏」默认键位由易冲突的 `⌘⌥S` 调整为 `⌘1`（与 `⌘0` 打开主窗口、`⌘2` 切换列表/看板形成连续数字序列），保留 `⌘,`、`⌘Q`、`⌘Z`/`⇧⌘Z`、`⌘W`、`Esc`、`↩` 等系统标准键位不可篡改。
+* **核心实现**：
+  * **Task 1 — 统一快捷键模型、作用域隔离存储与冲突检测引擎（`57fc2ba`、`a70fe58`）**：
+    * 新增 `Sources/CaptureCoordinator/AppShortcuts.swift`（`Package.swift` 为 `CaptureCoordinator` 增加 `KeyboardShortcuts` 依赖，零改动 vendored `Packages/KeyboardShortcuts/`）：实现 `AppShortcutScope` / `AppShortcutAction`（8 项）、`ShortcutKeyCombo`（修饰键归一化、Return/KeypadEnter 等价匹配、越界 `carbonKeyCode` 安全防护、`SwiftUI.KeyboardShortcut` 转换）、严格隔离的 `AppShortcutStore`（仅 2 项 `.global` 同步至 Carbon `KeyboardShortcuts`，其余 6 项仅存于 `UserDefaults` 三态持久化且绝不注册全局热键）与 `ShortcutConflictDetector`（应用内 8 项互撞、主菜单 12 项静态保底与动态扫描保留项、Carbon `CopySymbolicHotKeys` 本机系统热键软警告）。
+  * **Task 2 — 三语本地化与参数化动态提示（`9b5e2c9`）**：
+    * 在 `Sources/AppLocalization/L10n.swift` 及 `en` / `zh-Hans` / `zh-Hant` `Localizable.strings` 补齐 3 组快捷键标题说明、录制器占位文本、冲突提示及恢复默认文案，并将全应用所有快捷键提示参数化（清空为 `nil` 时自然回退，零残留 `()` / `（）`）。
+  * **Task 3 — 统一 `SageShortcutRecorder` 录制控件与 `AppState` 接入（`e9535e8`、`c0a4993`）**：
+    * 新增 `Sources/JustHighlightsUI/Views/SageShortcutRecorder.swift`：实现 `140 × 28pt` Sage Archive 风格 AppKit/SwiftUI 录制控件、本地事件拦截、基于公开 `KeyboardShortcuts.isEnabled` 的引用计数 `ShortcutRecordingPauseCoordinator`、窗口附着 sheet 冲突弹窗、隐藏后重开窗口初始焦点防误录保护及窗口失焦/卸载/`deinit` 可靠清理；`AppState` 注入单一 `shortcutStore` 并在 `LocalizationEnvironment.swift` 新增 `.justHighlightsToggleBoardMode`。
+  * **Task 4 — 设置页三组 8 项快捷键管理与引导页迁移（`a10ac33`）**：
+    * 升级 `SettingsView`（维持 `600 × 580`）为全局 / 主窗口与导航 / 浮窗与弹窗 3 组卡片共 8 个 `SageShortcutRecorder`、一键恢复默认按钮、行内琥珀色冲突警示条及 `.onAppear` / 窗口激活自动重扫；`OnboardingView` 第 2 步迁移至 `SageShortcutRecorder` 并动态渲染练习示例文案。
+  * **Task 5 — 主菜单、主窗口与菜单栏全动态绑定（`943eaa3`、`2f3be82`）**：
+    * `JustHighlightsApp.WindowOpenCommands` 动态绑定全部 4 项 `.appWindow` 菜单命令；`AppState` 统一注册全部三语受管菜单标题集合以消除运行时语言切换误报冲突；`MainWindowView`、`SidebarView`、`HighlightListView`、`BoardGridView`、`MenuBarView` 全部移除硬编码快捷键并实时响应自定义与清空态。
+  * **Task 6 — 浮窗与快速编辑弹窗动态快捷键与跨模块收口（`29f9517`、`6d4ee8a`、`5cc068b`）**：
+    * `AppState` 将共享 `shortcutStore` 注入 `ToastPanelController` 与 `QuickNotePanelController`；`QuickNotePanel` 通过共享 `handleShortcutKeyDown` 同时接入 `performKeyEquivalent` 与 `sendEvent`（支持非 `⌘` 合法自定义键如 `⌥↩`、`⌃S`、`F5` 与小键盘 Enter，并保留 `.borderless`、零安全区、`internal headerSection` 与 IME `Esc` 守卫）；`QuickEditHighlightSheet` 接入窗口级 `QuickEditSaveShortcutMonitor` 拦截所有 `.quickSave` 组合并保持 0 顶栏按钮 / 2 底栏按钮不变量。
+  * **版本升级**：
+    * `AppSupport/Info.plist` 版本号升级至 `1.17.0`（`CFBundleVersion` 升至 `29`）。
+* **审查与验证状态**：
+  * 按项目完整特性流程在隔离 worktree（`.worktrees/customizable-shortcuts`，分支 `feat/customizable-shortcuts`）严格串行完成 Task 1 → Task 6 双独立 Subagent（Implementer + Task Reviewer）闭环审查，随后由全新独立 **Final Whole-Branch Reviewer** 整支端到端审查并复核修复后最终 `APPROVED`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与功能分支。
+  * `main` 主目录复跑全量 `swift test`：**367 / 367 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 213、`AppLocalizationTests` 17），覆盖全部 45 个测试套件；`Packages/KeyboardShortcuts` 零改动。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.17.0` build `29`），并通过 `codesign --verify --deep --strict`。
