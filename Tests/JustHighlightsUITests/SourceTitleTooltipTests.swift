@@ -1254,6 +1254,296 @@ struct SourceTitleTooltipTests {
         #expect(controller.pendingTargetID == nil)
     }
 
+    // MARK: - 12. Retina Fractional Sizing & Panel Layout Cycle Stability
+
+    @Test("CappedTooltipBubbleLayout ceils fractional measurements, sanitizes non-finite/negative sizes, and enforces caps")
+    func cappedTooltipBubbleLayoutCeilsSanitizesAndCapsSizes() {
+        struct FixedChildLayout: Layout {
+            let reportedSize: CGSize
+
+            func sizeThatFits(
+                proposal: ProposedViewSize,
+                subviews: Subviews,
+                cache: inout ()
+            ) -> CGSize {
+                reportedSize
+            }
+
+            func placeSubviews(
+                in bounds: CGRect,
+                proposal: ProposedViewSize,
+                subviews: Subviews,
+                cache: inout ()
+            ) {}
+        }
+
+        struct ProbeHost: View {
+            let maxWidth: CGFloat
+            let maxHeight: CGFloat
+            let childSize: CGSize
+            let onMeasure: (CGSize) -> Void
+
+            var body: some View {
+                ZStack(alignment: .topLeading) {
+                    CappedTooltipBubbleLayout(maxWidth: maxWidth, maxHeight: maxHeight) {
+                        FixedChildLayout(reportedSize: childSize) {
+                            Color.clear
+                        }
+                    }
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear.onAppear {
+                                onMeasure(proxy.size)
+                            }
+                        }
+                    )
+                }
+                .frame(width: 420, height: 240, alignment: .topLeading)
+                .environment(\.displayScale, 2.0)
+            }
+        }
+
+        let cases: [(label: String, child: CGSize, expected: CGSize)] = [
+            ("fractional-retina", CGSize(width: 173.5, height: 29.5), CGSize(width: 174, height: 30)),
+            ("sub-half-fractional", CGSize(width: 100.1, height: 18.2), CGSize(width: 101, height: 19)),
+            ("near-cap-fractional", CGSize(width: 359.5, height: 199.5), CGSize(width: 360, height: 200)),
+            ("oversized-fractional", CGSize(width: 412.5, height: 260.5), CGSize(width: 360, height: 200)),
+            ("negative", CGSize(width: -12.5, height: -4.0), CGSize(width: 0, height: 0)),
+            ("non-finite", CGSize(width: CGFloat.nan, height: CGFloat.infinity), CGSize(width: 0, height: 0))
+        ]
+
+        for testCase in cases {
+            var measured: CGSize = CGSize(width: -1, height: -1)
+            let window = makeHostedSwiftUIWindow(
+                rootView: ProbeHost(
+                    maxWidth: FloatingTooltipBubbleView.maxBubbleWidth,
+                    maxHeight: FloatingTooltipBubbleView.maxBubbleHeight,
+                    childSize: testCase.child
+                ) { size in
+                    measured = size
+                },
+                size: NSSize(width: 420, height: 240)
+            )
+            window.close()
+
+            #expect(
+                measured == testCase.expected,
+                "[\(testCase.label)] expected \(testCase.expected), got \(measured)"
+            )
+        }
+    }
+
+    @Test("FloatingTooltipBubbleView returns integral ceiled sizes under Retina scale and does not shrink across repeated passes")
+    func tooltipBubbleViewReturnsIntegralCeiledSizesUnderRetinaScaleWithoutShrinking() {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        struct MeasuredBubbleHost: View {
+            let text: String
+            let proposedWidth: CGFloat?
+            let proposedHeight: CGFloat?
+            let onMeasure: (CGSize) -> Void
+
+            var body: some View {
+                ZStack(alignment: .topLeading) {
+                    FloatingTooltipBubbleView(text: text)
+                        .frame(maxWidth: proposedWidth, maxHeight: proposedHeight)
+                        .background(
+                            GeometryReader { proxy in
+                                Color.clear.onAppear {
+                                    onMeasure(proxy.size)
+                                }
+                            }
+                        )
+                }
+                .frame(width: 420, height: 240, alignment: .topLeading)
+                .environment(\.displayScale, 2.0)
+            }
+        }
+
+        let samples: [String] = [
+            "Apple Notes",
+            "SwiftUI Layout Guide 2026",
+            "Designing Data-Intensive Applications",
+            "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf",
+            "The Art of Doing Science and Engineering: Learning to Learn",
+            "深度阅读与知识卡片工作流：从摘录到长文写作的系统化实践指南（2026修订版）.pdf",
+            "Notes · 知识卡片与长文写作（2026）",
+            String(repeating: "ArchivalHighlightSourceTitleSegment ", count: 40)
+        ]
+
+        for sample in samples {
+            var measuredSwiftUISize: CGSize = .zero
+            let window = makeHostedSwiftUIWindow(
+                rootView: MeasuredBubbleHost(
+                    text: sample,
+                    proposedWidth: nil,
+                    proposedHeight: nil
+                ) { size in
+                    measuredSwiftUISize = size
+                },
+                size: NSSize(width: 420, height: 240)
+            )
+            window.close()
+
+            #expect(measuredSwiftUISize.width.isFinite, "Expected finite width for sample: \(sample)")
+            #expect(measuredSwiftUISize.height.isFinite, "Expected finite height for sample: \(sample)")
+            #expect(measuredSwiftUISize.width > 0 && measuredSwiftUISize.width <= FloatingTooltipBubbleView.maxBubbleWidth)
+            #expect(measuredSwiftUISize.height > 0 && measuredSwiftUISize.height <= FloatingTooltipBubbleView.maxBubbleHeight)
+            #expect(
+                measuredSwiftUISize.width == ceil(measuredSwiftUISize.width),
+                "Expected integral ceiled SwiftUI width for '\(sample)' at 2x scale, got \(measuredSwiftUISize.width)"
+            )
+            #expect(
+                measuredSwiftUISize.height == ceil(measuredSwiftUISize.height),
+                "Expected integral ceiled SwiftUI height for '\(sample)' at 2x scale, got \(measuredSwiftUISize.height)"
+            )
+
+            // Re-proposing the measured size (and fractional Retina proposals) must remain integral and never shrink.
+            var remeasuredSize: CGSize = .zero
+            let remeasureWindow = makeHostedSwiftUIWindow(
+                rootView: MeasuredBubbleHost(
+                    text: sample,
+                    proposedWidth: measuredSwiftUISize.width,
+                    proposedHeight: measuredSwiftUISize.height
+                ) { size in
+                    remeasuredSize = size
+                },
+                size: NSSize(width: 420, height: 240)
+            )
+            remeasureWindow.close()
+
+            #expect(
+                remeasuredSize.width == ceil(remeasuredSize.width) && remeasuredSize.height == ceil(remeasuredSize.height),
+                "Re-proposed size was fractional for '\(sample)': \(remeasuredSize)"
+            )
+            #expect(
+                remeasuredSize.width == measuredSwiftUISize.width && remeasuredSize.height == measuredSwiftUISize.height,
+                "Size shrank or drifted on re-proposal for '\(sample)': initial=\(measuredSwiftUISize), remeasured=\(remeasuredSize)"
+            )
+        }
+    }
+
+    @Test("FloatingTooltipPanelController isolates NSHostingView inside a plain container and keeps panel size stable across layout cycles")
+    func panelControllerIsolatesHostingViewInContainerAndStaysStableAcrossLayoutCycles() async throws {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        let (window, anchorA, _) = makeHostedAnchors()
+        defer { window.close() }
+
+        let timings = TooltipHoverTimings(
+            coldDelay: 0.02,
+            warmDelay: 0.01,
+            warmWindow: 0.20,
+            fadeInDuration: 0
+        )
+        let controller = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: NotificationCenter(),
+            canPresentInWindow: { _ in true }
+        )
+        defer { controller.dismiss() }
+
+        controller.hoverEntered(
+            targetID: "row.stability",
+            text: "Designing Data-Intensive Applications (2026)",
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        await waitUntil { controller.isVisible && controller.activeTargetID == "row.stability" }
+
+        let panel = try #require(controller.panel)
+        let baselineMinSize = panel.contentMinSize
+        let baselineMaxSize = panel.contentMaxSize
+
+        func verifyContainerAndStability(label: String) throws {
+            let contentView = try #require(panel.contentView)
+            #expect(
+                !(contentView is NSHostingView<FloatingTooltipBubbleView>),
+                "[\(label)] panel.contentView must be a plain container NSView, not NSHostingView"
+            )
+            #expect(
+                type(of: contentView) == NSView.self,
+                "[\(label)] panel.contentView should be a plain NSView"
+            )
+            #expect(contentView.subviews.count == 1)
+
+            let hostingView = try #require(contentView.subviews.first as? NSHostingView<FloatingTooltipBubbleView>)
+            #expect(hostingView.sizingOptions == [], "[\(label)] embedded hostingView must have empty sizingOptions")
+            #expect(hostingView.autoresizingMask.contains(.width))
+            #expect(hostingView.autoresizingMask.contains(.height))
+            #expect(hostingView.frame == contentView.bounds)
+
+            let expectedSize = panel.frame.size
+            #expect(expectedSize.width == ceil(expectedSize.width))
+            #expect(expectedSize.height == ceil(expectedSize.height))
+            #expect(contentView.bounds.size == expectedSize)
+
+            // Repeated layout/display cycles must not mutate panel size or window min/max constraints.
+            for pass in 1...8 {
+                panel.layoutIfNeeded()
+                contentView.layoutSubtreeIfNeeded()
+                hostingView.layoutSubtreeIfNeeded()
+                panel.displayIfNeeded()
+                if let rep = contentView.bitmapImageRepForCachingDisplay(in: contentView.bounds) {
+                    contentView.cacheDisplay(in: contentView.bounds, to: rep)
+                }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+
+                #expect(
+                    panel.frame.size == expectedSize,
+                    "[\(label)] panel.frame.size mutated on pass \(pass): expected \(expectedSize), got \(panel.frame.size)"
+                )
+                #expect(
+                    panel.contentMinSize == baselineMinSize,
+                    "[\(label)] panel.contentMinSize mutated on pass \(pass)"
+                )
+                #expect(
+                    panel.contentMaxSize == baselineMaxSize,
+                    "[\(label)] panel.contentMaxSize mutated on pass \(pass)"
+                )
+                #expect(hostingView.frame == contentView.bounds)
+            }
+        }
+
+        try verifyContainerAndStability(label: "initial")
+
+        // Rapid transitions across short English, CJK, multi-line, oversized, and back to short.
+        let transitions: [(String, String)] = [
+            ("short-english", "Notes"),
+            ("cjk", "深度阅读与知识卡片工作流：从摘录到长文写作的系统化实践指南（2026修订版）.pdf"),
+            ("multiline-english", "A Very Long Research Paper Title About Knowledge Management Systems, Typography, and Archival Reading Workflows in Desktop Applications"),
+            ("oversized", String(repeating: "ArchivalHighlightSourceTitleSegment ", count: 60)),
+            ("short-again", "Hi")
+        ]
+
+        for (label, text) in transitions {
+            controller.updateTargetIfActive(
+                targetID: "row.stability",
+                text: text,
+                isTruncated: true,
+                placement: .trailing,
+                anchorView: anchorA
+            )
+            try verifyContainerAndStability(label: label)
+        }
+
+        // Narrow-screen clamped frame: resizing the panel smaller than intrinsic size must remain stable without layout cycles.
+        controller.updateTargetIfActive(
+            targetID: "row.stability",
+            text: "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf",
+            isTruncated: true,
+            placement: .trailing,
+            anchorView: anchorA
+        )
+        let clampedSize = NSSize(width: 140, height: 48)
+        panel.setFrame(NSRect(origin: panel.frame.origin, size: clampedSize), display: true)
+        try verifyContainerAndStability(label: "narrow-clamped")
+
+        controller.dismiss()
+        #expect(panel.contentView == nil)
+    }
+
     // MARK: - Helpers
 
     private func waitUntil(

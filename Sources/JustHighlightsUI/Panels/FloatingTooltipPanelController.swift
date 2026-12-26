@@ -214,7 +214,7 @@ internal final class NonActivatingTooltipPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-private struct CappedTooltipBubbleLayout: Layout {
+internal struct CappedTooltipBubbleLayout: Layout {
     let maxWidth: CGFloat
     let maxHeight: CGFloat
 
@@ -229,9 +229,11 @@ private struct CappedTooltipBubbleLayout: Layout {
         let measured = child.sizeThatFits(
             ProposedViewSize(width: proposedWidth, height: proposedHeight)
         )
+        let rawWidth = measured.width.isFinite ? max(0, measured.width) : 0
+        let rawHeight = measured.height.isFinite ? max(0, measured.height) : 0
         return CGSize(
-            width: min(measured.width, maxWidth),
-            height: min(measured.height, maxHeight)
+            width: min(ceil(rawWidth), maxWidth),
+            height: min(ceil(rawHeight), maxHeight)
         )
     }
 
@@ -549,6 +551,7 @@ internal final class FloatingTooltipPanelController {
 
         let wasVisible = isVisible
         let hostingView = NSHostingView(rootView: FloatingTooltipBubbleView(text: text))
+        hostingView.sizingOptions = [.intrinsicContentSize]
         hostingView.frame = NSRect(
             x: 0,
             y: 0,
@@ -562,7 +565,6 @@ internal final class FloatingTooltipPanelController {
             width: min(max(1, ceil(fittingSize.width)), FloatingTooltipBubbleView.maxBubbleWidth),
             height: min(max(1, ceil(fittingSize.height)), FloatingTooltipBubbleView.maxBubbleHeight)
         )
-        hostingView.frame = NSRect(origin: .zero, size: bubbleSize)
 
         let anchorInWindow = anchorView.convert(anchorView.bounds, to: nil)
         let anchorScreenRect = window.convertToScreen(anchorInWindow)
@@ -574,9 +576,15 @@ internal final class FloatingTooltipPanelController {
             placement: placement
         )
 
+        hostingView.sizingOptions = []
+        let container = NSView(frame: NSRect(origin: .zero, size: targetFrame.size))
+        hostingView.frame = container.bounds
+        hostingView.autoresizingMask = [.width, .height]
+        container.addSubview(hostingView)
+
         let targetPanel = ensurePanel(initialRect: targetFrame)
         targetPanel.appearance = window.effectiveAppearance
-        targetPanel.contentView = hostingView
+        targetPanel.contentView = container
         targetPanel.setFrame(targetFrame, display: true)
         targetPanel.invalidateShadow()
 
