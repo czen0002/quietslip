@@ -81,7 +81,8 @@ Tests/
 ├── AppLocalizationTests/
 │   └── AppLocalizationTests.swift                     # Modify: Task 5 localization coverage for chooseLocalFileTitle
 └── JustHighlightsUITests/
-    ├── FloatingPanelsRedesignTests.swift              # Modify: Task 5 panel icon tests for SourceDisplayCategory
+    ├── FloatingPanelsRedesignTests.swift              # Modify: Task 5 panel icon tests & ToastSavedView call sites
+    ├── DynamicPanelShortcutsTests.swift               # Modify: Task 5 update ToastSavedView call sites to sourceDisplayCategory
     └── PDFFileTrackingUITests.swift                   # Modify: Task 5 UI display symbol/label & non-PDF relocation tests
 ```
 
@@ -387,21 +388,22 @@ git commit -m "feat(storage): generalize local file bookmark tracking and move u
 ### Task 5: `AppLocalization` & `JustHighlightsUI` — Unified Three-Category Icons, Uppercase Format Labels & Generic File Relocation Panel
 
 **Files:**
-- Modify: `Sources/AppLocalization/L10n.swift:1045-1065`
+- Modify: `Sources/AppLocalization/L10n.swift:1300-1320`
 - Modify: `Sources/AppLocalization/Resources/en.lproj/Localizable.strings`
 - Modify: `Sources/AppLocalization/Resources/zh-Hans.lproj/Localizable.strings`
 - Modify: `Sources/AppLocalization/Resources/zh-Hant.lproj/Localizable.strings`
 - Modify: `Sources/JustHighlightsUI/ViewModels/LibraryViewModel.swift:75-90, 1015-1031`
 - Modify: `Sources/JustHighlightsUI/Views/HighlightInspectorView.swift:665-875`
-- Modify: `Sources/JustHighlightsUI/Views/SidebarView.swift:815-835, 1240-1255`
-- Modify: `Sources/JustHighlightsUI/Views/MainWindowView.swift:285-300, 830-845`
-- Modify: `Sources/JustHighlightsUI/Views/HighlightListView.swift:545-560`
-- Modify: `Sources/JustHighlightsUI/Views/BoardGridView.swift:278-292`
-- Modify: `Sources/JustHighlightsUI/Views/QuickEditHighlightSheet.swift:82-98`
-- Modify: `Sources/JustHighlightsUI/Panels/ToastPanelController.swift:8-20, 300-380` (and its `showSaved` call site)
-- Modify: `Sources/JustHighlightsUI/Panels/QuickNotePanelController.swift:95-125, 735-755`
+- Modify: `Sources/JustHighlightsUI/Views/SidebarView.swift:808-825, 1230-1248`
+- Modify: `Sources/JustHighlightsUI/Views/MainWindowView.swift:305-320, 860-875`
+- Modify: `Sources/JustHighlightsUI/Views/HighlightListView.swift:528-545`
+- Modify: `Sources/JustHighlightsUI/Views/BoardGridView.swift:294-308`
+- Modify: `Sources/JustHighlightsUI/Views/QuickEditHighlightSheet.swift:98-112`
+- Modify: `Sources/JustHighlightsUI/Panels/ToastPanelController.swift:8-20, 90-115, 300-390`
+- Modify: `Sources/JustHighlightsUI/Panels/QuickNotePanelController.swift:110-150, 755-775`
 - Test: `Tests/AppLocalizationTests/AppLocalizationTests.swift`
 - Test: `Tests/JustHighlightsUITests/FloatingPanelsRedesignTests.swift`
+- Test: `Tests/JustHighlightsUITests/DynamicPanelShortcutsTests.swift`
 - Test: `Tests/JustHighlightsUITests/PDFFileTrackingUITests.swift`
 
 **Interfaces:**
@@ -440,7 +442,7 @@ Expected: FAIL (missing `chooseLocalFileTitle`, `SourceDisplayCategory.symbolNam
   - `HighlightInspectorView.swift` (source card icon + relocate button calling `LibraryFilePanels.chooseLocalFile(initialPath: lastKnownPath, restrictToPDF: source.kind == .pdf)`).
   - `SidebarView.swift`, `MainWindowView.swift`, `HighlightListView.swift`, `BoardGridView.swift`, `QuickEditHighlightSheet.swift`.
 - `ToastPanelController.swift` & `QuickNotePanelController.swift`:
-  - Update `ToastSavedView` and `QuickNoteDraft` to store `sourceDisplayCategory: SourceDisplayCategory` (derived from `detail.source.displayCategory` / `payload.source.displayCategory`) and render `Image(systemName: sourceDisplayCategory.symbolName)`. Update existing `ToastSavedView(...)` initializer call sites in `ToastPanelController.swift` and `Tests/JustHighlightsUITests/FloatingPanelsRedesignTests.swift` accordingly.
+  - Update `ToastSavedView` and `QuickNoteDraft` to store `sourceDisplayCategory: SourceDisplayCategory` (derived from `detail.source.displayCategory` / `payload.source.displayCategory`) and render `Image(systemName: sourceDisplayCategory.symbolName)`. Preserve all recent invariants from `v1.15.1–v1.17.0` (borderless `QuickNotePanel`, no header close button or timestamp in `QuickNotePanel` / `QuickEditHighlightSheet`, optional `ToastSavedView.shortcutText: String?` and dynamic shortcut bindings). Update existing `ToastSavedView(...)` initializer call sites in `ToastPanelController.swift`, `Tests/JustHighlightsUITests/FloatingPanelsRedesignTests.swift`, and `Tests/JustHighlightsUITests/DynamicPanelShortcutsTests.swift` accordingly.
 
 - [ ] **Step 4: Run full test suite and bundle verification**
 
