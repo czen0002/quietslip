@@ -55,7 +55,7 @@ public enum URLNormalizer {
                 return "web:\(normalized)"
             }
             return "app:\(appBundleID):\(cleanedTitle)"
-        case .pdf:
+        case .pdf, .app:
             if let filePath {
                 let trimmedPath = filePath.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmedPath.isEmpty {
@@ -63,8 +63,6 @@ public enum URLNormalizer {
                     return "file:\(standardized)"
                 }
             }
-            return "app:\(appBundleID):\(cleanedTitle)"
-        case .app:
             return "app:\(appBundleID):\(cleanedTitle)"
         }
     }

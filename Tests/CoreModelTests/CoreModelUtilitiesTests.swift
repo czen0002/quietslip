@@ -23,12 +23,34 @@ struct CoreModelUtilitiesTests {
         #expect(URLNormalizer.normalizeURL(raw) == "https://example.com/articles/a?a=1&z=2")
     }
 
-    @Test("Canonical key rules cover web, pdf with path, pdf fallback, and app")
+    @Test("Canonical key rules cover web, pdf with path, pdf fallback, and app with/without path")
     func canonicalKeys() {
         #expect(URLNormalizer.canonicalKey(kind: .web, url: "https://A.com/p?utm_medium=m#top", filePath: nil, appBundleID: "com.apple.Safari", cleanedTitle: "T") == "web:https://a.com/p")
         #expect(URLNormalizer.canonicalKey(kind: .pdf, url: nil, filePath: "/Users/test/Books/../Books/DDIA.pdf", appBundleID: "com.readdle.PDFExpert-Mac", cleanedTitle: "DDIA") == "file:/Users/test/Books/DDIA.pdf")
         #expect(URLNormalizer.canonicalKey(kind: .pdf, url: nil, filePath: nil, appBundleID: "org.zotero.zotero", cleanedTitle: "Paper") == "app:org.zotero.zotero:Paper")
         #expect(URLNormalizer.canonicalKey(kind: .app, url: nil, filePath: nil, appBundleID: "com.apple.Notes", cleanedTitle: "Scratch") == "app:com.apple.Notes:Scratch")
+    }
+
+    @Test("Canonical key generates standardized file key for app sources with filePath and falls back when blank")
+    func canonicalKeysForAppWithAndWithoutFilePath() {
+        #expect(
+            URLNormalizer.canonicalKey(
+                kind: .app,
+                url: nil,
+                filePath: "/Users/test/Docs/../Docs/sample3.txt",
+                appBundleID: "com.sublimetext.4",
+                cleanedTitle: "sample3.txt"
+            ) == "file:/Users/test/Docs/sample3.txt"
+        )
+        #expect(
+            URLNormalizer.canonicalKey(
+                kind: .app,
+                url: nil,
+                filePath: "   ",
+                appBundleID: "com.bilingify.readest",
+                cleanedTitle: "血月"
+            ) == "app:com.bilingify.readest:血月"
+        )
     }
 
     @Test("Tag normalization strips leading # and whitespace, lowercases normalizedName")
@@ -131,8 +153,38 @@ struct CoreModelUtilitiesTests {
         #expect(try decoder.decode(Highlight.self, from: encoder.encode(highlight)) == highlight)
     }
 
-    @Test("Source.displayAppName unifies web sources to Web Browser and preserves PDF and app names")
-    func sourceDisplayAppName() {
+    @Test("LocalDocumentFormat maps document extensions to uppercase labels and restricts process inspectable subset")
+    func localDocumentFormatMappingAndInspectableSubset() {
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/book.PDF") == "PDF")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/note.txt") == "TXT")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/note.text") == "TXT")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/guide.markdown") == "MD")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/guide.md") == "MD")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/guide.mkd") == "MD")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/book.epub") == "EPUB")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/paper.tex") == "TEX")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/paper.latex") == "TEX")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/main.swift") == "SWIFT")
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/photo.png") == nil)
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: "/a/noext") == nil)
+        #expect(LocalDocumentFormat.displayLabel(forFilePath: nil) == nil)
+        #expect(LocalDocumentFormat.normalizedExtension(forFilePath: "  /a/Note.MD  ") == "md")
+        #expect(LocalDocumentFormat.normalizedExtension(forFilePath: "   ") == nil)
+
+        #expect(LocalDocumentFormat.isPDF(filePath: "/a/Paper.PDF") == true)
+        #expect(LocalDocumentFormat.isPDF(filePath: "/a/Paper.txt") == false)
+        #expect(LocalDocumentFormat.isPDF(filePath: nil) == false)
+
+        for included in ["pdf", "epub", "txt", "md", "tex", "docx"] {
+            #expect(LocalDocumentFormat.processInspectableExtensions.contains(included))
+        }
+        for excluded in ["log", "json", "xml", "sql", "js", "css"] {
+            #expect(!LocalDocumentFormat.processInspectableExtensions.contains(excluded))
+        }
+    }
+
+    @Test("Source and CapturedSource unify displayCategory, displayAppName, and localDocumentFormatLabel")
+    func sourceDisplayAppNameAndCategoryMatrix() {
         #expect(Source.webBrowserAppName == "Web Browser")
 
         let chromeWeb = Source(
@@ -151,7 +203,7 @@ struct CoreModelUtilitiesTests {
             appName: "Safari",
             appBundleID: "com.apple.Safari"
         )
-        let pdfSource = Source(
+        let pdfWithPath = Source(
             kind: .pdf,
             canonicalKey: "file:/Users/u/Book.pdf",
             title: "Book.pdf",
@@ -159,17 +211,114 @@ struct CoreModelUtilitiesTests {
             appName: "PDF Expert",
             appBundleID: "com.readdle.PDFExpert-Mac"
         )
-        let appSource = Source(
+        let pdfWithoutPath = Source(
+            kind: .pdf,
+            canonicalKey: "app:org.zotero.zotero:Paper",
+            title: "Paper",
+            filePath: nil,
+            appName: "Zotero",
+            appBundleID: "org.zotero.zotero"
+        )
+        let sublimeTxt = Source(
             kind: .app,
-            canonicalKey: "app:com.apple.Notes:Scratch",
-            title: "Scratch",
-            appName: "Notes",
-            appBundleID: "com.apple.Notes"
+            canonicalKey: "file:/Users/u/sample3.txt",
+            title: "sample3.txt",
+            filePath: "/Users/u/sample3.txt",
+            appName: "Sublime Text",
+            appBundleID: "com.sublimetext.4"
+        )
+        let macDownMd = Source(
+            kind: .app,
+            canonicalKey: "file:/Users/u/guide.md",
+            title: "guide.md",
+            filePath: "/Users/u/guide.md",
+            appName: "MacDown 3000",
+            appBundleID: "com.uranusjr.macdown"
+        )
+        let readestNoPath = Source(
+            kind: .app,
+            canonicalKey: "app:com.bilingify.readest:血月",
+            title: "血月",
+            filePath: nil,
+            appName: "Readest",
+            appBundleID: "com.bilingify.readest"
+        )
+        let previewPng = Source(
+            kind: .app,
+            canonicalKey: "file:/Users/u/photo.png",
+            title: "photo.png",
+            filePath: "/Users/u/photo.png",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview"
         )
 
-        #expect(chromeWeb.displayAppName == "Web Browser")
-        #expect(safariWeb.displayAppName == "Web Browser")
-        #expect(pdfSource.displayAppName == "PDF Expert")
-        #expect(appSource.displayAppName == "Notes")
+        for webSource in [chromeWeb, safariWeb] {
+            #expect(webSource.displayCategory == .web)
+            #expect(webSource.displayAppName == "Web Browser")
+            #expect(webSource.localDocumentFormatLabel == nil)
+        }
+
+        for pdfSource in [pdfWithPath, pdfWithoutPath] {
+            #expect(pdfSource.displayCategory == .document)
+            #expect(pdfSource.displayAppName == "PDF")
+            #expect(pdfSource.localDocumentFormatLabel == "PDF")
+        }
+
+        #expect(sublimeTxt.displayCategory == .document)
+        #expect(sublimeTxt.displayAppName == "TXT")
+        #expect(sublimeTxt.localDocumentFormatLabel == "TXT")
+
+        #expect(macDownMd.displayCategory == .document)
+        #expect(macDownMd.displayAppName == "MD")
+        #expect(macDownMd.localDocumentFormatLabel == "MD")
+
+        #expect(readestNoPath.displayCategory == .app)
+        #expect(readestNoPath.displayAppName == "Readest")
+        #expect(readestNoPath.localDocumentFormatLabel == nil)
+
+        #expect(previewPng.displayCategory == .app)
+        #expect(previewPng.displayAppName == "Preview")
+        #expect(previewPng.localDocumentFormatLabel == nil)
+
+        let capturedCases: [(CapturedSource, SourceDisplayCategory, String, String?)] = [
+            (
+                CapturedSource(kind: .web, title: "Example", url: "https://example.com", filePath: nil, appName: "Google Chrome", appBundleID: "com.google.Chrome", canonicalKey: "web:https://example.com"),
+                .web, "Web Browser", nil
+            ),
+            (
+                CapturedSource(kind: .web, title: "Example", url: "https://example.com", filePath: nil, appName: "Safari", appBundleID: "com.apple.Safari", canonicalKey: "web:https://example.com"),
+                .web, "Web Browser", nil
+            ),
+            (
+                CapturedSource(kind: .pdf, title: "Book.pdf", url: nil, filePath: "/Users/u/Book.pdf", appName: "PDF Expert", appBundleID: "com.readdle.PDFExpert-Mac", canonicalKey: "file:/Users/u/Book.pdf"),
+                .document, "PDF", "PDF"
+            ),
+            (
+                CapturedSource(kind: .pdf, title: "Paper", url: nil, filePath: nil, appName: "Zotero", appBundleID: "org.zotero.zotero", canonicalKey: "app:org.zotero.zotero:Paper"),
+                .document, "PDF", "PDF"
+            ),
+            (
+                CapturedSource(kind: .app, title: "sample3.txt", url: nil, filePath: "/Users/u/sample3.txt", appName: "Sublime Text", appBundleID: "com.sublimetext.4", canonicalKey: "file:/Users/u/sample3.txt"),
+                .document, "TXT", "TXT"
+            ),
+            (
+                CapturedSource(kind: .app, title: "guide.md", url: nil, filePath: "/Users/u/guide.md", appName: "MacDown 3000", appBundleID: "com.uranusjr.macdown", canonicalKey: "file:/Users/u/guide.md"),
+                .document, "MD", "MD"
+            ),
+            (
+                CapturedSource(kind: .app, title: "血月", url: nil, filePath: nil, appName: "Readest", appBundleID: "com.bilingify.readest", canonicalKey: "app:com.bilingify.readest:血月"),
+                .app, "Readest", nil
+            ),
+            (
+                CapturedSource(kind: .app, title: "photo.png", url: nil, filePath: "/Users/u/photo.png", appName: "Preview", appBundleID: "com.apple.Preview", canonicalKey: "file:/Users/u/photo.png"),
+                .app, "Preview", nil
+            )
+        ]
+
+        for (captured, expectedCategory, expectedAppName, expectedFormat) in capturedCases {
+            #expect(captured.displayCategory == expectedCategory)
+            #expect(captured.displayAppName == expectedAppName)
+            #expect(captured.localDocumentFormatLabel == expectedFormat)
+        }
     }
 }

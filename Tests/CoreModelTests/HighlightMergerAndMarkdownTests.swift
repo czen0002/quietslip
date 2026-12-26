@@ -145,7 +145,7 @@ struct HighlightMergerAndMarkdownTests {
         #expect(doc.contains("source_type: pdf"))
         #expect(doc.contains("file: \"/Users/u/Book \\\"1\\\"\\\\copy.pdf\""))
         #expect(!doc.contains("\nurl: "))
-        #expect(doc.contains("app: \"PDF \\\"Pro\\\"\\tReader\""))
+        #expect(doc.contains("app: \"PDF\""))
         #expect(doc.contains("tags: [\"a:b\", alpha, zebra]"))
         #expect(doc.contains("exported_at: \"1970-01-01T00:50:00Z\""))
         #expect(doc.contains("> First\n>\n> Para\n> Tail"))
@@ -159,6 +159,34 @@ struct HighlightMergerAndMarkdownTests {
         let emptyDoc = MarkdownExporter.formatSource(src, highlights: [], exportedAt: Date(timeIntervalSince1970: 3000))
         #expect(emptyDoc.contains("tags: []"))
         #expect(!emptyDoc.hasSuffix("---\n"))
+
+        let mdAppSource = Source(
+            id: UUID(),
+            kind: .app,
+            canonicalKey: "file:/Users/u/guide.md",
+            title: "guide.md",
+            url: nil,
+            filePath: "/Users/u/guide.md",
+            appName: "MacDown 3000",
+            appBundleID: "com.uranusjr.macdown"
+        )
+        let mdDoc = MarkdownExporter.formatSource(mdAppSource, highlights: [], exportedAt: Date(timeIntervalSince1970: 3000))
+        #expect(mdDoc.contains("source_type: app"))
+        #expect(mdDoc.contains("file: \"/Users/u/guide.md\""))
+        #expect(mdDoc.contains("app: \"MD\""))
+
+        let plainAppSource = Source(
+            id: UUID(),
+            kind: .app,
+            canonicalKey: "app:b:Scratch",
+            title: "Scratch",
+            url: nil,
+            filePath: nil,
+            appName: "App \"Pro\"\tReader",
+            appBundleID: "b"
+        )
+        let plainAppDoc = MarkdownExporter.formatSource(plainAppSource, highlights: [], exportedAt: Date(timeIntervalSince1970: 3000))
+        #expect(plainAppDoc.contains("app: \"App \\\"Pro\\\"\\tReader\""))
     }
 
     @Test("MarkdownExporter omits per-highlight timestamps across untagged, tagged, and noted highlights")

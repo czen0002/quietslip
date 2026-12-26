@@ -21,8 +21,20 @@ public struct Source: Identifiable, Hashable, Codable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
 
+    public var localDocumentFormatLabel: String? {
+        resolvedLocalDocumentFormatLabel(kind: kind, filePath: filePath)
+    }
+
+    public var displayCategory: SourceDisplayCategory {
+        resolvedDisplayCategory(kind: kind, localDocumentFormatLabel: localDocumentFormatLabel)
+    }
+
     public var displayAppName: String {
-        kind == .web ? Self.webBrowserAppName : appName
+        resolvedDisplayAppName(
+            kind: kind,
+            localDocumentFormatLabel: localDocumentFormatLabel,
+            appName: appName
+        )
     }
 
     public init(
@@ -130,6 +142,22 @@ public struct CapturedSource: Hashable, Sendable {
     public var appBundleID: String
     public var canonicalKey: String
 
+    public var localDocumentFormatLabel: String? {
+        resolvedLocalDocumentFormatLabel(kind: kind, filePath: filePath)
+    }
+
+    public var displayCategory: SourceDisplayCategory {
+        resolvedDisplayCategory(kind: kind, localDocumentFormatLabel: localDocumentFormatLabel)
+    }
+
+    public var displayAppName: String {
+        resolvedDisplayAppName(
+            kind: kind,
+            localDocumentFormatLabel: localDocumentFormatLabel,
+            appName: appName
+        )
+    }
+
     public init(
         kind: SourceKind,
         title: String,
@@ -195,4 +223,42 @@ public enum MergeError: Error, Equatable, Sendable {
     case insufficientHighlights
     case duplicateHighlightIDs
     case differentSources
+}
+
+private func resolvedLocalDocumentFormatLabel(kind: SourceKind, filePath: String?) -> String? {
+    switch kind {
+    case .web:
+        return nil
+    case .pdf:
+        return LocalDocumentFormat.displayLabel(forFilePath: filePath) ?? "PDF"
+    case .app:
+        return LocalDocumentFormat.displayLabel(forFilePath: filePath)
+    }
+}
+
+private func resolvedDisplayCategory(
+    kind: SourceKind,
+    localDocumentFormatLabel: String?
+) -> SourceDisplayCategory {
+    if kind == .web {
+        return .web
+    }
+    if localDocumentFormatLabel != nil {
+        return .document
+    }
+    return .app
+}
+
+private func resolvedDisplayAppName(
+    kind: SourceKind,
+    localDocumentFormatLabel: String?,
+    appName: String
+) -> String {
+    if kind == .web {
+        return Source.webBrowserAppName
+    }
+    if let format = localDocumentFormatLabel {
+        return format
+    }
+    return appName
 }
