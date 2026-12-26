@@ -308,7 +308,7 @@ struct MainWindowContentView: View {
                         id: "sources",
                         title: vm.activeSourceSummary?.source.title
                             ?? L10n.MainWindow.sourceHeaderFallback(language: language),
-                        systemImage: vm.activeSourceSummary?.source.kind.sidebarSymbolName ?? "folder",
+                        systemImage: vm.activeSourceSummary?.source.displaySymbolName ?? "folder",
                         style: .standard,
                         maxTitleWidth: 180,
                         action: .clearSources
@@ -863,7 +863,7 @@ private struct CollapsedSourcesPopoverView: View {
                                     Image(
                                         systemName: isSelected
                                             ? "checkmark"
-                                            : summary.source.kind.sidebarSymbolName
+                                            : summary.source.displaySymbolName
                                     )
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(

@@ -810,7 +810,7 @@ private struct SidebarSourceRow<MenuContent: View>: View {
                 onSelect()
             } label: {
                 HStack(spacing: SageSpacing.gutterSM) {
-                    Image(systemName: summary.source.kind.sidebarSymbolName)
+                    Image(systemName: summary.source.displaySymbolName)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(
                             isSelected ? SageColors.onPrimary : SageColors.onSurfaceVariant
@@ -1234,7 +1234,7 @@ private struct MergeCandidateRow: View {
                             isSelected ? SageColors.primary : SageColors.onSurfaceVariant
                         )
 
-                    Image(systemName: candidate.source.kind.sidebarSymbolName)
+                    Image(systemName: candidate.source.displaySymbolName)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(SageColors.onSurfaceVariant)
                         .frame(width: 16)

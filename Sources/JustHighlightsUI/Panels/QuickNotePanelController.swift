@@ -119,7 +119,7 @@ internal final class QuickNoteDraft: ObservableObject {
     @Published var isQuoteExpanded = false
 
     let quote: String
-    let sourceKind: SourceKind
+    let sourceDisplayCategory: SourceDisplayCategory
     let originalSourceTitle: String
     let availableTags: [Tag]
 
@@ -129,7 +129,7 @@ internal final class QuickNoteDraft: ObservableObject {
         self.note = detail.highlight.note
         self.selectedTags = detail.tags.map(\.name)
         self.quote = detail.highlight.quote
-        self.sourceKind = detail.source.kind
+        self.sourceDisplayCategory = detail.source.displayCategory
         self.availableTags = availableTags
     }
 
@@ -139,7 +139,7 @@ internal final class QuickNoteDraft: ObservableObject {
         self.note = ""
         self.selectedTags = []
         self.quote = payload.quote
-        self.sourceKind = payload.source.kind
+        self.sourceDisplayCategory = payload.source.displayCategory
         self.availableTags = availableTags
     }
 
@@ -761,7 +761,7 @@ internal struct QuickNoteContentView: View {
             SageSectionHeader(L10n.QuickNote.sourceTitleLabel(language: language))
 
             HStack(spacing: SageSpacing.gutterSM) {
-                Image(systemName: draft.sourceKind.panelIconName)
+                Image(systemName: draft.sourceDisplayCategory.symbolName)
                     .font(.system(size: 14))
                     .foregroundStyle(isFocused ? SageColors.primary : SageColors.onSurfaceVariant)
 

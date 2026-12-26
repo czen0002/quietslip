@@ -882,6 +882,13 @@ struct AppLocalizationTests {
         #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .zhHant) == "儲存並在主視窗檢視此高亮")
     }
 
+    @Test("L10n.Panels.chooseLocalFileTitle resolves across en, zh-Hans, and zh-Hant")
+    func panelsChooseLocalFileTitleResolvesAcrossAllLanguages() {
+        #expect(L10n.Panels.chooseLocalFileTitle(language: .en) == "Choose Local File")
+        #expect(L10n.Panels.chooseLocalFileTitle(language: .zhHans) == "选择本地文件")
+        #expect(L10n.Panels.chooseLocalFileTitle(language: .zhHant) == "選擇本機檔案")
+    }
+
     // MARK: - Helpers
 
     private func assertCleanLocalizedString(_ value: String, context: String) {

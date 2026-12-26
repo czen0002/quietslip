@@ -25,9 +25,9 @@ struct FloatingPanelsRedesignTests {
         let hostingView = FirstMouseHostingView(rootView: EmptyView())
         #expect(hostingView.acceptsFirstMouse(for: nil) == true)
 
-        #expect(SourceKind.web.panelIconName == "globe")
-        #expect(SourceKind.pdf.panelIconName == "doc.richtext")
-        #expect(SourceKind.app.panelIconName == "app.dashed")
+        #expect(SourceDisplayCategory.web.symbolName == "globe")
+        #expect(SourceDisplayCategory.document.symbolName == "doc.text")
+        #expect(SourceDisplayCategory.app.symbolName == "app")
 
         let store = AppShortcutStore.makeEphemeralDefault()
         #expect(store.displayString(for: .captureSilent) == "⌥⇧H")
@@ -50,7 +50,7 @@ struct FloatingPanelsRedesignTests {
         let nilBadgeToast = ToastSavedView(
             quote: detail.highlight.quote,
             sourceTitle: detail.source.title,
-            sourceKind: detail.source.kind,
+            sourceDisplayCategory: detail.source.displayCategory,
             shortcutText: nil,
             onOpen: {},
             onAnnotate: {},
@@ -74,7 +74,7 @@ struct FloatingPanelsRedesignTests {
             let view = ToastSavedView(
                 quote: quote,
                 sourceTitle: sourceTitle,
-                sourceKind: .web,
+                sourceDisplayCategory: .web,
                 shortcutText: shortcut,
                 onOpen: {},
                 onAnnotate: {},
@@ -218,7 +218,7 @@ struct FloatingPanelsRedesignTests {
         let view = ToastSavedView(
             quote: "Good tools disappear into the rhythm of thought.",
             sourceTitle: "Tools for Thought & Quiet Margins",
-            sourceKind: .pdf,
+            sourceDisplayCategory: .document,
             shortcutText: "⌥⇧H",
             onOpen: { openCount += 1 },
             onAnnotate: { annotateCount += 1 },
@@ -747,6 +747,116 @@ struct FloatingPanelsRedesignTests {
         clickViewCenter(saveProxy, in: panel)
         renderWindow(panel)
         #expect(savedCount == 1)
+    }
+
+    @Test("QuickNoteDraft and ToastSavedView derive unified three-category source icons for web, local document, and pure app sources")
+    func quickNoteDraftAndToastSavedViewDeriveUnifiedDisplayCategory() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        // 1. Sublime Text .txt (.app kind with document file path) -> .document ("doc.text")
+        let txtCaptured = CapturedSource(
+            kind: .app,
+            title: "sample3.txt",
+            url: nil,
+            filePath: "/Users/u/sample3.txt",
+            appName: "Sublime Text",
+            appBundleID: "com.sublimetext.4",
+            canonicalKey: "file:/Users/u/sample3.txt"
+        )
+        let txtPayload = CapturedPayload(quote: "Plain text excerpt", source: txtCaptured, capturedAt: now)
+        let txtPayloadDraft = QuickNoteDraft(payload: txtPayload, initialSourceTitle: "sample3.txt", availableTags: [])
+        #expect(txtPayloadDraft.sourceDisplayCategory == .document)
+        #expect(txtPayloadDraft.sourceDisplayCategory.symbolName == "doc.text")
+
+        let txtSource = Source(
+            id: UUID(),
+            kind: .app,
+            canonicalKey: "file:/Users/u/sample3.txt",
+            title: "sample3.txt",
+            url: nil,
+            filePath: "/Users/u/sample3.txt",
+            appName: "Sublime Text",
+            appBundleID: "com.sublimetext.4",
+            createdAt: now,
+            updatedAt: now
+        )
+        let txtDetail = HighlightDetail(
+            highlight: Highlight(id: UUID(), sourceID: txtSource.id, quote: "Plain text excerpt", note: "", createdAt: now, updatedAt: now),
+            source: txtSource,
+            tags: []
+        )
+        let txtDetailDraft = QuickNoteDraft(detail: txtDetail, availableTags: [])
+        #expect(txtDetailDraft.sourceDisplayCategory == .document)
+        #expect(txtDetailDraft.sourceDisplayCategory.symbolName == "doc.text")
+
+        let txtToast = ToastSavedView(
+            quote: txtDetail.highlight.quote,
+            sourceTitle: txtDetail.source.title,
+            sourceDisplayCategory: txtDetail.source.displayCategory,
+            shortcutText: nil,
+            onOpen: {},
+            onAnnotate: {},
+            onUndo: {},
+            onHoverChanged: { _ in }
+        )
+        #expect(txtToast.sourceDisplayCategory == .document)
+        #expect(txtToast.sourceDisplayCategory.symbolName == "doc.text")
+
+        // 2. Readest without path (.app kind, no file path) -> .app ("app")
+        let readestCaptured = CapturedSource(
+            kind: .app,
+            title: "血月",
+            url: nil,
+            filePath: nil,
+            appName: "Readest",
+            appBundleID: "com.readest.app",
+            canonicalKey: "app:com.readest.app:血月"
+        )
+        let readestPayload = CapturedPayload(quote: "Book excerpt", source: readestCaptured, capturedAt: now)
+        let readestPayloadDraft = QuickNoteDraft(payload: readestPayload, initialSourceTitle: "血月", availableTags: [])
+        #expect(readestPayloadDraft.sourceDisplayCategory == .app)
+        #expect(readestPayloadDraft.sourceDisplayCategory.symbolName == "app")
+
+        let readestSource = Source(
+            id: UUID(),
+            kind: .app,
+            canonicalKey: "app:com.readest.app:血月",
+            title: "血月",
+            url: nil,
+            filePath: nil,
+            appName: "Readest",
+            appBundleID: "com.readest.app",
+            createdAt: now,
+            updatedAt: now
+        )
+        let readestDetail = HighlightDetail(
+            highlight: Highlight(id: UUID(), sourceID: readestSource.id, quote: "Book excerpt", note: "", createdAt: now, updatedAt: now),
+            source: readestSource,
+            tags: []
+        )
+        let readestDetailDraft = QuickNoteDraft(detail: readestDetail, availableTags: [])
+        #expect(readestDetailDraft.sourceDisplayCategory == .app)
+        #expect(readestDetailDraft.sourceDisplayCategory.symbolName == "app")
+
+        // 3. Web source -> .web ("globe")
+        let webCaptured = CapturedSource(
+            kind: .web,
+            title: "Quiet Margins",
+            url: "https://quietmargins.org",
+            filePath: nil,
+            appName: Source.webBrowserAppName,
+            appBundleID: "com.apple.Safari",
+            canonicalKey: "web:https://quietmargins.org"
+        )
+        let webPayload = CapturedPayload(quote: "Web excerpt", source: webCaptured, capturedAt: now)
+        let webPayloadDraft = QuickNoteDraft(payload: webPayload, initialSourceTitle: "Quiet Margins", availableTags: [])
+        #expect(webPayloadDraft.sourceDisplayCategory == .web)
+        #expect(webPayloadDraft.sourceDisplayCategory.symbolName == "globe")
+
+        let (webDetail, _) = makeRichQuickNoteDetail(longQuote: false)
+        let webDetailDraft = QuickNoteDraft(detail: webDetail, availableTags: [])
+        #expect(webDetailDraft.sourceDisplayCategory == .web)
+        #expect(webDetailDraft.sourceDisplayCategory.symbolName == "globe")
     }
 
     private func makeRichQuickNoteDetail(

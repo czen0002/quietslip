@@ -297,7 +297,7 @@ internal struct BoardCardView: View {
         VStack(alignment: .leading, spacing: SageSpacing.gutterMD) {
             HStack(spacing: SageSpacing.gutterSM) {
                 HStack(spacing: SageSpacing.gutterXS) {
-                    Image(systemName: detail.source.kind.sidebarSymbolName)
+                    Image(systemName: detail.source.displaySymbolName)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(isDropTargeted ? SageColors.primary : SageColors.onSurfaceVariant)
                         .fixedSize()

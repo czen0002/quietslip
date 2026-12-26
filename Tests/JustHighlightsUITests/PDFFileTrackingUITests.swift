@@ -1,6 +1,7 @@
 import AppLocalization
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 @testable import CoreModel
 @testable import JustHighlightsUI
 @testable import Storage
@@ -469,5 +470,201 @@ struct PDFFileTrackingUITests {
         // Even though source.id and source.filePath are unchanged, reloadAfterExternalChange() refreshes to .available.
         vm.reloadAfterExternalChange()
         #expect(vm.localFileStatus(for: firstHighlight.source.id) == .available(path: movedPath))
+    }
+
+    // MARK: - Unified Three-Category Display & Generic Local File Tracking
+
+    private func writeTempTextFile(in dir: URL, name: String, body: String = "Sample document text\n") throws -> URL {
+        let fileURL = dir.appendingPathComponent(name, isDirectory: false)
+        try Data(body.utf8).write(to: fileURL)
+        return fileURL.resolvingSymlinksInPath()
+    }
+
+    private func saveLocalAppHighlight(
+        in repo: SQLiteHighlightRepository,
+        title: String,
+        fileURL: URL?,
+        appName: String = "Sublime Text",
+        appBundleID: String = "com.sublimetext.4",
+        quote: String = "Local text excerpt"
+    ) throws -> HighlightDetail {
+        let path = fileURL?.path(percentEncoded: false)
+        let canonicalKey = URLNormalizer.canonicalKey(
+            kind: .app,
+            url: nil,
+            filePath: path,
+            appBundleID: appBundleID,
+            cleanedTitle: title
+        )
+        let source = CapturedSource(
+            kind: .app,
+            title: title,
+            url: nil,
+            filePath: path,
+            appName: appName,
+            appBundleID: appBundleID,
+            canonicalKey: canonicalKey
+        )
+        return try repo.saveCaptured(
+            CapturedPayload(quote: quote, source: source, capturedAt: Date()),
+            note: "",
+            tagNames: []
+        )
+    }
+
+    @Test("Source and CapturedSource map web, PDF, document files, and pure apps to unified three-category symbols and labels")
+    func sourceAndCapturedSourceDisplaySymbolAndAppNameMapping() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        struct Case {
+            let kind: SourceKind
+            let filePath: String?
+            let url: String?
+            let appName: String
+            let expectedCategory: SourceDisplayCategory
+            let expectedSymbol: String
+            let expectedAppName: String
+        }
+
+        let cases: [Case] = [
+            Case(kind: .web, filePath: nil, url: "https://example.com", appName: "Safari", expectedCategory: .web, expectedSymbol: "globe", expectedAppName: "Web Browser"),
+            Case(kind: .pdf, filePath: "/Users/u/paper.pdf", url: nil, appName: "Preview", expectedCategory: .document, expectedSymbol: "doc.text", expectedAppName: "PDF"),
+            Case(kind: .pdf, filePath: nil, url: nil, appName: "Preview", expectedCategory: .document, expectedSymbol: "doc.text", expectedAppName: "PDF"),
+            Case(kind: .app, filePath: "/Users/u/sample3.txt", url: nil, appName: "Sublime Text", expectedCategory: .document, expectedSymbol: "doc.text", expectedAppName: "TXT"),
+            Case(kind: .app, filePath: "/Users/u/notes.md", url: nil, appName: "MacDown 3000", expectedCategory: .document, expectedSymbol: "doc.text", expectedAppName: "MD"),
+            Case(kind: .app, filePath: "/Users/u/novel.epub", url: nil, appName: "Calibre", expectedCategory: .document, expectedSymbol: "doc.text", expectedAppName: "EPUB"),
+            Case(kind: .app, filePath: "/Users/u/thesis.tex", url: nil, appName: "Sublime Text", expectedCategory: .document, expectedSymbol: "doc.text", expectedAppName: "TEX"),
+            Case(kind: .app, filePath: nil, url: nil, appName: "Readest", expectedCategory: .app, expectedSymbol: "app", expectedAppName: "Readest"),
+            Case(kind: .app, filePath: nil, url: nil, appName: "Obsidian", expectedCategory: .app, expectedSymbol: "app", expectedAppName: "Obsidian"),
+            Case(kind: .app, filePath: nil, url: nil, appName: "Books", expectedCategory: .app, expectedSymbol: "app", expectedAppName: "Books"),
+            Case(kind: .app, filePath: "/Users/u/diagram.png", url: nil, appName: "Preview", expectedCategory: .app, expectedSymbol: "app", expectedAppName: "Preview"),
+        ]
+
+        for entry in cases {
+            let source = Source(
+                id: UUID(),
+                kind: entry.kind,
+                canonicalKey: entry.kind == .web ? "web:https://example.com" : "file:\(entry.filePath ?? entry.appName)",
+                title: "Sample",
+                url: entry.url,
+                filePath: entry.filePath,
+                appName: entry.appName,
+                appBundleID: "com.example.app",
+                createdAt: now,
+                updatedAt: now
+            )
+            #expect(source.displayCategory == entry.expectedCategory)
+            #expect(source.displaySymbolName == entry.expectedSymbol)
+            #expect(source.displayAppName == entry.expectedAppName)
+
+            let captured = CapturedSource(
+                kind: entry.kind,
+                title: "Sample",
+                url: entry.url,
+                filePath: entry.filePath,
+                appName: entry.appName,
+                appBundleID: "com.example.app",
+                canonicalKey: source.canonicalKey
+            )
+            #expect(captured.displayCategory == entry.expectedCategory)
+            #expect(captured.displaySymbolName == entry.expectedSymbol)
+            #expect(captured.displayAppName == entry.expectedAppName)
+        }
+    }
+
+    @Test("LibraryViewModel tracks missing -> relocate -> available and auto-heals open/reveal for non-PDF .md and .txt .app sources")
+    func libraryViewModelTracksAndAutoHealsNonPDFDocumentSources() throws {
+        let dir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let txtURL = try writeTempTextFile(in: dir, name: "sample3.txt")
+        let mdURL = try writeTempTextFile(in: dir, name: "readme.md")
+        let relocatedTxtURL = try writeTempTextFile(in: dir, name: "relocated.txt")
+        let movedDir = dir.appendingPathComponent("Moved", isDirectory: true)
+        try FileManager.default.createDirectory(at: movedDir, withIntermediateDirectories: true)
+        let movedMdURL = movedDir.appendingPathComponent("renamed.md", isDirectory: false)
+
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let txtDetail = try saveLocalAppHighlight(
+            in: repo,
+            title: "sample3.txt",
+            fileURL: txtURL,
+            appName: "Sublime Text",
+            appBundleID: "com.sublimetext.4",
+            quote: "Text quote"
+        )
+        let mdDetail = try saveLocalAppHighlight(
+            in: repo,
+            title: "readme.md",
+            fileURL: mdURL,
+            appName: "MacDown 3000",
+            appBundleID: "com.uranusjr.macdown",
+            quote: "Markdown quote"
+        )
+
+        #expect(txtDetail.source.kind == .app)
+        #expect(txtDetail.source.displaySymbolName == "doc.text")
+        #expect(txtDetail.source.displayAppName == "TXT")
+        #expect(mdDetail.source.kind == .app)
+        #expect(mdDetail.source.displaySymbolName == "doc.text")
+        #expect(mdDetail.source.displayAppName == "MD")
+
+        var openedURLs: [URL] = []
+        var revealedURLs: [URL] = []
+        let vm = LibraryViewModel(
+            repository: repo,
+            onOpenURL: { openedURLs.append($0) },
+            onRevealFile: { revealedURLs.append($0) }
+        )
+        vm.reload()
+
+        // MainWindow expanded active filter chip uses displaySymbolName ("doc.text") for .txt .app source
+        vm.filter = .source(txtDetail.source.id)
+        vm.reload()
+        let chips = MainWindowContentView.expandedActiveFilterChips(for: vm, language: .en)
+        #expect(chips.first?.systemImage == "doc.text")
+
+        // 1. Delete sample3.txt -> refreshLocalFileStatus marks .missing -> relocateSourceFile restores .available
+        try FileManager.default.removeItem(at: txtURL)
+        vm.refreshLocalFileStatus(for: txtDetail.source.id)
+        #expect(vm.localFileStatus(for: txtDetail.source.id) == .missing(lastKnownPath: txtURL.path(percentEncoded: false)))
+
+        AppLocalization.withLanguage(.zhHans) {
+            vm.relocateSourceFile(id: txtDetail.source.id, to: relocatedTxtURL)
+        }
+        let relocatedPath = relocatedTxtURL.path(percentEncoded: false)
+        #expect(vm.localFileStatus(for: txtDetail.source.id) == .available(path: relocatedPath))
+        #expect(vm.sources.first(where: { $0.id == txtDetail.source.id })?.source.filePath == relocatedPath)
+        #expect(vm.sources.first(where: { $0.id == txtDetail.source.id })?.source.title == "sample3.txt")
+
+        // 2. Move readme.md -> openLocalFile and revealLocalFileInFinder auto-heal via bookmark and invoke callbacks
+        try FileManager.default.moveItem(at: mdURL, to: movedMdURL)
+        let movedMdPath = movedMdURL.resolvingSymlinksInPath().path(percentEncoded: false)
+
+        vm.openLocalFile(for: mdDetail.source.id)
+        #expect(openedURLs == [URL(fileURLWithPath: movedMdPath, isDirectory: false)])
+        #expect(vm.localFileStatus(for: mdDetail.source.id) == .available(path: movedMdPath))
+        #expect(vm.sources.first(where: { $0.id == mdDetail.source.id })?.source.filePath == movedMdPath)
+        #expect(vm.sources.first(where: { $0.id == mdDetail.source.id })?.source.title == "readme.md")
+
+        let movedAgainMdURL = dir.appendingPathComponent("final.md", isDirectory: false)
+        try FileManager.default.moveItem(at: movedMdURL, to: movedAgainMdURL)
+        let movedAgainMdPath = movedAgainMdURL.resolvingSymlinksInPath().path(percentEncoded: false)
+
+        vm.revealLocalFileInFinder(for: mdDetail.source.id)
+        #expect(revealedURLs == [URL(fileURLWithPath: movedAgainMdPath, isDirectory: false)])
+        #expect(vm.localFileStatus(for: mdDetail.source.id) == .available(path: movedAgainMdPath))
+        #expect(vm.sources.first(where: { $0.id == mdDetail.source.id })?.source.filePath == movedAgainMdPath)
+    }
+
+    @Test("LibraryFilePanels configures PDF-only vs unrestricted local file filters and localized titles")
+    func libraryFilePanelsAllowedContentTypesAndTitles() {
+        #expect(LibraryFilePanels.allowedContentTypes(restrictToPDF: true) == [.pdf])
+        #expect(LibraryFilePanels.allowedContentTypes(restrictToPDF: false).isEmpty)
+
+        #expect(LibraryFilePanels.panelTitle(restrictToPDF: true, language: .en) == "Choose Local PDF File")
+        #expect(LibraryFilePanels.panelTitle(restrictToPDF: false, language: .en) == "Choose Local File")
+        #expect(LibraryFilePanels.panelTitle(restrictToPDF: false, language: .zhHans) == "选择本地文件")
+        #expect(LibraryFilePanels.panelTitle(restrictToPDF: false, language: .zhHant) == "選擇本機檔案")
     }
 }

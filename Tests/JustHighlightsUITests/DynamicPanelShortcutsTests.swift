@@ -394,7 +394,7 @@ struct DynamicPanelShortcutsTests {
             let customToastView = ToastSavedView(
                 quote: detail.highlight.quote,
                 sourceTitle: detail.source.title,
-                sourceKind: detail.source.kind,
+                sourceDisplayCategory: detail.source.displayCategory,
                 shortcutText: store.displayString(for: .captureSilent),
                 onOpen: {},
                 onAnnotate: {},
@@ -465,7 +465,7 @@ struct DynamicPanelShortcutsTests {
             let clearedToastView = ToastSavedView(
                 quote: detail.highlight.quote,
                 sourceTitle: detail.source.title,
-                sourceKind: detail.source.kind,
+                sourceDisplayCategory: detail.source.displayCategory,
                 shortcutText: store.displayString(for: .captureSilent),
                 onOpen: {},
                 onAnnotate: {},

@@ -101,7 +101,7 @@ public struct QuickEditHighlightSheet: View {
                 .fill(SageColors.primary)
                 .frame(width: 32, height: 32)
                 .overlay {
-                    Image(systemName: detail.source.kind.sidebarSymbolName)
+                    Image(systemName: detail.source.displaySymbolName)
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(SageColors.onPrimary)
                 }

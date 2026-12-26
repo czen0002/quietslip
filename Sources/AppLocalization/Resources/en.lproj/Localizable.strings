@@ -326,6 +326,7 @@
 "panels.export_selected.message_other" = "Choose a folder to save %d Markdown files.";
 "panels.export_directory.prompt" = "Export Here";
 "panels.choose_pdf.title" = "Choose Local PDF File";
+"panels.choose_local_file.title" = "Choose Local File";
 "panels.choose_pdf.prompt" = "Choose";
 
 /* Storage Errors */

@@ -667,7 +667,7 @@ public struct HighlightInspectorView: View {
 
         return VStack(alignment: .leading, spacing: SageSpacing.gutterMD) {
             HStack(spacing: SageSpacing.gutterSM) {
-                Image(systemName: source.kind.sidebarSymbolName)
+                Image(systemName: source.displaySymbolName)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(SageColors.primary)
                     .fixedSize()
@@ -796,7 +796,10 @@ public struct HighlightInspectorView: View {
 
                             Button {
                                 guard flushPendingEdits() else { return }
-                                if let chosenURL = LibraryFilePanels.choosePDFFile(initialPath: lastKnownPath) {
+                                if let chosenURL = LibraryFilePanels.chooseLocalFile(
+                                    initialPath: lastKnownPath,
+                                    restrictToPDF: source.kind == .pdf
+                                ) {
                                     vm.relocateSourceFile(id: source.id, to: chosenURL)
                                 }
                             } label: {
@@ -855,7 +858,10 @@ public struct HighlightInspectorView: View {
                         } else if !hasPath && source.kind == .pdf {
                             Button {
                                 guard flushPendingEdits() else { return }
-                                if let chosenURL = LibraryFilePanels.choosePDFFile(initialPath: nil) {
+                                if let chosenURL = LibraryFilePanels.chooseLocalFile(
+                                    initialPath: nil,
+                                    restrictToPDF: true
+                                ) {
                                     vm.relocateSourceFile(id: source.id, to: chosenURL)
                                 }
                             } label: {

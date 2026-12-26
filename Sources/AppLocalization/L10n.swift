@@ -1309,6 +1309,10 @@ public enum L10n {
             AppLocalization.string("panels.choose_pdf.title", language: language)
         }
 
+        public static func chooseLocalFileTitle(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("panels.choose_local_file.title", language: language)
+        }
+
         public static func choosePrompt(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("panels.choose_pdf.prompt", language: language)
         }

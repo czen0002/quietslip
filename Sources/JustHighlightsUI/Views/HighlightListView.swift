@@ -532,7 +532,7 @@ internal struct HighlightListCardView: View {
         VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
             HStack(spacing: SageSpacing.gutterSM) {
                 HStack(spacing: SageSpacing.gutterXS) {
-                    Image(systemName: detail.source.kind.sidebarSymbolName)
+                    Image(systemName: detail.source.displaySymbolName)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(sourceAccentColor)
                         .fixedSize()

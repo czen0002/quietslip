@@ -5,19 +5,6 @@ import CaptureEngine
 import CoreModel
 import SwiftUI
 
-internal extension SourceKind {
-    var panelIconName: String {
-        switch self {
-        case .web:
-            return "globe"
-        case .pdf:
-            return "doc.richtext"
-        case .app:
-            return "app.dashed"
-        }
-    }
-}
-
 internal final class NonActivatingToastPanel: NSPanel {
     init(contentRect: NSRect) {
         super.init(
@@ -95,7 +82,7 @@ public final class ToastPanelController {
         let content = ToastSavedView(
             quote: Self.collapsedPreview(detail.highlight.quote),
             sourceTitle: detail.source.title,
-            sourceKind: detail.source.kind,
+            sourceDisplayCategory: detail.source.displayCategory,
             shortcutText: shortcutText,
             onOpen: { [weak self] in
                 self?.performOpenAction()
@@ -303,7 +290,7 @@ private struct ToastCardButtonStyle: ButtonStyle {
 internal struct ToastSavedView: View {
     let quote: String
     let sourceTitle: String
-    let sourceKind: SourceKind
+    let sourceDisplayCategory: SourceDisplayCategory
     let shortcutText: String?
     let onOpen: () -> Void
     let onAnnotate: () -> Void
@@ -378,7 +365,7 @@ internal struct ToastSavedView: View {
                 .multilineTextAlignment(.leading)
 
             HStack(spacing: SageSpacing.gutterXS) {
-                Image(systemName: sourceKind.panelIconName)
+                Image(systemName: sourceDisplayCategory.symbolName)
                     .font(.system(size: 13))
                     .foregroundStyle(SageColors.onSurfaceVariant)
 

@@ -87,6 +87,31 @@ extension SourceKind {
     }
 }
 
+extension SourceDisplayCategory {
+    var symbolName: String {
+        switch self {
+        case .web:
+            return "globe"
+        case .document:
+            return "doc.text"
+        case .app:
+            return "app"
+        }
+    }
+}
+
+extension Source {
+    var displaySymbolName: String {
+        displayCategory.symbolName
+    }
+}
+
+extension CapturedSource {
+    var displaySymbolName: String {
+        displayCategory.symbolName
+    }
+}
+
 @MainActor
 public final class LibraryViewModel: ObservableObject {
     @Published public var filter: HighlightFilter = .all
@@ -1015,17 +1040,31 @@ enum LibraryFilePanels {
         return parentDir
     }
 
-    static func choosePDFFile(initialPath: String?) -> URL? {
+    static func allowedContentTypes(restrictToPDF: Bool) -> [UTType] {
+        restrictToPDF ? [.pdf] : []
+    }
+
+    static func panelTitle(restrictToPDF: Bool, language: ResolvedLanguage? = nil) -> String {
+        restrictToPDF
+            ? L10n.Panels.choosePDFTitle(language: language)
+            : L10n.Panels.chooseLocalFileTitle(language: language)
+    }
+
+    static func chooseLocalFile(initialPath: String?, restrictToPDF: Bool) -> URL? {
         let panel = NSOpenPanel()
-        panel.title = L10n.Panels.choosePDFTitle()
+        panel.title = panelTitle(restrictToPDF: restrictToPDF)
         panel.prompt = L10n.Panels.choosePrompt()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.pdf]
+        panel.allowedContentTypes = allowedContentTypes(restrictToPDF: restrictToPDF)
         if let directoryURL = initialDirectoryURL(for: initialPath) {
             panel.directoryURL = directoryURL
         }
         return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func choosePDFFile(initialPath: String?) -> URL? {
+        chooseLocalFile(initialPath: initialPath, restrictToPDF: true)
     }
 }

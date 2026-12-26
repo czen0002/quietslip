@@ -326,6 +326,7 @@
 "panels.export_selected.message_other" = "请选择用于保存 %d 个 Markdown 文件的文件夹";
 "panels.export_directory.prompt" = "导出到此处";
 "panels.choose_pdf.title" = "选择本地 PDF 文件";
+"panels.choose_local_file.title" = "选择本地文件";
 "panels.choose_pdf.prompt" = "选择";
 
 /* 存储错误 */

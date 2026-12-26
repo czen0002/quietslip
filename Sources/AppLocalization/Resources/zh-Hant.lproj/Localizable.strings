@@ -326,6 +326,7 @@
 "panels.export_selected.message_other" = "請選擇用於儲存 %d 個 Markdown 檔案的資料夾";
 "panels.export_directory.prompt" = "匯出到此處";
 "panels.choose_pdf.title" = "選擇本機 PDF 檔案";
+"panels.choose_local_file.title" = "選擇本機檔案";
 "panels.choose_pdf.prompt" = "選擇";
 
 /* 儲存錯誤 */
