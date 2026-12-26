@@ -1,6 +1,16 @@
 import ApplicationServices
 import Foundation
 
+public struct BrowserAXPageInfo: Equatable, Sendable {
+    public let url: String?
+    public let title: String?
+
+    public init(url: String?, title: String?) {
+        self.url = url
+        self.title = title
+    }
+}
+
 public protocol AccessibilityClient: Sendable {
     func isTrusted() -> Bool
     func requestTrustPrompt() -> Bool
@@ -8,12 +18,21 @@ public protocol AccessibilityClient: Sendable {
     func focusedWindowTitle(pid: pid_t) -> String?
     func focusedWindowDocumentPath(pid: pid_t) -> String?
     func firefoxAddressBarURL(pid: pid_t) -> String?
+    func browserAXPageInfo(pid: pid_t) -> BrowserAXPageInfo
+}
+
+public extension AccessibilityClient {
+    func browserAXPageInfo(pid: pid_t) -> BrowserAXPageInfo {
+        let url = firefoxAddressBarURL(pid: pid)
+            .flatMap { LiveAccessibilityClient.extractBrowserURL(from: $0) }
+        return BrowserAXPageInfo(url: url, title: nil)
+    }
 }
 
 public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
-    private static let firefoxMaxParentSteps = 40
-    private static let firefoxMaxWalkDepth = 12
-    private static let firefoxMaxVisitedNodes = 600
+    private static let browserMaxParentSteps = 40
+    private static let browserMaxWalkDepth = 12
+    private static let browserMaxVisitedNodes = 600
 
     public init() {}
 
@@ -59,35 +78,40 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
 
         for window in candidateWindows {
             if let rawDocument = urlAttribute(kAXDocumentAttribute, on: window),
-               let decoded = Self.decodeDocumentPath(rawDocument) {
-                return decoded
+               let decoded = Self.decodeDocumentPath(rawDocument),
+               let validated = Self.validateDocumentPath(decoded) {
+                return validated
             }
         }
         return nil
     }
 
     public func firefoxAddressBarURL(pid: pid_t) -> String? {
+        browserAXPageInfo(pid: pid).url
+    }
+
+    public func browserAXPageInfo(pid: pid_t) -> BrowserAXPageInfo {
         let appElement = AXUIElementCreateApplication(pid)
 
-        // Path 1 (Primary): Walk up from the focused AX element to the enclosing AXWebArea and read AXURL.
-        if let webAreaURL = firefoxWebAreaURLFromFocusedElement(appElement: appElement) {
-            return webAreaURL
+        // Path 1 (Primary): Walk up from the focused AX element to the enclosing AXWebArea and read AXURL + AXTitle.
+        if let webAreaPageInfo = webAreaPageInfoFromFocusedElement(appElement: appElement) {
+            return webAreaPageInfo
         }
 
         // Path 2 (Fallback): Window BFS inspecting AXToolbar/address bar and top-level AXWebArea nodes
         // without descending into web page DOM subtrees.
-        return firefoxURLFromWindowBFS(appElement: appElement)
+        return pageInfoFromWindowBFS(appElement: appElement)
     }
 
-    private func firefoxWebAreaURLFromFocusedElement(appElement: AXUIElement) -> String? {
+    private func webAreaPageInfoFromFocusedElement(appElement: AXUIElement) -> BrowserAXPageInfo? {
         guard var current = elementAttribute(kAXFocusedUIElementAttribute, on: appElement) else {
             return nil
         }
 
         var seen: [AXUIElement] = []
-        seen.reserveCapacity(Self.firefoxMaxParentSteps)
+        seen.reserveCapacity(Self.browserMaxParentSteps)
 
-        for _ in 0..<Self.firefoxMaxParentSteps {
+        for _ in 0..<Self.browserMaxParentSteps {
             if seen.contains(where: { CFEqual($0, current) }) {
                 break
             }
@@ -96,7 +120,8 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
             if stringAttribute(kAXRoleAttribute, on: current) == "AXWebArea",
                let rawURL = urlAttribute(kAXURLAttribute, on: current),
                let url = Self.extractHTTPURL(from: rawURL) {
-                return url
+                let title = nonEmptyStringAttribute(kAXTitleAttribute, on: current)
+                return BrowserAXPageInfo(url: url, title: title)
             }
 
             guard let parent = elementAttribute(kAXParentAttribute, on: current) else {
@@ -108,8 +133,10 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
         return nil
     }
 
-    private func firefoxURLFromWindowBFS(appElement: AXUIElement) -> String? {
-        let rootElement = elementAttribute(kAXFocusedWindowAttribute, on: appElement) ?? appElement
+    private func pageInfoFromWindowBFS(appElement: AXUIElement) -> BrowserAXPageInfo {
+        let rootElement = elementAttribute(kAXFocusedWindowAttribute, on: appElement)
+            ?? elementAttribute(kAXMainWindowAttribute, on: appElement)
+            ?? appElement
 
         typealias QueueNode = (element: AXUIElement, depth: Int, inToolbar: Bool, knownRole: String?)
         var priorityQueue: [QueueNode] = []
@@ -121,7 +148,7 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
         var visitedCount = 0
         var fallbackURL: String?
 
-        while visitedCount < Self.firefoxMaxVisitedNodes {
+        while visitedCount < Self.browserMaxVisitedNodes {
             let node: QueueNode
             if priorityCursor < priorityQueue.count {
                 node = priorityQueue[priorityCursor]
@@ -139,21 +166,22 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
             visitedCount += 1
             let role = node.knownRole ?? stringAttribute(kAXRoleAttribute, on: node.element)
 
-            // Read AXURL directly on AXWebArea, while NEVER descending into its DOM children.
+            // Read AXURL and AXTitle directly on AXWebArea, while NEVER descending into its DOM children.
             if role == "AXWebArea" {
                 if let rawURL = urlAttribute(kAXURLAttribute, on: node.element),
                    let url = Self.extractHTTPURL(from: rawURL) {
-                    return url
+                    let title = nonEmptyStringAttribute(kAXTitleAttribute, on: node.element)
+                    return BrowserAXPageInfo(url: url, title: title)
                 }
                 continue
             }
 
             if role == kAXTextFieldRole || role == kAXComboBoxRole {
-                let isURLBar = isFirefoxURLBar(node.element)
+                let isURLBar = isBrowserURLBar(node.element)
                 if let value = stringAttribute(kAXValueAttribute, on: node.element),
                    let url = Self.extractBrowserURL(from: value) {
                     if isURLBar || node.inToolbar {
-                        return url
+                        return BrowserAXPageInfo(url: url, title: nil)
                     }
                     if fallbackURL == nil {
                         fallbackURL = url
@@ -161,49 +189,49 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
                 }
             }
 
-            guard node.depth < Self.firefoxMaxWalkDepth else { continue }
-            if let role, Self.firefoxLeafRoles.contains(role) { continue }
+            guard node.depth < Self.browserMaxWalkDepth else { continue }
+            if let role, Self.browserLeafRoles.contains(role) { continue }
 
             let nextInToolbar = node.inToolbar || role == kAXToolbarRole
             let isInTabGroup = role == kAXTabGroupRole
             for child in children(of: node.element) {
                 if isInTabGroup {
-                    if deferredQueue.count < Self.firefoxMaxVisitedNodes {
+                    if deferredQueue.count < Self.browserMaxVisitedNodes {
                         deferredQueue.append((child, node.depth + 1, false, nil))
                     }
                 } else if nextInToolbar {
                     // Defer AXTabGroup so many open tabs never starve the navigation toolbar or content area.
                     let childRole = stringAttribute(kAXRoleAttribute, on: child)
                     if childRole == kAXTabGroupRole {
-                        if deferredQueue.count < Self.firefoxMaxVisitedNodes {
+                        if deferredQueue.count < Self.browserMaxVisitedNodes {
                             deferredQueue.append((child, node.depth + 1, false, childRole))
                         }
-                    } else if priorityQueue.count < Self.firefoxMaxVisitedNodes {
+                    } else if priorityQueue.count < Self.browserMaxVisitedNodes {
                         priorityQueue.append((child, node.depth + 1, true, childRole))
                     }
                 } else if node.depth <= 3 {
                     let childRole = stringAttribute(kAXRoleAttribute, on: child)
                     if childRole == kAXToolbarRole || childRole == "AXWebArea" {
-                        if priorityQueue.count < Self.firefoxMaxVisitedNodes {
+                        if priorityQueue.count < Self.browserMaxVisitedNodes {
                             priorityQueue.append((child, node.depth + 1, childRole == kAXToolbarRole, childRole))
                         }
                     } else if childRole == kAXTabGroupRole {
-                        if deferredQueue.count < Self.firefoxMaxVisitedNodes {
+                        if deferredQueue.count < Self.browserMaxVisitedNodes {
                             deferredQueue.append((child, node.depth + 1, false, childRole))
                         }
-                    } else if normalQueue.count < Self.firefoxMaxVisitedNodes {
+                    } else if normalQueue.count < Self.browserMaxVisitedNodes {
                         normalQueue.append((child, node.depth + 1, false, childRole))
                     }
-                } else if normalQueue.count < Self.firefoxMaxVisitedNodes {
+                } else if normalQueue.count < Self.browserMaxVisitedNodes {
                     normalQueue.append((child, node.depth + 1, false, nil))
                 }
             }
         }
 
-        return fallbackURL
+        return BrowserAXPageInfo(url: fallbackURL, title: nil)
     }
 
-    private static let firefoxLeafRoles: Set<String> = [
+    private static let browserLeafRoles: Set<String> = [
         kAXStaticTextRole,
         kAXImageRole,
         kAXButtonRole,
@@ -212,16 +240,48 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
         kAXMenuItemRole
     ]
 
-    private func isFirefoxURLBar(_ element: AXUIElement) -> Bool {
-        if let domID = stringAttribute("AXDOMIdentifier", on: element),
-           domID == "urlbar-input" {
+    private static let browserURLBarKeywords: [String] = [
+        "address and search",
+        "address bar",
+        "location",
+        "omnibox",
+        "地址",
+        "網址"
+    ]
+
+    private func isBrowserURLBar(_ element: AXUIElement) -> Bool {
+        if let domID = stringAttribute("AXDOMIdentifier", on: element)?.lowercased(),
+           domID == "urlbar-input" || domID.contains("urlbar") {
             return true
         }
-        if let identifier = stringAttribute(kAXIdentifierAttribute, on: element),
-           identifier.lowercased().contains("urlbar") {
+        if let identifier = stringAttribute(kAXIdentifierAttribute, on: element)?.lowercased(),
+           identifier.contains("urlbar") || identifier == "web_browser_address_and_search_field" {
             return true
+        }
+
+        let descriptiveAttributes = [
+            kAXDescriptionAttribute,
+            kAXTitleAttribute,
+            kAXPlaceholderValueAttribute
+        ]
+        for attribute in descriptiveAttributes {
+            if let value = stringAttribute(attribute, on: element)?.lowercased(),
+               Self.browserURLBarKeywords.contains(where: { value.contains($0) }) {
+                return true
+            }
         }
         return false
+    }
+
+    internal static func validateDocumentPath(_ path: String) -> String? {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: trimmed, isDirectory: &isDirectory),
+           isDirectory.boolValue {
+            return nil
+        }
+        return trimmed
     }
 
     internal static func decodeDocumentPath(_ raw: String) -> String? {
@@ -401,6 +461,14 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
         let status = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
         guard status == .success else { return nil }
         return value as? String
+    }
+
+    private func nonEmptyStringAttribute(_ attribute: String, on element: AXUIElement) -> String? {
+        guard let raw = stringAttribute(attribute, on: element) else {
+            return nil
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func urlAttribute(_ attribute: String, on element: AXUIElement) -> String? {

@@ -95,7 +95,11 @@ struct SourceResolverTests {
     @Test("PDF adapter reads AXDocument path and cleans trailing app name suffix")
     func pdfAdapter() {
         let ax = StubAX(windowTitle: "DDIA.pdf - PDF Expert", docPath: "/Users/czen/Books/DDIA.pdf", firefoxURL: nil)
-        let resolver = SourceResolver.makeDefault(ax: ax, scriptRunner: StubScript(output: nil))
+        let resolver = SourceResolver.makeDefault(
+            ax: ax,
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
+        )
         let res = resolver.resolve(app: FrontmostAppInfo(pid: 3, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac"))
         #expect(res.kind == .pdf)
         #expect(res.title == "DDIA.pdf")
@@ -107,7 +111,11 @@ struct SourceResolverTests {
     @Test("Generic fallback adapter handles unknown apps with window title or app name")
     func genericFallback() {
         let ax = StubAX(windowTitle: nil, docPath: nil, firefoxURL: nil)
-        let resolver = SourceResolver.makeDefault(ax: ax, scriptRunner: StubScript(output: nil))
+        let resolver = SourceResolver.makeDefault(
+            ax: ax,
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
+        )
         let res = resolver.resolve(app: FrontmostAppInfo(pid: 9, name: "Kindle", bundleID: "com.amazon.Kindle"))
         #expect(res.kind == .app)
         #expect(res.title == "Kindle")
@@ -315,7 +323,11 @@ struct SourceResolverTests {
                 docPath: "/Users/czen/Papers/Paper \(index).pdf",
                 firefoxURL: nil
             )
-            let resolver = SourceResolver.makeDefault(ax: axWithDoc, scriptRunner: StubScript(output: nil))
+            let resolver = SourceResolver.makeDefault(
+                ax: axWithDoc,
+                scriptRunner: StubScript(output: nil),
+                browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
+            )
             let res = resolver.resolve(app: FrontmostAppInfo(pid: pid_t(30 + index), name: reader.name, bundleID: reader.bundleID))
             #expect(res.kind == .pdf)
             #expect(res.title == "Paper \(index).pdf")
@@ -325,7 +337,11 @@ struct SourceResolverTests {
 
         // Missing AXDocument falls back to app-scoped canonical key.
         let axNoDoc = StubAX(windowTitle: "Unsaved Draft.pdf - Preview", docPath: nil, firefoxURL: nil)
-        let noDocResolver = SourceResolver.makeDefault(ax: axNoDoc, scriptRunner: StubScript(output: nil))
+        let noDocResolver = SourceResolver.makeDefault(
+            ax: axNoDoc,
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
+        )
         let noDoc = noDocResolver.resolve(app: FrontmostAppInfo(pid: 40, name: "Preview", bundleID: "com.apple.Preview"))
         #expect(noDoc.kind == .pdf)
         #expect(noDoc.title == "Unsaved Draft.pdf")
@@ -334,7 +350,11 @@ struct SourceResolverTests {
 
         // Missing window title with valid AXDocument falls back to file basename.
         let axNoTitle = StubAX(windowTitle: nil, docPath: "/Users/czen/Papers/Attention.pdf", firefoxURL: nil)
-        let noTitleResolver = SourceResolver.makeDefault(ax: axNoTitle, scriptRunner: StubScript(output: nil))
+        let noTitleResolver = SourceResolver.makeDefault(
+            ax: axNoTitle,
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
+        )
         let noTitle = noTitleResolver.resolve(app: FrontmostAppInfo(pid: 41, name: "Preview", bundleID: "com.apple.Preview"))
         #expect(noTitle.kind == .pdf)
         #expect(noTitle.title == "Attention.pdf")
@@ -343,9 +363,11 @@ struct SourceResolverTests {
 
     @Test("Title cleaning handles em-dash, en-dash, hyphen, whitespace, suffix-only titles, and unrelated dashes")
     func titleCleaningEdgeCases() {
+        let emptyRegistry = StubBrowserAppRegistry(bundleIDs: [])
         let resolverUnrelated = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "Chapter 1 - Overview", docPath: nil, firefoxURL: nil),
-            scriptRunner: StubScript(output: nil)
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: emptyRegistry
         )
         let unrelated = resolverUnrelated.resolve(app: FrontmostAppInfo(pid: 50, name: "Books", bundleID: "com.apple.iBooksX"))
         #expect(unrelated.title == "Chapter 1 - Overview")
@@ -353,21 +375,24 @@ struct SourceResolverTests {
 
         let resolverSuffixOnly = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "   - Notes  ", docPath: nil, firefoxURL: nil),
-            scriptRunner: StubScript(output: nil)
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: emptyRegistry
         )
         let suffixOnly = resolverSuffixOnly.resolve(app: FrontmostAppInfo(pid: 51, name: "Notes", bundleID: "com.apple.Notes"))
         #expect(suffixOnly.title == "Notes")
 
         let resolverEmDash = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "  Design Doc  — Notes  ", docPath: nil, firefoxURL: nil),
-            scriptRunner: StubScript(output: nil)
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: emptyRegistry
         )
         let emDash = resolverEmDash.resolve(app: FrontmostAppInfo(pid: 52, name: "Notes", bundleID: "com.apple.Notes"))
         #expect(emDash.title == "Design Doc")
 
         let resolverEnDash = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "Roadmap – Notes", docPath: nil, firefoxURL: nil),
-            scriptRunner: StubScript(output: nil)
+            scriptRunner: StubScript(output: nil),
+            browserRegistry: emptyRegistry
         )
         let enDash = resolverEnDash.resolve(app: FrontmostAppInfo(pid: 53, name: "Notes", bundleID: "com.apple.Notes"))
         #expect(enDash.title == "Roadmap")
@@ -385,7 +410,8 @@ struct SourceResolverTests {
         let resolver = SourceResolver.makeDefault(
             ax: ax,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: inspector
+            openFileInspector: inspector,
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
         )
 
         let res = resolver.resolve(
@@ -407,11 +433,13 @@ struct SourceResolverTests {
         ]
 
         // Exact stem match (window title omits .pdf)
+        let emptyRegistry = StubBrowserAppRegistry(bundleIDs: [])
         let axStem = StubAX(windowTitle: "Operating Systems - PDF Expert", docPath: nil, firefoxURL: nil)
         let resolverStem = SourceResolver.makeDefault(
             ax: axStem,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: RecordingOpenFileInspector(paths: candidates)
+            openFileInspector: RecordingOpenFileInspector(paths: candidates),
+            browserRegistry: emptyRegistry
         )
         let stemRes = resolverStem.resolve(
             app: FrontmostAppInfo(pid: 402, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac")
@@ -425,7 +453,8 @@ struct SourceResolverTests {
         let resolverFile = SourceResolver.makeDefault(
             ax: axFile,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: RecordingOpenFileInspector(paths: candidates)
+            openFileInspector: RecordingOpenFileInspector(paths: candidates),
+            browserRegistry: emptyRegistry
         )
         let fileRes = resolverFile.resolve(
             app: FrontmostAppInfo(pid: 403, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac")
@@ -523,7 +552,8 @@ struct SourceResolverTests {
         let resolver = SourceResolver.makeDefault(
             ax: axExact,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: RecordingOpenFileInspector(paths: candidates)
+            openFileInspector: RecordingOpenFileInspector(paths: candidates),
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
         )
         let res = resolver.resolve(
             app: FrontmostAppInfo(pid: 404, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac")
@@ -546,12 +576,15 @@ struct SourceResolverTests {
     func pdfSingleOpenFallbackWithMetadataOrMissingTitle() {
         let singlePath = "/Users/czen/Papers/1706.03762v7.pdf"
 
+        let emptyRegistry = StubBrowserAppRegistry(bundleIDs: [])
+
         // Internal PDF metadata title that doesn't match filename
         let axMetadata = StubAX(windowTitle: "Attention Is All You Need", docPath: nil, firefoxURL: nil)
         let metadataResolver = SourceResolver.makeDefault(
             ax: axMetadata,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: RecordingOpenFileInspector(paths: [singlePath])
+            openFileInspector: RecordingOpenFileInspector(paths: [singlePath]),
+            browserRegistry: emptyRegistry
         )
         let metaRes = metadataResolver.resolve(
             app: FrontmostAppInfo(pid: 405, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac")
@@ -565,7 +598,8 @@ struct SourceResolverTests {
         let nilResolver = SourceResolver.makeDefault(
             ax: axNil,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: RecordingOpenFileInspector(paths: [singlePath])
+            openFileInspector: RecordingOpenFileInspector(paths: [singlePath]),
+            browserRegistry: emptyRegistry
         )
         let nilRes = nilResolver.resolve(
             app: FrontmostAppInfo(pid: 406, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac")
@@ -579,7 +613,8 @@ struct SourceResolverTests {
         let appNameResolver = SourceResolver.makeDefault(
             ax: axAppNameOnly,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: RecordingOpenFileInspector(paths: [singlePath])
+            openFileInspector: RecordingOpenFileInspector(paths: [singlePath]),
+            browserRegistry: emptyRegistry
         )
         let appNameRes = appNameResolver.resolve(
             app: FrontmostAppInfo(pid: 407, name: "PDF Expert", bundleID: "com.readdle.PDFExpert-Mac")
@@ -645,7 +680,8 @@ struct SourceResolverTests {
         let resolver = SourceResolver.makeDefault(
             ax: ax,
             scriptRunner: StubScript(output: nil),
-            openFileInspector: inspector
+            openFileInspector: inspector,
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
         )
 
         let res = resolver.resolve(
@@ -676,6 +712,233 @@ struct SourceResolverTests {
         #expect(openPDFs.contains { ($0 as NSString).lastPathComponent == expectedFileName })
     }
 
+    @Test("Safari adapter prefers AX page info without invoking AppleScript")
+    func safariAdapterPrefersAXWithoutInvokingAppleScript() {
+        let ax = StubAX(
+            windowTitle: "Developing a major version update — Safari",
+            docPath: nil,
+            firefoxURL: nil,
+            browserPageInfo: BrowserAXPageInfo(
+                url: "https://go.dev/doc/modules/major-version",
+                title: "Developing a major version update"
+            )
+        )
+        let script = RecordingScript(output: "https://wrong.example.com/\nWrong Title")
+        let resolver = SourceResolver.makeDefault(ax: ax, scriptRunner: script)
+
+        let safari = resolver.resolve(app: FrontmostAppInfo(pid: 1001, name: "Safari", bundleID: "com.apple.Safari"))
+        #expect(safari.kind == .web)
+        #expect(safari.url == "https://go.dev/doc/modules/major-version")
+        #expect(safari.title == "Developing a major version update")
+        #expect(safari.appName == "Web Browser")
+        #expect(safari.canonicalKey == "web:https://go.dev/doc/modules/major-version")
+        #expect(script.callCount == 0)
+    }
+
+    @Test("Safari adapter falls back to AppleScript when AX has no URL and degrades cleanly when script fails")
+    func safariAdapterFallsBackToAppleScriptWhenAXHasNoURL() {
+        let ax = StubAX(
+            windowTitle: "Swift Evolution — Safari",
+            docPath: nil,
+            firefoxURL: nil,
+            browserPageInfo: BrowserAXPageInfo(url: nil, title: nil)
+        )
+        let okScript = RecordingScript(output: "https://swift.org/evolution/?ref=hn#proposals\nSwift Evolution Proposals")
+        let resolver = SourceResolver.makeDefault(ax: ax, scriptRunner: okScript)
+
+        let safari = resolver.resolve(app: FrontmostAppInfo(pid: 1002, name: "Safari", bundleID: "com.apple.Safari"))
+        #expect(okScript.callCount == 1)
+        #expect(safari.kind == .web)
+        #expect(safari.url == "https://swift.org/evolution/?ref=hn#proposals")
+        #expect(safari.title == "Swift Evolution Proposals")
+        #expect(safari.canonicalKey == "web:https://swift.org/evolution/")
+
+        let deniedScript = RecordingScript(output: nil)
+        let deniedResolver = SourceResolver.makeDefault(ax: ax, scriptRunner: deniedScript)
+        let degraded = deniedResolver.resolve(app: FrontmostAppInfo(pid: 1002, name: "Safari", bundleID: "com.apple.Safari"))
+        #expect(deniedScript.callCount == 1)
+        #expect(degraded.kind == .web)
+        #expect(degraded.url == nil)
+        #expect(degraded.title == "Swift Evolution")
+        #expect(degraded.canonicalKey == "app:com.apple.Safari:Swift Evolution")
+    }
+
+    @Test("Chromium adapter falls back to AX and cleans profile suffix on script denial without overriding script success")
+    func chromiumAdapterFallsBackToAXAndCleansProfileSuffixOnScriptDenial() {
+        let ax = StubAX(
+            windowTitle: "Developing a major version update - The Go Programming Language - Google Chrome – czen0002",
+            docPath: nil,
+            firefoxURL: nil,
+            browserPageInfo: BrowserAXPageInfo(
+                url: "https://go.dev/doc/modules/major-version",
+                title: nil
+            )
+        )
+        let deniedResolver = SourceResolver.makeDefault(ax: ax, scriptRunner: StubScript(output: nil))
+        let fallback = deniedResolver.resolve(
+            app: FrontmostAppInfo(pid: 1003, name: "Google Chrome", bundleID: "com.google.Chrome")
+        )
+        #expect(fallback.kind == .web)
+        #expect(fallback.url == "https://go.dev/doc/modules/major-version")
+        #expect(fallback.title == "Developing a major version update - The Go Programming Language")
+        #expect(fallback.canonicalKey == "web:https://go.dev/doc/modules/major-version")
+
+        let okScript = StubScript(output: "https://script.example.com/guide?utm_source=test\nScript Authoritative Title")
+        let okResolver = SourceResolver.makeDefault(ax: ax, scriptRunner: okScript)
+        let authoritative = okResolver.resolve(
+            app: FrontmostAppInfo(pid: 1003, name: "Google Chrome", bundleID: "com.google.Chrome")
+        )
+        #expect(authoritative.kind == .web)
+        #expect(authoritative.url == "https://script.example.com/guide?utm_source=test")
+        #expect(authoritative.title == "Script Authoritative Title")
+        #expect(authoritative.canonicalKey == "web:https://script.example.com/guide")
+    }
+
+    @Test("Generic browser adapter handles unlisted browser with URL and falls through without URL")
+    func genericBrowserAdapterHandlesUnlistedBrowserWithURLAndFallsThroughWithoutURL() {
+        let registry = StubBrowserAppRegistry(bundleIDs: [
+            "app.zen-browser.zen",
+            "com.sindresorhus.Velja"
+        ])
+
+        let zenAX = StubAX(
+            windowTitle: "Zen Article — Zen Browser",
+            docPath: nil,
+            firefoxURL: nil,
+            browserPageInfo: BrowserAXPageInfo(
+                url: "https://example.com/article?utm_source=x",
+                title: "Zen Article"
+            )
+        )
+        let zenScript = RecordingScript(output: "https://should-not-run.example.com\nNope")
+        let zenResolver = SourceResolver.makeDefault(
+            ax: zenAX,
+            scriptRunner: zenScript,
+            browserRegistry: registry
+        )
+        let zen = zenResolver.resolve(
+            app: FrontmostAppInfo(pid: 1004, name: "Zen Browser", bundleID: "app.zen-browser.zen")
+        )
+        #expect(zen.kind == .web)
+        #expect(zen.appName == "Web Browser")
+        #expect(zen.url == "https://example.com/article?utm_source=x")
+        #expect(zen.title == "Zen Article")
+        #expect(zen.canonicalKey == "web:https://example.com/article")
+        #expect(zenScript.callCount == 0)
+
+        let veljaAX = StubAX(
+            windowTitle: "Preferences — Velja",
+            docPath: nil,
+            firefoxURL: nil,
+            browserPageInfo: BrowserAXPageInfo(url: nil, title: nil)
+        )
+        let veljaScript = RecordingScript(output: nil)
+        let veljaApp = FrontmostAppInfo(pid: 1005, name: "Velja", bundleID: "com.sindresorhus.Velja")
+
+        let directGeneric = GenericBrowserAdapter(registry: registry)
+        #expect(directGeneric.resolveIfApplicable(app: veljaApp, ax: veljaAX, scriptRunner: veljaScript) == nil)
+
+        let veljaResolver = SourceResolver.makeDefault(
+            ax: veljaAX,
+            scriptRunner: veljaScript,
+            browserRegistry: registry
+        )
+        let velja = veljaResolver.resolve(app: veljaApp)
+        #expect(velja.kind == .app)
+        #expect(velja.appName == "Velja")
+        #expect(velja.title == "Preferences")
+        #expect(velja.url == nil)
+        #expect(veljaScript.callCount == 0)
+    }
+
+    @Test("Title cleaning handles prefix app names, versioned suffixes, and browser-gated profile suffixes")
+    func titleCleaningHandlesPrefixVersionSuffixAndBrowserGatedProfileSuffix() {
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Readest - 血月",
+                strippingAppNames: ["Readest"]
+            ) == "血月"
+        )
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Readest — Chapter 1",
+                strippingAppNames: ["Readest"]
+            ) == "Chapter 1"
+        )
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Timeouts, retries and backoff with jitter - my-wiki - Obsidian 1.16.2",
+                strippingAppNames: ["Obsidian"]
+            ) == "Timeouts, retries and backoff with jitter - my-wiki"
+        )
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Note — App v2.0.1-beta.1",
+                strippingAppNames: ["App"]
+            ) == "Note"
+        )
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Docs - Google Chrome – czen0002",
+                strippingAppNames: ["Google Chrome"],
+                stripProfileSuffix: true
+            ) == "Docs"
+        )
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Meeting - Notes - Draft",
+                strippingAppNames: ["Notes"]
+            ) == "Meeting - Notes - Draft"
+        )
+        #expect(
+            SourceAdapterUtilities.cleanWindowTitleOptional(
+                "Meeting - Notes - Draft",
+                strippingAppNames: ["Notes"],
+                stripProfileSuffix: false
+            ) == "Meeting - Notes - Draft"
+        )
+    }
+
+    @Test("LiveAccessibilityClient.validateDocumentPath rejects directories and allows regular files")
+    func validateDocumentPathRejectsDirectoriesAndAllowsFiles() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JustHighlightsDirCheck-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        #expect(LiveAccessibilityClient.validateDocumentPath(tempDir.path) == nil)
+
+        let tempFile = tempDir.appendingPathComponent("sample.txt")
+        try Data("hello".utf8).write(to: tempFile)
+        #expect(LiveAccessibilityClient.validateDocumentPath(tempFile.path) == tempFile.path)
+    }
+
+    @Test("LiveBrowserAppRegistry caches provider results within TTL and discovers HTTPS handlers safely")
+    func liveBrowserAppRegistryCachesAndDiscoversHTTPSHandlers() {
+        let calls = OSAllocatedUnfairLock<Int>(initialState: 0)
+        let registry = LiveBrowserAppRegistry(refreshInterval: 30) {
+            calls.withLock { $0 += 1 }
+            return ["app.zen-browser.zen"]
+        }
+
+        #expect(registry.isBrowser(bundleID: "app.zen-browser.zen"))
+        #expect(!registry.isBrowser(bundleID: "com.apple.Notes"))
+        #expect(!registry.isBrowser(bundleID: "   "))
+        #expect(calls.withLock { $0 } == 1)
+
+        let zeroTTLCalls = OSAllocatedUnfairLock<Int>(initialState: 0)
+        let uncachedRegistry = LiveBrowserAppRegistry(refreshInterval: 0) {
+            zeroTTLCalls.withLock { $0 += 1 }
+            return ["app.zen-browser.zen"]
+        }
+        #expect(uncachedRegistry.isBrowser(bundleID: "app.zen-browser.zen"))
+        #expect(uncachedRegistry.isBrowser(bundleID: "app.zen-browser.zen"))
+        #expect(zeroTTLCalls.withLock { $0 } == 2)
+
+        // Smoke test live LaunchServices discovery via the shared registry.
+        _ = LiveBrowserAppRegistry.shared.isBrowser(bundleID: "com.apple.Safari")
+    }
+
     @Test("HotkeyService defines expected default shortcuts Option+Shift+H and Option+Shift+N")
     func hotkeyDefaultShortcuts() {
         #expect(
@@ -695,6 +958,19 @@ private struct StubAX: AccessibilityClient, Sendable {
     let windowTitle: String?
     let docPath: String?
     let firefoxURL: String?
+    let browserPageInfo: BrowserAXPageInfo?
+
+    init(
+        windowTitle: String?,
+        docPath: String?,
+        firefoxURL: String?,
+        browserPageInfo: BrowserAXPageInfo? = nil
+    ) {
+        self.windowTitle = windowTitle
+        self.docPath = docPath
+        self.firefoxURL = firefoxURL
+        self.browserPageInfo = browserPageInfo
+    }
 
     func isTrusted() -> Bool { true }
     func requestTrustPrompt() -> Bool { true }
@@ -702,6 +978,22 @@ private struct StubAX: AccessibilityClient, Sendable {
     func focusedWindowTitle(pid: pid_t) -> String? { windowTitle }
     func focusedWindowDocumentPath(pid: pid_t) -> String? { docPath }
     func firefoxAddressBarURL(pid: pid_t) -> String? { firefoxURL }
+
+    func browserAXPageInfo(pid: pid_t) -> BrowserAXPageInfo {
+        if let browserPageInfo {
+            return browserPageInfo
+        }
+        let url = firefoxURL.flatMap { LiveAccessibilityClient.extractBrowserURL(from: $0) }
+        return BrowserAXPageInfo(url: url, title: nil)
+    }
+}
+
+private struct StubBrowserAppRegistry: BrowserAppRegistry, Sendable {
+    let bundleIDs: Set<String>
+
+    func isBrowser(bundleID: String) -> Bool {
+        bundleIDs.contains(bundleID)
+    }
 }
 
 private struct StubScript: AppleScriptRunner, Sendable {
@@ -714,18 +1006,27 @@ private struct StubScript: AppleScriptRunner, Sendable {
 
 private final class RecordingScript: AppleScriptRunner, Sendable {
     private let output: String?
-    private let recorded = OSAllocatedUnfairLock<String?>(initialState: nil)
+    private let state = OSAllocatedUnfairLock<(lastScript: String?, callCount: Int)>(
+        initialState: (nil, 0)
+    )
 
     init(output: String?) {
         self.output = output
     }
 
     var lastScript: String? {
-        recorded.withLock { $0 }
+        state.withLock { $0.lastScript }
+    }
+
+    var callCount: Int {
+        state.withLock { $0.callCount }
     }
 
     func run(_ script: String) -> String? {
-        recorded.withLock { $0 = script }
+        state.withLock {
+            $0.lastScript = script
+            $0.callCount += 1
+        }
         return output
     }
 }

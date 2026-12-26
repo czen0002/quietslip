@@ -47,6 +47,21 @@ public protocol SourceAdapter: Sendable {
         ax: any AccessibilityClient,
         scriptRunner: any AppleScriptRunner
     ) -> CapturedSource
+    func resolveIfApplicable(
+        app: FrontmostAppInfo,
+        ax: any AccessibilityClient,
+        scriptRunner: any AppleScriptRunner
+    ) -> CapturedSource?
+}
+
+public extension SourceAdapter {
+    func resolveIfApplicable(
+        app: FrontmostAppInfo,
+        ax: any AccessibilityClient,
+        scriptRunner: any AppleScriptRunner
+    ) -> CapturedSource? {
+        resolve(app: app, ax: ax, scriptRunner: scriptRunner)
+    }
 }
 
 internal enum SourceAdapterUtilities {
@@ -78,14 +93,20 @@ internal enum SourceAdapterUtilities {
     static func cleanWindowTitle(
         _ rawTitle: String?,
         strippingAppNames appNames: [String],
+        stripProfileSuffix: Bool = false,
         fallback: String
     ) -> String {
-        cleanWindowTitleOptional(rawTitle, strippingAppNames: appNames) ?? fallback
+        cleanWindowTitleOptional(
+            rawTitle,
+            strippingAppNames: appNames,
+            stripProfileSuffix: stripProfileSuffix
+        ) ?? fallback
     }
 
     static func cleanWindowTitleOptional(
         _ rawTitle: String?,
-        strippingAppNames appNames: [String]
+        strippingAppNames appNames: [String],
+        stripProfileSuffix: Bool = false
     ) -> String? {
         guard let rawTitle else {
             return nil
@@ -112,20 +133,111 @@ internal enum SourceAdapterUtilities {
                     return nil
                 }
             }
+        }
+
+        // 1. Exact trailing suffix: "<title><sep><name>"
+        for name in uniqueNames {
             for separator in titleSeparators {
                 let suffix = "\(separator)\(name)"
                 if trimmed.hasSuffix(suffix) {
                     let stripped = String(trimmed.dropLast(suffix.count))
                         .trimmingCharacters(in: .whitespacesAndNewlines)
-                    if stripped.isEmpty || uniqueNames.contains(stripped) {
-                        return nil
+                    return validatedCleanedTitle(stripped, appNames: uniqueNames)
+                }
+            }
+        }
+
+        // 2. Versioned trailing suffix: "<title><sep><name> <version>"
+        for name in uniqueNames {
+            for separator in titleSeparators {
+                let marker = "\(separator)\(name) "
+                if let range = trimmed.range(of: marker, options: .backwards) {
+                    let versionCandidate = String(trimmed[range.upperBound...])
+                    if isVersionString(versionCandidate) {
+                        let stripped = String(trimmed[..<range.lowerBound])
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        return validatedCleanedTitle(stripped, appNames: uniqueNames)
                     }
-                    return stripped
+                }
+            }
+        }
+
+        // 3. Opt-in browser multi-profile suffix: "<title><sep1><name><sep2><profile>"
+        if stripProfileSuffix {
+            for name in uniqueNames {
+                for sep1 in titleSeparators {
+                    for sep2 in titleSeparators {
+                        let marker = "\(sep1)\(name)\(sep2)"
+                        if let range = trimmed.range(of: marker, options: .backwards) {
+                            let rawProfile = String(trimmed[range.upperBound...])
+                            let trimmedProfile = rawProfile.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !trimmedProfile.isEmpty,
+                               !titleSeparators.contains(where: { rawProfile.contains($0) }) {
+                                let stripped = String(trimmed[..<range.lowerBound])
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                return validatedCleanedTitle(stripped, appNames: uniqueNames)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Leading app name prefix: "<name><sep><rest>"
+        for name in uniqueNames {
+            for separator in titleSeparators {
+                let prefix = "\(name)\(separator)"
+                if trimmed.hasPrefix(prefix) {
+                    let stripped = String(trimmed.dropFirst(prefix.count))
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    return validatedCleanedTitle(stripped, appNames: uniqueNames)
                 }
             }
         }
 
         return trimmed
+    }
+
+    private static func validatedCleanedTitle(_ stripped: String, appNames: [String]) -> String? {
+        if stripped.isEmpty || appNames.contains(stripped) {
+            return nil
+        }
+        return stripped
+    }
+
+    /// Matches `^[vV]?[0-9]+(\.[0-9]+){1,3}(-[A-Za-z0-9.]+)?$`.
+    private static func isVersionString(_ raw: String) -> Bool {
+        guard !raw.isEmpty else { return false }
+        var slice = Substring(raw)
+        if let first = slice.first, first == "v" || first == "V" {
+            slice = slice.dropFirst()
+        }
+        guard !slice.isEmpty else { return false }
+
+        let numericPart: Substring
+        if let hyphenIndex = slice.firstIndex(of: "-") {
+            numericPart = slice[..<hyphenIndex]
+            let prerelease = slice[slice.index(after: hyphenIndex)...]
+            guard !prerelease.isEmpty,
+                  prerelease.unicodeScalars.allSatisfy({ scalar in
+                      (scalar.value >= 0x30 && scalar.value <= 0x39) // 0-9
+                          || (scalar.value >= 0x41 && scalar.value <= 0x5A) // A-Z
+                          || (scalar.value >= 0x61 && scalar.value <= 0x7A) // a-z
+                          || scalar.value == 0x2E // .
+                  }) else {
+                return false
+            }
+        } else {
+            numericPart = slice
+        }
+
+        let components = numericPart.split(separator: ".", omittingEmptySubsequences: false)
+        guard (2...4).contains(components.count) else {
+            return false
+        }
+        return components.allSatisfy { component in
+            !component.isEmpty && component.allSatisfy { $0.isASCII && $0.isNumber }
+        }
     }
 
     static func parseScriptURLAndTitle(_ rawOutput: String?) -> (url: String?, title: String?) {
