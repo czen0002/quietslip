@@ -53,7 +53,8 @@ struct AppLocalizationViewTests {
             language: appState.resolvedLanguage
         )
         #expect(zhHansStrings.contains("偏好设置"))
-        #expect(zhHansStrings.contains("返回资料库"))
+        #expect(!zhHansStrings.contains("返回资料库"))
+        #expect(!zhHansStrings.contains("Back to Library"))
         #expect(zhHansStrings.contains("通用与外观"))
         #expect(zhHansStrings.contains("界面语言"))
         #expect(zhHansStrings.contains("在 Finder 中显示"))
@@ -75,7 +76,7 @@ struct AppLocalizationViewTests {
             language: appState.resolvedLanguage
         )
         #expect(enStrings.contains("Settings"))
-        #expect(enStrings.contains("Back to Library"))
+        #expect(!enStrings.contains("Back to Library"))
         #expect(enStrings.contains("General & Appearance"))
         #expect(enStrings.contains("Language"))
         #expect(enStrings.contains("Reveal in Finder"))
@@ -98,7 +99,8 @@ struct AppLocalizationViewTests {
             language: appState.resolvedLanguage
         )
         #expect(zhHantStrings.contains("偏好設定"))
-        #expect(zhHantStrings.contains("返回資料庫"))
+        #expect(!zhHantStrings.contains("返回資料庫"))
+        #expect(!zhHantStrings.contains("Back to Library"))
         #expect(zhHantStrings.contains("一般與外觀"))
         #expect(zhHantStrings.contains("介面語言"))
         #expect(zhHantStrings.contains("在 Finder 中顯示"))

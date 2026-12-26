@@ -424,10 +424,6 @@ struct AppLocalizationTests {
         #expect(L10n.Settings.headerSubtitle(language: .zhHans) == "JustHighlights · 偏好设置")
         #expect(L10n.Settings.headerSubtitle(language: .zhHant) == "JustHighlights · 偏好設定")
 
-        #expect(L10n.Settings.backToLibrary(language: .en) == "Back to Library")
-        #expect(L10n.Settings.backToLibrary(language: .zhHans) == "返回资料库")
-        #expect(L10n.Settings.backToLibrary(language: .zhHant) == "返回資料庫")
-
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .en) == "Automatically unwrap hard line breaks and hyphenation from PDFs")
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .zhHans) == "自动合并 PDF 中的硬换行与断词连字符")
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .zhHant) == "自動合併 PDF 中的硬換行與斷詞連字號")

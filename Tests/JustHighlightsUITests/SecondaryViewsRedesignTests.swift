@@ -313,8 +313,8 @@ struct SecondaryViewsRedesignTests {
 
     // MARK: - SettingsView
 
-    @Test("SettingsView renders 600×580 Stitch header, 4 grouped sections, descriptions, storage path label, and Back to Library action across all languages")
-    func settingsViewRendersStitchHeaderSectionsAndBackToLibraryAction() throws {
+    @Test("SettingsView renders 600×580 Stitch header without Back to Library button, 4 grouped sections, descriptions, and storage path label across all languages")
+    func settingsViewRendersStitchHeaderAndSectionsWithoutBackToLibraryButton() throws {
         let previousLanguage = AppLocalization.activeLanguage
         let previousShortcutsCode = KeyboardShortcuts.localizationLanguageCode
         defer {
@@ -350,10 +350,12 @@ struct SecondaryViewsRedesignTests {
             )
 
             let rendered = collectSwiftUITextStrings(for: settingsView, language: lang)
-            // Custom Stitch header
+            // Custom Stitch header (no redundant Back to Library button)
             #expect(rendered.contains(L10n.Settings.headerTitle(language: lang)))
             #expect(rendered.contains(L10n.Settings.headerSubtitle(language: lang)))
-            #expect(rendered.contains(L10n.Settings.backToLibrary(language: lang)))
+            #expect(!rendered.contains("Back to Library"))
+            #expect(!rendered.contains("返回资料库"))
+            #expect(!rendered.contains("返回資料庫"))
             #expect(!rendered.contains("just-highlights"))
 
             // 4 grouped sections
@@ -387,12 +389,7 @@ struct SecondaryViewsRedesignTests {
             #expect(untrustedRendered.contains(L10n.Settings.accessibilityNotGrantedDescription(language: lang)))
         }
 
-        // Hosted interaction: clicking Back to Library invokes appState.onOpenMainWindow
-        var openLibraryCalls = 0
-        appState.onOpenMainWindow = {
-            openLibraryCalls += 1
-        }
-
+        // Hosted check: all 8 shortcut recorders are hosted and no action button exists in the header above the ScrollView
         let window = makeHostedWindow(
             rootView: SettingsView(appState: appState)
                 .environment(\.appLanguage, .en),
@@ -402,13 +399,20 @@ struct SecondaryViewsRedesignTests {
 
         #expect(hostedRecorderCount(in: window) == 8)
 
-        let backToLibraryProxy = try #require(
-            hostedTopRightActionProxy(in: window),
-            "Expected Back to Library button in SettingsView header"
+        let contentView = try #require(window.contentView)
+        let scrollView = try #require(
+            descendants(of: contentView, matching: NSScrollView.self).first,
+            "Expected ScrollView below SettingsView header"
         )
-        clickViewCenter(backToLibraryProxy, in: window)
-        renderWindow(window)
-        #expect(openLibraryCalls == 1)
+        let scrollViewFrame = scrollView.convert(scrollView.bounds, to: nil)
+        let headerActionProxies = hostedActionProxies(in: window).filter { view in
+            let frame = view.convert(view.bounds, to: nil)
+            return frame.minY >= scrollViewFrame.maxY - 1
+        }
+        #expect(
+            headerActionProxies.isEmpty,
+            "Expected no header action buttons in SettingsView, found \(headerActionProxies.map { $0.convert($0.bounds, to: nil) })"
+        )
     }
 
     // MARK: - Helpers
@@ -517,17 +521,6 @@ struct SecondaryViewsRedesignTests {
             let rhsFrame = rhs.convert(rhs.bounds, to: nil)
             if abs(lhsFrame.minY - rhsFrame.minY) > 10 {
                 return lhsFrame.minY > rhsFrame.minY
-            }
-            return lhsFrame.maxX < rhsFrame.maxX
-        }
-    }
-
-    private func hostedTopRightActionProxy(in window: NSWindow) -> NSView? {
-        hostedActionProxies(in: window).max { lhs, rhs in
-            let lhsFrame = lhs.convert(lhs.bounds, to: nil)
-            let rhsFrame = rhs.convert(rhs.bounds, to: nil)
-            if abs(lhsFrame.maxY - rhsFrame.maxY) > 10 {
-                return lhsFrame.maxY < rhsFrame.maxY
             }
             return lhsFrame.maxX < rhsFrame.maxX
         }

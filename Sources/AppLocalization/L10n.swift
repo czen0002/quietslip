@@ -64,10 +64,6 @@ public enum L10n {
             AppLocalization.string("settings.header.subtitle", language: language)
         }
 
-        public static func backToLibrary(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("settings.header.back_to_library", language: language)
-        }
-
         public static func globalShortcutsSection(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("settings.section.global_shortcuts", language: language)
         }

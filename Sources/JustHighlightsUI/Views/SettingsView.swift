@@ -11,7 +11,6 @@ public struct SettingsView: View {
     @ObservedObject private var settings: AppSettings
     @ObservedObject private var shortcutStore: AppShortcutStore
     @StateObject private var hostWindowBox = SettingsHostWindowBox()
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.appLanguage) private var language
 
     public init(appState: AppState) {
@@ -85,19 +84,7 @@ public struct SettingsView: View {
                     .sageText(.labelSm, color: SageColors.onSurfaceVariant)
             }
 
-            Spacer(minLength: SageSpacing.gutterMD)
-
-            Button {
-                openLibrary()
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 11, weight: .medium))
-                    Text(L10n.Settings.backToLibrary(language: language))
-                }
-            }
-            .buttonStyle(SageSecondaryButtonStyle(compact: true))
-            .fixedSize()
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterLG)
@@ -501,15 +488,6 @@ public struct SettingsView: View {
     }
 
     // MARK: - Helpers
-
-    private func openLibrary() {
-        if let onOpenMainWindow = appState.onOpenMainWindow {
-            onOpenMainWindow()
-        } else {
-            NSApp?.activate(ignoringOtherApps: true)
-            openWindow(id: "main")
-        }
-    }
 
     private func groupedCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)

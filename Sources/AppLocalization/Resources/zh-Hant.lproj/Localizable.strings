@@ -13,7 +13,6 @@
 /* 偏好設定 */
 "settings.header.title" = "偏好設定";
 "settings.header.subtitle" = "JustHighlights · 偏好設定";
-"settings.header.back_to_library" = "返回資料庫";
 "settings.section.global_shortcuts" = "全域快速鍵";
 "settings.shortcut.quick_save" = "靜默快存";
 "settings.shortcut.capture_with_note" = "擷取並批註";
