@@ -894,7 +894,7 @@ struct MainWindowLayoutAlignmentTests {
         vm.reload()
         #expect(vm.highlights.count == 2)
         let singleSourceStrings = collectSwiftUITextStrings(
-            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterChipsBar,
+            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).unifiedTopCommandBar,
             language: .en
         )
         #expect(singleSourceStrings.contains("Tools for Thought"))
@@ -906,7 +906,7 @@ struct MainWindowLayoutAlignmentTests {
         vm.reload()
         #expect(vm.highlights.count == 2)
         let singleUnannotatedStrings = collectSwiftUITextStrings(
-            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterChipsBar,
+            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).unifiedTopCommandBar,
             language: .en
         )
         #expect(singleUnannotatedStrings.contains(L10n.Sidebar.unannotated(language: .en)))
@@ -925,7 +925,7 @@ struct MainWindowLayoutAlignmentTests {
         for mode in [MiddleViewMode.list, .board] {
             vm.viewMode = mode
             let multiChipStrings = collectSwiftUITextStrings(
-                in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterChipsBar,
+                in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).unifiedTopCommandBar,
                 language: .en
             )
             #expect(multiChipStrings.contains(L10n.Sidebar.unannotated(language: .en)))
@@ -935,17 +935,18 @@ struct MainWindowLayoutAlignmentTests {
             #expect(!multiChipStrings.contains("\(vm.highlights.count)"))
         }
 
-        // 4. .all filter: activeFilterStatusPill still retains header title and total highlight count
+        // 4. .all filter: unifiedTopCommandBar routes to activeFilterStatusPill, retaining header title and total count
         vm.viewMode = .list
         vm.filter = .all
         vm.reload()
         #expect(vm.highlights.count == 3)
         let statusPillStrings = collectSwiftUITextStrings(
-            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).activeFilterStatusPill,
+            in: MainWindowContentView(appState: appState, vm: vm, revisionBridge: session.revisionBridge).unifiedTopCommandBar,
             language: .en
         )
         #expect(statusPillStrings.contains(vm.headerTitle(language: .en)))
         #expect(statusPillStrings.contains("\(vm.highlights.count)"))
+        #expect(!statusPillStrings.contains(clearTitle))
     }
 
     @Test("SageActiveFilterChip maxTitleWidth fits short titles tightly and caps long titles inside a finite-width HStack")
@@ -1781,42 +1782,183 @@ struct MainWindowLayoutAlignmentTests {
         guard let rawArguments = mirror.children.first(where: { $0.label == "arguments" })?.value else {
             return formatKey
         }
-        let argumentChildren = Mirror(reflecting: rawArguments).children
+        let argumentChildren = Array(Mirror(reflecting: rawArguments).children)
         guard !argumentChildren.isEmpty else {
             return formatKey
         }
-        var cVarArgs: [CVarArg] = []
+
+        var stringifiedArgs: [String] = []
+        stringifiedArgs.reserveCapacity(argumentChildren.count)
         for argChild in argumentChildren {
-            if let extracted = extractFormatArgument(argChild.value, depth: 0) {
-                cVarArgs.append(extracted)
+            guard let stringified = extractLocalizedFormatArgumentString(argChild.value) else {
+                return formatKey
             }
+            stringifiedArgs.append(stringified)
         }
-        guard !cVarArgs.isEmpty else {
-            return formatKey
-        }
-        return String(format: formatKey, arguments: cVarArgs)
+
+        return substituteFormatSpecifiers(in: formatKey, arguments: stringifiedArgs) ?? formatKey
     }
 
-    private func extractFormatArgument(_ value: Any, depth: Int) -> CVarArg? {
-        guard depth < 8 else { return nil }
-        if let intValue = value as? Int {
-            return Int64(intValue)
+    private func extractLocalizedFormatArgumentString(_ argument: Any) -> String? {
+        let argMirror = Mirror(reflecting: argument)
+        guard let storage = argMirror.children.first(where: { $0.label == "storage" })?.value else {
+            return nil
         }
-        if let int64Value = value as? Int64 {
-            return int64Value
+        let storageMirror = Mirror(reflecting: storage)
+        guard let valueCase = storageMirror.children.first(where: { $0.label == "value" })?.value else {
+            return nil
         }
-        if let doubleValue = value as? Double {
-            return doubleValue
+
+        let payload: Any
+        let valueCaseMirror = Mirror(reflecting: valueCase)
+        if valueCaseMirror.displayStyle == .tuple,
+           let first = valueCaseMirror.children.first?.value {
+            payload = first
+        } else {
+            payload = valueCase
         }
-        if let stringValue = value as? String {
-            return stringValue as NSString
+
+        switch payload {
+        case let value as String:
+            return value
+        case let value as Int:
+            return String(value)
+        case let value as Int64:
+            return String(value)
+        case let value as Int32:
+            return String(value)
+        case let value as UInt:
+            return String(value)
+        case let value as UInt64:
+            return String(value)
+        case let value as Double:
+            return String(value)
+        case let value as Float:
+            return String(value)
+        default:
+            return nil
         }
-        for child in Mirror(reflecting: value).children {
-            if let extracted = extractFormatArgument(child.value, depth: depth + 1) {
-                return extracted
+    }
+
+    private func substituteFormatSpecifiers(in format: String, arguments: [String]) -> String? {
+        var output = ""
+        output.reserveCapacity(format.count)
+
+        let scalars = Array(format.unicodeScalars)
+        var i = 0
+        var sequentialCount = 0
+        var referencedPositionalIndices = Set<Int>()
+        var sawPositional = false
+        var sawSequential = false
+
+        let flags: Set<UnicodeScalar> = ["-", "+", " ", "#", "0"]
+        let conversions: Set<UnicodeScalar> = [
+            "@", "d", "i", "u", "o", "x", "X", "f", "F", "e", "E", "g", "G", "a", "A", "c", "s", "p",
+        ]
+
+        while i < scalars.count {
+            let scalar = scalars[i]
+            guard scalar == "%" else {
+                output.unicodeScalars.append(scalar)
+                i += 1
+                continue
+            }
+
+            guard i + 1 < scalars.count else {
+                return nil
+            }
+            if scalars[i + 1] == "%" {
+                output.append("%")
+                i += 2
+                continue
+            }
+
+            var cursor = i + 1
+
+            // Optional positional argument index: [1-9][0-9]*$
+            var positionalIndex: Int?
+            var digitsEnd = cursor
+            while digitsEnd < scalars.count, scalars[digitsEnd] >= "0", scalars[digitsEnd] <= "9" {
+                digitsEnd += 1
+            }
+            if digitsEnd > cursor, digitsEnd < scalars.count, scalars[digitsEnd] == "$" {
+                let digits = String(String.UnicodeScalarView(scalars[cursor..<digitsEnd]))
+                guard let parsed = Int(digits), parsed >= 1 else {
+                    return nil
+                }
+                positionalIndex = parsed
+                cursor = digitsEnd + 1
+            }
+
+            // Optional flags
+            while cursor < scalars.count, flags.contains(scalars[cursor]) {
+                cursor += 1
+            }
+
+            // Optional width (digits only; reject dynamic '*')
+            while cursor < scalars.count, scalars[cursor] >= "0", scalars[cursor] <= "9" {
+                cursor += 1
+            }
+
+            // Optional precision ('.' followed by digits)
+            if cursor < scalars.count, scalars[cursor] == "." {
+                cursor += 1
+                while cursor < scalars.count, scalars[cursor] >= "0", scalars[cursor] <= "9" {
+                    cursor += 1
+                }
+            }
+
+            // Optional length modifier (hh, h, ll, l, q, L, z, t, j)
+            if cursor < scalars.count {
+                let c = scalars[cursor]
+                if c == "h" || c == "l" {
+                    cursor += 1
+                    if cursor < scalars.count, scalars[cursor] == c {
+                        cursor += 1
+                    }
+                } else if c == "q" || c == "L" || c == "z" || c == "t" || c == "j" {
+                    cursor += 1
+                }
+            }
+
+            // Conversion specifier
+            guard cursor < scalars.count, conversions.contains(scalars[cursor]) else {
+                return nil
+            }
+
+            if let pos = positionalIndex {
+                sawPositional = true
+                guard pos >= 1, pos <= arguments.count else {
+                    return nil
+                }
+                referencedPositionalIndices.insert(pos - 1)
+                output.append(arguments[pos - 1])
+            } else {
+                sawSequential = true
+                guard sequentialCount < arguments.count else {
+                    return nil
+                }
+                output.append(arguments[sequentialCount])
+                sequentialCount += 1
+            }
+
+            i = cursor + 1
+        }
+
+        if sawPositional && sawSequential {
+            return nil
+        }
+        if sawPositional {
+            guard referencedPositionalIndices.count == arguments.count else {
+                return nil
+            }
+        } else {
+            guard sequentialCount == arguments.count else {
+                return nil
             }
         }
-        return nil
+
+        return output
     }
 
     // MARK: - Fixtures

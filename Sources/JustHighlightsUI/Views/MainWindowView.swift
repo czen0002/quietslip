@@ -487,7 +487,7 @@ struct MainWindowContentView: View {
         .background(SageColors.surface)
     }
 
-    private var unifiedTopCommandBar: some View {
+    var unifiedTopCommandBar: some View {
         HStack(spacing: SageSpacing.gutterSM) {
             if Self.usesCollapsedTopbarFilters(for: vm) {
                 collapsedLeadingControls
@@ -517,7 +517,7 @@ struct MainWindowContentView: View {
         .coordinateSpace(name: MainWindowLayout.topbarCoordinateSpace)
     }
 
-    var activeFilterChipsBar: some View {
+    private var activeFilterChipsBar: some View {
         let chips = Self.expandedActiveFilterChips(for: vm, language: language)
 
         return HStack(spacing: SageSpacing.gutterSM) {
@@ -552,7 +552,7 @@ struct MainWindowContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    var activeFilterStatusPill: some View {
+    private var activeFilterStatusPill: some View {
         HStack(spacing: 6) {
             Image(systemName: "line.3.horizontal.decrease")
                 .font(.system(size: 11, weight: .medium))
