@@ -783,8 +783,15 @@ struct SourceResolverTests {
         #expect(fallback.title == "Developing a major version update - The Go Programming Language")
         #expect(fallback.canonicalKey == "web:https://go.dev/doc/modules/major-version")
 
+        let okAX = RecordingBrowserAX(
+            windowTitle: "Developing a major version update - The Go Programming Language - Google Chrome – czen0002",
+            browserPageInfo: BrowserAXPageInfo(
+                url: "https://go.dev/doc/modules/major-version",
+                title: "AX Title Should Not Override"
+            )
+        )
         let okScript = StubScript(output: "https://script.example.com/guide?utm_source=test\nScript Authoritative Title")
-        let okResolver = SourceResolver.makeDefault(ax: ax, scriptRunner: okScript)
+        let okResolver = SourceResolver.makeDefault(ax: okAX, scriptRunner: okScript)
         let authoritative = okResolver.resolve(
             app: FrontmostAppInfo(pid: 1003, name: "Google Chrome", bundleID: "com.google.Chrome")
         )
@@ -792,6 +799,7 @@ struct SourceResolverTests {
         #expect(authoritative.url == "https://script.example.com/guide?utm_source=test")
         #expect(authoritative.title == "Script Authoritative Title")
         #expect(authoritative.canonicalKey == "web:https://script.example.com/guide")
+        #expect(okAX.browserPageInfoCallCount == 0)
     }
 
     @Test("Generic browser adapter handles unlisted browser with URL and falls through without URL")
@@ -985,6 +993,33 @@ private struct StubAX: AccessibilityClient, Sendable {
         }
         let url = firefoxURL.flatMap { LiveAccessibilityClient.extractBrowserURL(from: $0) }
         return BrowserAXPageInfo(url: url, title: nil)
+    }
+}
+
+private final class RecordingBrowserAX: AccessibilityClient, Sendable {
+    private let windowTitle: String?
+    private let browserPageInfo: BrowserAXPageInfo
+    private let pageInfoCalls = OSAllocatedUnfairLock<Int>(initialState: 0)
+
+    init(windowTitle: String?, browserPageInfo: BrowserAXPageInfo) {
+        self.windowTitle = windowTitle
+        self.browserPageInfo = browserPageInfo
+    }
+
+    var browserPageInfoCallCount: Int {
+        pageInfoCalls.withLock { $0 }
+    }
+
+    func isTrusted() -> Bool { true }
+    func requestTrustPrompt() -> Bool { true }
+    func focusedSelectedText(pid: pid_t) -> String? { nil }
+    func focusedWindowTitle(pid: pid_t) -> String? { windowTitle }
+    func focusedWindowDocumentPath(pid: pid_t) -> String? { nil }
+    func firefoxAddressBarURL(pid: pid_t) -> String? { browserPageInfo.url }
+
+    func browserAXPageInfo(pid: pid_t) -> BrowserAXPageInfo {
+        pageInfoCalls.withLock { $0 += 1 }
+        return browserPageInfo
     }
 }
 

@@ -10,7 +10,7 @@ public protocol BrowserAppRegistry: Sendable {
 public final class LiveBrowserAppRegistry: BrowserAppRegistry, Sendable {
     private struct CacheState: Sendable {
         var bundleIDs: Set<String> = []
-        var lastRefresh: Date?
+        var lastRefreshUptime: TimeInterval?
     }
 
     public static let shared = LiveBrowserAppRegistry()
@@ -36,29 +36,31 @@ public final class LiveBrowserAppRegistry: BrowserAppRegistry, Sendable {
         let normalized = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return false }
 
-        if let cachedBundleIDs = cachedBundleIDs(at: Date()) {
+        if let cachedBundleIDs = cachedBundleIDs(atUptime: ProcessInfo.processInfo.systemUptime) {
             return cachedBundleIDs.contains(normalized)
         }
 
         let refreshed: Set<String> = refreshLock.withLock {
-            if let cachedBundleIDs = cachedBundleIDs(at: Date()) {
+            if let cachedBundleIDs = cachedBundleIDs(atUptime: ProcessInfo.processInfo.systemUptime) {
                 return cachedBundleIDs
             }
             let fetched = bundleIDProvider()
             cache.withLock { state in
                 state.bundleIDs = fetched
-                state.lastRefresh = Date()
+                state.lastRefreshUptime = ProcessInfo.processInfo.systemUptime
             }
             return fetched
         }
         return refreshed.contains(normalized)
     }
 
-    private func cachedBundleIDs(at now: Date) -> Set<String>? {
+    private func cachedBundleIDs(atUptime uptime: TimeInterval) -> Set<String>? {
         cache.withLock { state in
-            if let lastRefresh = state.lastRefresh,
-               now.timeIntervalSince(lastRefresh) < refreshInterval {
-                return state.bundleIDs
+            if let lastRefreshUptime = state.lastRefreshUptime {
+                let elapsed = uptime - lastRefreshUptime
+                if elapsed >= 0 && elapsed < refreshInterval {
+                    return state.bundleIDs
+                }
             }
             return nil
         }

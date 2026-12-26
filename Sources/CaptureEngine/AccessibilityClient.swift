@@ -146,7 +146,6 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
         var normalCursor = 0
         var deferredCursor = 0
         var visitedCount = 0
-        var fallbackURL: String?
 
         while visitedCount < Self.browserMaxVisitedNodes {
             let node: QueueNode
@@ -177,15 +176,10 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
             }
 
             if role == kAXTextFieldRole || role == kAXComboBoxRole {
-                let isURLBar = isBrowserURLBar(node.element)
                 if let value = stringAttribute(kAXValueAttribute, on: node.element),
-                   let url = Self.extractBrowserURL(from: value) {
-                    if isURLBar || node.inToolbar {
-                        return BrowserAXPageInfo(url: url, title: nil)
-                    }
-                    if fallbackURL == nil {
-                        fallbackURL = url
-                    }
+                   let url = Self.extractBrowserURL(from: value),
+                   node.inToolbar || isBrowserURLBar(node.element) {
+                    return BrowserAXPageInfo(url: url, title: nil)
                 }
             }
 
@@ -228,7 +222,7 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
             }
         }
 
-        return BrowserAXPageInfo(url: fallbackURL, title: nil)
+        return BrowserAXPageInfo(url: nil, title: nil)
     }
 
     private static let browserLeafRoles: Set<String> = [
@@ -251,7 +245,7 @@ public struct LiveAccessibilityClient: AccessibilityClient, Sendable {
 
     private func isBrowserURLBar(_ element: AXUIElement) -> Bool {
         if let domID = stringAttribute("AXDOMIdentifier", on: element)?.lowercased(),
-           domID == "urlbar-input" || domID.contains("urlbar") {
+           domID.contains("urlbar") {
             return true
         }
         if let identifier = stringAttribute(kAXIdentifierAttribute, on: element)?.lowercased(),
