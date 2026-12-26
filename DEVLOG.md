@@ -825,3 +825,33 @@
   * 按项目完整特性流程在隔离 worktree（`.worktrees/customizable-shortcuts`，分支 `feat/customizable-shortcuts`）严格串行完成 Task 1 → Task 6 双独立 Subagent（Implementer + Task Reviewer）闭环审查，随后由全新独立 **Final Whole-Branch Reviewer** 整支端到端审查并复核修复后最终 `APPROVED`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与功能分支。
   * `main` 主目录复跑全量 `swift test`：**367 / 367 全部通过**（`CoreModelTests` 18、`StorageTests` 51、`CaptureEngineTests` 33、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 213、`AppLocalizationTests` 17），覆盖全部 45 个测试套件；`Packages/KeyboardShortcuts` 零改动。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.17.0` build `29`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.18.0 通用本地文档与浏览器来源识别升级记录（2026-12-26）
+
+### 变更：能力驱动的通用来源识别管线、全本地文件追踪泛化与内容载体统一展示（`9386943`、`94298b1`、`1604c35`、`9975e1e`、`9d6206d`、`0413dac`、`5d39842`、`5424fd4`、`e56970c`、`996b95e`）
+
+* **设计规格与计划**：
+  * `docs/superpowers/specs/2026-12-25-generic-source-recognition-design.md`、`docs/superpowers/plans/2026-12-25-generic-source-recognition.md`
+  * 基于本机 7 款本地应用（Sublime Text、MacDown 3000、TextEdit、Readest、Obsidian、IntelliJ IDEA、Books）与 4 款浏览器（Safari、Chrome、Opera、Firefox）实测及纯 AX 原型对照实验，落地增强版方案 A + Safari A1，将来源识别从“少数主流浏览器 + 6 个硬编码 PDF 应用”升级为能力驱动的通用架构，同时按内容载体（网页 / 常用文本文件格式 / 纯应用）统一全应用图标与格式标签。
+* **核心实现**：
+  * **Task 1 — `CoreModel` 文本格式映射、统一展示属性与 `URLNormalizer` 泛化（`9975e1e`）**：
+    * 新增 `Sources/CoreModel/LocalDocumentFormat.swift`（`SourceDisplayCategory`、62 项常用文本/文档扩展名大写标签表、21 项高置信度进程扫描文档扩展名子集及辅助函数）；`Source` 与 `CapturedSource` 共用统一的 `localDocumentFormatLabel`、`displayCategory`、`displayAppName`（网页统一 `Web Browser`，常用文本/文档文件显示大写格式名如 `PDF`/`TXT`/`EPUB`/`MD`/`TEX`，其余纯应用显示实际应用名）；`URLNormalizer.canonicalKey` 对带 `filePath` 的 `.app` 来源同样生成 `file:<standardizedPath>` 归并键，零数据库迁移。
+  * **Task 2 — `CaptureEngine` 窗口标题清洗增强、通用浏览器 AX 与浏览器适配器（`9d6206d`、`0413dac`）**：
+    * `AccessibilityClient` 新增 `BrowserAXPageInfo` 与 `browserAXPageInfo(pid:)`（含向后兼容默认协议扩展）、`AXDocument` 现有目录过滤及严格的 `node.inToolbar || isBrowserURLBar` 作用域限制；`SourceAdapterUtilities` 补齐头部应用名（如 `Readest - 血月`）、版本号后缀（如 `- Obsidian 1.16.2`）与浏览器专用多 Profile 后缀（如 `- Google Chrome – czen0002`）清洗；新增线程安全且带单调时钟 TTL 缓存的 `LiveBrowserAppRegistry`（LaunchServices 发现）、Safari A1（AX 优先零自动化弹窗，失败兜底 AppleScript）、Chromium 拒权降级 AX 与 `GenericBrowserAdapter`（无 URL 时返回 `nil` 落空，避免误判 Velja 等非浏览器 `https` 工具）。
+  * **Task 3 — `CaptureEngine` 泛化进程打开文件扫描与统一 `GenericLocalSourceAdapter`（`5d39842`）**：
+    * `ProcessOpenFileInspector` 泛化为 `openDocumentFilePaths(pid:)` 与 `filterCandidateDocumentPaths(_:allowedExtensions:)`，过滤系统/应用包/缓存/应用内部库与 `.log`/`.json` 噪声并保留 iCloud `Mobile Documents`；以统一的 `GenericLocalSourceAdapter`（L1 `AXDocument` → L2 窗口标题显式路径 → L3 泛化打开文件 3 级匹配）取代割裂的 `PDFReaderAdapter` + `GenericWindowAdapter`，严格按 `.pdf` 扩展名（或旧 6 款 PDF 阅读器无路径兜底）界定 `kind == .pdf`，保护 `.txt`/`.md`/`.tex` 与 Preview 打开的 `.png` 不触发 PDF 断行清洗。
+  * **Task 4 — `Storage` 全本地文件书签追踪与跨编辑器归并泛化（`5424fd4`）**：
+    * 解除 `SQLiteHighlightRepository` 中 `hasDuplicateHighlight`、`upsertSource`、`resolveLocalFile`、`updateSourceMetadata` 的 `kind == .pdf` 门控（改为 `kind != .web`），零数据库迁移实现任意本地文件（`.txt`/`.md`/`.tex`/`.epub`/`.pdf` 等）的 `fileBookmark` 创建、同盘移动/重命名自愈、跨编辑器再次捕获归并防重（保持原标题不变）与元数据路径同步。
+  * **Task 5 — `AppLocalization` & `JustHighlightsUI` 全应用三类图标统一与通用重定位面板（`e56970c`）**：
+    * 补齐三语 `panels.choose_local_file.title` 与 `L10n.Panels.chooseLocalFileTitle`；以 `SourceDisplayCategory.symbolName`（`globe` / `doc.text` / `app`）与 `displaySymbolName` 统一全部视图及悬浮面板（`HighlightInspectorView`、`SidebarView`、`MainWindowView`、`HighlightListView`、`BoardGridView`、`QuickEditHighlightSheet`、`ToastPanelController`、`QuickNotePanelController`）；将 `LibraryFilePanels` 升级为 `chooseLocalFile(initialPath:restrictToPDF:)` 放开非 PDF 本地文件重定位，并完整保留 `v1.15.1–v1.17.0` 全部新不变量。
+  * **最终全局审查修复波次（`996b95e`）**：
+    * 修复 `HighlightInspectorView` 在非 PDF 本地文档路径框中清空文本准备粘贴新路径时中途卸载输入框的问题（重命名 `showsLocalFileRow` 并保持聚焦/持久化路径挂载）；修复 `AccessibilityClient.webAreaPageInfoFromFocusedElement` 改为取最外层有效 HTTP/HTTPS `AXWebArea`（避免 Safari A1 在嵌套 `<iframe>` 网页误记 iframe 地址）；强化 `ProcessOpenFileInspector` 排除所有隐藏点目录并清理已废弃的 `SourceKind.sidebarSymbolName`。
+  * **版本升级**：
+    * `AppSupport/Info.plist` 版本号升级至 `1.18.0`（`CFBundleVersion` 升至 `30`）。
+* **审查与验证状态**：
+  * 按项目完整特性流程在隔离 worktree（`.worktrees/feat-generic-source-recognition`，分支 `feat/generic-source-recognition`）严格串行完成 Task 1 → Task 5 双独立 Subagent（Implementer + Task Reviewer）闭环审查，随后由全新独立 **Final Whole-Branch Reviewer** 整支端到端审查并复核修复波次后最终 `Ready to merge: Yes`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与功能分支。
+  * `main` 主目录复跑全量 `swift test`（`-Xswiftc -strict-concurrency=complete`）：**392 / 392 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 218、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建 `build/JustHighlights.app`（`1.18.0` build `30`），通过 `codesign --verify --deep --strict` 并安装至 `/Applications/JustHighlights.app`。
