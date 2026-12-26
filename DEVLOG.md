@@ -902,3 +902,25 @@
   * 按项目轻量修复流程在独立 worktree（`.worktrees/fix-topbar-filter-count`，分支 `fix/topbar-filter-count`）完成 TDD 实现与双独立 Subagent 闭环审查（初审指出 `String(format:arguments:)` 风险与 `unifiedTopCommandBar` 端到端覆盖建议，打回原 Implementer 修复后复核 `APPROVED`，0 Critical / 0 Important / 0 Minor），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**396 / 396 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 222、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，零项目 Swift 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.18.2` build `32`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.19.0 设置窗口冗余返回按钮清理记录（2026-12-26）
+
+### 变更：移除独立设置窗口顶栏的冗余 `Back to Library` 按钮（`1238fc6`）
+
+* **背景与问题**：
+  * `SettingsView` 顶栏右侧的 `← Back to Library / 返回资料库` 按钮系从单页 Stitch 设计稿迁移遗留；而 macOS 端的偏好设置页采用独立 `Settings` 窗口场景，点击该按钮仅唤起/聚焦主窗口且不关闭设置窗，与原生 macOS 多窗口交互习惯冲突且入口冗余。
+* **核心实现**：
+  * **移除设置窗顶栏按钮与死代码（`Sources/JustHighlightsUI/Views/SettingsView.swift`，`1238fc6`）**：
+    * 移除 `headerSection` 中的 `Back to Library` 按钮，保留 `Spacer(minLength: 0)` 以维持 `600×580` 全宽顶栏布局（图标、标题与副标题样式不变）；
+    * 删除不再使用的 `openLibrary()` 辅助方法及 `@Environment(\.openWindow)`；保留 `JustHighlightsApp.swift` 中的 `registerOpenMainWindowHandler`，确保全局快捷键、菜单栏与重新激活主窗口链路不受影响。
+  * **三语本地化与回归测试清理（`Sources/AppLocalization/`、`Tests/`、`AppSupport/Info.plist`）**：
+    * 同步移除 `L10n.Settings.backToLibrary(language:)` 及 `en` / `zh-Hans` / `zh-Hant` 三份 `Localizable.strings` 中的 `settings.header.back_to_library`（三语保持 309 个 Key 严格对齐，零残留引用）。
+    * 更新 `AppLocalizationTests.swift`、`AppLocalizationViewTests.swift` 与 `SecondaryViewsRedesignTests.swift`：移除旧按钮断言及无用测试辅助方法 `hostedTopRightActionProxy(in:)`，补充三语文本负向断言与宿主 `NSWindow` 顶栏零操作按钮回归校验。
+    * `AppSupport/Info.plist` 版本号升级至 `1.19.0`（`CFBundleVersion` 升至 `33`）。
+* **审查与验证状态**：
+  * 按项目轻量修复流程在独立 worktree（`.worktrees/fix-remove-settings-back-button`，分支 `fix/remove-settings-back-button`）完成双独立 Subagent（Implementer + Reviewer）闭环审查（一次 `APPROVED`，0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**396 / 396 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 222、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.19.0` build `33`），并通过 `codesign --verify --deep --strict`。
