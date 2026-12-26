@@ -363,7 +363,7 @@ struct DynamicPanelShortcutsTests {
     }
 
     @Test("Toast, QuickNote, and QuickEdit views reflect custom and cleared shortcuts across all languages while preserving chrome invariants")
-    func quickNoteToastAndQuickEditViewsReflectCustomAndClearedShortcutsAcrossLanguages() throws {
+    func quickNoteToastAndQuickEditViewsReflectCustomAndClearedShortcutsAcrossLanguages() async throws {
         _ = NSApplication.shared
         let (detail, availableTags) = makeSampleDetailAndTags()
 
@@ -376,6 +376,7 @@ struct DynamicPanelShortcutsTests {
         let customSymbols = ["⌃⇧H", "⌃⇧N", "⌘S", "⌥⌘↩"]
 
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
+            await Task.yield()
             let store = AppShortcutStore.makeEphemeralDefault()
             store.set(customCaptureSilent, for: .captureSilent)
             store.set(customCaptureWithNote, for: .captureWithNote)
@@ -648,7 +649,342 @@ struct DynamicPanelShortcutsTests {
         }
     }
 
+    @Test("QuickEditHighlightSheet intercepts default Return, Keypad Enter, and non-Command custom quickSave shortcuts while TextEditor is focused")
+    func quickEditHighlightSheetInterceptsDefaultKeypadEnterAndCustomShortcutsWhileTextEditorFocused() async throws {
+        _ = NSApplication.shared
+        let (detail, tags) = makeSampleDetailAndTags()
+
+        func presentHostedSheet(
+            store: AppShortcutStore,
+            onSave: @escaping (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
+        ) throws -> (
+            window: NSWindow,
+            quoteTextView: NSTextView,
+            noteTextView: NSTextView,
+            monitorView: QuickEditSaveShortcutMonitorNSView
+        ) {
+            let sheet = QuickEditHighlightSheet(
+                detail: detail,
+                availableTags: tags,
+                shortcutStore: store,
+                onSave: onSave
+            )
+            let window = makeHostedWindow(
+                rootView: sheet.environment(\.appLanguage, .en),
+                size: NSSize(width: 560, height: 640)
+            )
+            let contentView = try #require(window.contentView)
+            let monitors = descendants(of: contentView, matching: QuickEditSaveShortcutMonitorNSView.self)
+            #expect(monitors.count == 1)
+            let monitorView = try #require(monitors.first)
+            #expect(monitorView.isMonitorInstalled == true)
+            let textViews = descendants(of: contentView, matching: NSTextView.self)
+            let quoteTextView = try #require(
+                textViews.first(where: { $0.isEditable && $0.string == detail.highlight.quote }),
+                "Expected editable Quote NSTextView in hosted QuickEditHighlightSheet"
+            )
+            let noteTextView = try #require(
+                textViews.first(where: { $0.isEditable && $0.string == detail.highlight.note }),
+                "Expected editable Note NSTextView in hosted QuickEditHighlightSheet"
+            )
+            #expect(window.makeFirstResponder(noteTextView) == true)
+            #expect(window.firstResponder === noteTextView)
+            noteTextView.setSelectedRange(NSRange(location: noteTextView.string.utf16.count, length: 0))
+            return (window, quoteTextView, noteTextView, monitorView)
+        }
+
+        // 1a. Default ⌘↩ (keyCode 36) triggers onSave once and consumes event; bare typing & unrelated keys pass through
+        do {
+            let store = AppShortcutStore.makeEphemeralDefault()
+            var savedNotes: [String] = []
+            let (window, _, noteTextView, monitorView) = try presentHostedSheet(store: store) { _, note, _ in
+                savedNotes.append(note)
+            }
+            defer { window.close() }
+
+            // Bare typing ("a") passes through to focused NSTextView
+            let bareAEvent = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_ANSI_A),
+                modifiers: [],
+                characters: "a",
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(bareAEvent, monitor: monitorView, window: window) == false)
+            renderWindow(window)
+            #expect(savedNotes.isEmpty)
+            #expect(noteTextView.string == detail.highlight.note + "a")
+
+            // Unrelated shortcut (⌘K) passes through untouched
+            let unrelatedEvent = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_ANSI_K),
+                modifiers: [.command],
+                characters: "k",
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(unrelatedEvent, monitor: monitorView, window: window) == false)
+            #expect(savedNotes.isEmpty)
+
+            // Events targeting a different NSWindow are ignored and passed through
+            let otherWindow = NSWindow(
+                contentRect: NSRect(x: -20_000, y: -20_000, width: 200, height: 200),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            otherWindow.isReleasedWhenClosed = false
+            otherWindow.orderBack(nil)
+            defer { otherWindow.close() }
+
+            let otherWindowSaveEvent = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_Return),
+                modifiers: [.command],
+                characters: "\r",
+                windowNumber: otherWindow.windowNumber
+            )
+            #expect(monitorView.handleKeyEvent(otherWindowSaveEvent) === otherWindowSaveEvent)
+            #expect(savedNotes.isEmpty)
+
+            // Default ⌘↩ triggers onSave once and is consumed without inserting a newline
+            let expectedNote = noteTextView.string
+            let cmdReturnEvent = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_Return),
+                modifiers: [.command],
+                characters: "\r",
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(cmdReturnEvent, monitor: monitorView, window: window) == true)
+            #expect(savedNotes == [expectedNote])
+            #expect(noteTextView.string == expectedNote)
+        }
+
+        // 1b. Default ⌘ + Keypad Enter (keyCode 76) triggers onSave once and consumes event
+        await Task.yield()
+        do {
+            let store = AppShortcutStore.makeEphemeralDefault()
+            var savedNotes: [String] = []
+            let (window, _, noteTextView, monitorView) = try presentHostedSheet(store: store) { _, note, _ in
+                savedNotes.append(note)
+            }
+            defer { window.close() }
+
+            let cmdKeypadEnterEvent = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_ANSI_KeypadEnter),
+                modifiers: [.command],
+                characters: "\u{3}",
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(cmdKeypadEnterEvent, monitor: monitorView, window: window) == true)
+            #expect(savedNotes == [detail.highlight.note])
+            #expect(noteTextView.string == detail.highlight.note)
+        }
+
+        // 2. Non-Command custom shortcuts (⌥↩, ⌃S, F5) trigger onSave once without inserting text into focused NSTextView
+        let nonCommandCases: [(ShortcutKeyCombo, UInt16, NSEvent.ModifierFlags, String)] = [
+            (
+                ShortcutKeyCombo(key: .return, modifiers: [.option]),
+                UInt16(kVK_Return),
+                [.option],
+                "\r"
+            ),
+            (
+                ShortcutKeyCombo(key: .s, modifiers: [.control]),
+                UInt16(kVK_ANSI_S),
+                [.control],
+                "\u{13}"
+            ),
+            (
+                ShortcutKeyCombo(key: .f5, modifiers: []),
+                UInt16(kVK_F5),
+                [.function],
+                String(UnicodeScalar(NSF5FunctionKey)!)
+            )
+        ]
+
+        for (combo, keyCode, modifiers, characters) in nonCommandCases {
+            await Task.yield()
+            let store = AppShortcutStore.makeEphemeralDefault()
+            store.set(combo, for: .quickSave)
+            var savedNotes: [String] = []
+            let (window, _, noteTextView, monitorView) = try presentHostedSheet(store: store) { _, note, _ in
+                savedNotes.append(note)
+            }
+            defer { window.close() }
+
+            let event = try makeKeyDownEvent(
+                keyCode: keyCode,
+                modifiers: modifiers,
+                characters: characters,
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(event, monitor: monitorView, window: window) == true)
+            #expect(savedNotes == [detail.highlight.note])
+            #expect(noteTextView.string == detail.highlight.note)
+        }
+
+        // 3. When .quickSave is cleared to nil, neither ⌘↩ nor previous custom shortcut triggers onSave
+        await Task.yield()
+        do {
+            let store = AppShortcutStore.makeEphemeralDefault()
+            store.set(ShortcutKeyCombo(key: .s, modifiers: [.control]), for: .quickSave)
+            store.set(nil, for: .quickSave)
+            var saveCallCount = 0
+            let (window, _, _, monitorView) = try presentHostedSheet(store: store) { _, _, _ in
+                saveCallCount += 1
+            }
+            defer { window.close() }
+
+            let cmdReturn = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_Return),
+                modifiers: [.command],
+                characters: "\r",
+                windowNumber: window.windowNumber
+            )
+            let ctrlS = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_ANSI_S),
+                modifiers: [.control],
+                characters: "\u{13}",
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(cmdReturn, monitor: monitorView, window: window) == false)
+            #expect(window.performKeyEquivalent(with: cmdReturn) == false)
+            #expect(dispatchThroughMonitorAndWindow(ctrlS, monitor: monitorView, window: window) == false)
+            #expect(saveCallCount == 0)
+        }
+
+        // 4. When quoteDraft is empty (!canSave), pressing .quickSave does NOT invoke onSave and consumes the event cleanly
+        await Task.yield()
+        do {
+            let store = AppShortcutStore.makeEphemeralDefault()
+            store.set(ShortcutKeyCombo(key: .return, modifiers: [.option]), for: .quickSave)
+            var saveCallCount = 0
+            let (window, quoteTextView, noteTextView, monitorView) = try presentHostedSheet(store: store) { _, _, _ in
+                saveCallCount += 1
+            }
+            defer { window.close() }
+
+            quoteTextView.string = "   \n  "
+            quoteTextView.didChangeText()
+            renderWindow(window)
+
+            #expect(window.makeFirstResponder(noteTextView) == true)
+            let noteBefore = noteTextView.string
+
+            let optionReturn = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_Return),
+                modifiers: [.option],
+                characters: "\r",
+                windowNumber: window.windowNumber
+            )
+            #expect(dispatchThroughMonitorAndWindow(optionReturn, monitor: monitorView, window: window) == true)
+            #expect(saveCallCount == 0)
+            #expect(noteTextView.string == noteBefore)
+        }
+    }
+
+    @Test("QuickEditSaveShortcutMonitorNSView handles direct events, ignores other windows, preserves non-interactive hitTest, and removes monitor on detach")
+    func quickEditSaveShortcutMonitorDirectHandlingAndDetachCleanup() throws {
+        _ = NSApplication.shared
+        let (detail, tags) = makeSampleDetailAndTags()
+        let store = AppShortcutStore.makeEphemeralDefault()
+        store.set(ShortcutKeyCombo(key: .s, modifiers: [.option]), for: .quickSave)
+
+        var saveCallCount = 0
+        let sheet = QuickEditHighlightSheet(
+            detail: detail,
+            availableTags: tags,
+            shortcutStore: store
+        ) { _, _, _ in
+            saveCallCount += 1
+        }
+        let window = makeHostedWindow(
+            rootView: sheet.environment(\.appLanguage, .en),
+            size: NSSize(width: 560, height: 640)
+        )
+        defer { window.close() }
+
+        let contentView = try #require(window.contentView)
+        let monitors = descendants(of: contentView, matching: QuickEditSaveShortcutMonitorNSView.self)
+        #expect(monitors.count == 1)
+        let monitorView = try #require(monitors.first)
+
+        // Monitor view is non-interactive and installed while attached to window
+        #expect(monitorView.isMonitorInstalled == true)
+        #expect(monitorView.acceptsFirstResponder == false)
+        #expect(monitorView.canBecomeKeyView == false)
+        #expect(monitorView.hitTest(.zero) == nil)
+
+        // Unrelated key passes through handleKeyEvent untouched
+        let bareA = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_ANSI_A),
+            modifiers: [],
+            characters: "a",
+            windowNumber: window.windowNumber
+        )
+        #expect(monitorView.handleKeyEvent(bareA) === bareA)
+        #expect(saveCallCount == 0)
+
+        // Event targeting a different window passes through handleKeyEvent untouched
+        let otherWindow = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 200, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        otherWindow.isReleasedWhenClosed = false
+        otherWindow.orderBack(nil)
+        defer { otherWindow.close() }
+
+        let otherWindowEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_ANSI_S),
+            modifiers: [.option],
+            characters: "s",
+            windowNumber: otherWindow.windowNumber
+        )
+        #expect(monitorView.handleKeyEvent(otherWindowEvent) === otherWindowEvent)
+        #expect(saveCallCount == 0)
+
+        // Matching custom shortcut (⌥S) on host window is consumed (nil) and invokes onSave once
+        let optionSEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_ANSI_S),
+            modifiers: [.option],
+            characters: "s",
+            windowNumber: window.windowNumber
+        )
+        #expect(monitorView.handleKeyEvent(optionSEvent) == nil)
+        #expect(saveCallCount == 1)
+
+        // Detaching the monitor view removes the local monitor cleanly
+        monitorView.removeFromSuperview()
+        #expect(monitorView.window == nil)
+        #expect(monitorView.isMonitorInstalled == false)
+
+        // After detach, handleKeyEvent passes through untouched without invoking onSave
+        let postDetachEvent = try makeKeyDownEvent(
+            keyCode: UInt16(kVK_ANSI_S),
+            modifiers: [.option],
+            characters: "s",
+            windowNumber: window.windowNumber
+        )
+        #expect(monitorView.handleKeyEvent(postDetachEvent) === postDetachEvent)
+        #expect(saveCallCount == 1)
+    }
+
     // MARK: - Fixtures & Event Helpers
+
+    /// Routes a keyDown event through the sheet's live `QuickEditSaveShortcutMonitorNSView` handler
+    /// (mirroring `NSEvent.addLocalMonitorForEvents` dispatch, which AppKit skips for synthetic `postEvent` items).
+    /// Returns `true` if the monitor consumed the event (`nil`); otherwise delivers it to `window` and returns `false`.
+    private func dispatchThroughMonitorAndWindow(
+        _ event: NSEvent,
+        monitor: QuickEditSaveShortcutMonitorNSView,
+        window: NSWindow
+    ) -> Bool {
+        guard let delivered = monitor.handleKeyEvent(event) else {
+            return true
+        }
+        window.sendEvent(delivered)
+        return false
+    }
 
     private func makeKeyDownEvent(
         keyCode: UInt16,
@@ -920,6 +1256,8 @@ struct DynamicPanelShortcutsTests {
         if value is AppState
             || value is AppSettings
             || value is AppShortcutStore
+            || value is QuickEditSaveShortcutMonitor
+            || value is QuickEditSaveShortcutMonitorNSView
             || value is QuickNoteDraft
             || value is LibraryViewModel
             || value is Image
@@ -947,6 +1285,7 @@ struct DynamicPanelShortcutsTests {
                 || child.label == "onUndo"
                 || child.label == "onHoverChanged"
                 || child.label == "onSave"
+                || child.label == "onSaveIfEnabled"
                 || child.label == "onSaveAndOpen"
                 || child.label == "onCancel"
                 || child.label == "onRemove"
@@ -991,6 +1330,8 @@ struct DynamicPanelShortcutsTests {
         if value is AppState
             || value is AppSettings
             || value is AppShortcutStore
+            || value is QuickEditSaveShortcutMonitor
+            || value is QuickEditSaveShortcutMonitorNSView
             || value is QuickNoteDraft
             || value is LibraryViewModel
             || value is Image
@@ -1018,6 +1359,7 @@ struct DynamicPanelShortcutsTests {
                 || child.label == "onUndo"
                 || child.label == "onHoverChanged"
                 || child.label == "onSave"
+                || child.label == "onSaveIfEnabled"
                 || child.label == "onSaveAndOpen"
                 || child.label == "onCancel"
                 || child.label == "onRemove"

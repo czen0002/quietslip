@@ -1,5 +1,6 @@
 import AppKit
 import AppLocalization
+import CaptureCoordinator
 import CoreModel
 import Foundation
 import Storage
@@ -733,7 +734,12 @@ struct BoardAndQuickEditViewTests {
             return
         }
 
-        if value is LibraryViewModel || value is Image || value is Color {
+        if value is LibraryViewModel
+            || value is AppShortcutStore
+            || value is QuickEditSaveShortcutMonitor
+            || value is QuickEditSaveShortcutMonitorNSView
+            || value is Image
+            || value is Color {
             return
         }
 
@@ -754,6 +760,7 @@ struct BoardAndQuickEditViewTests {
         for child in mirror.children {
             if child.label == "action"
                 || child.label == "onSave"
+                || child.label == "onSaveIfEnabled"
                 || child.label == "onRemove"
                 || child.label == "onTap" {
                 continue
@@ -799,7 +806,13 @@ struct BoardAndQuickEditViewTests {
             }
             return
         }
-        if value is LibraryViewModel || value is Image || value is Color || value is Text {
+        if value is LibraryViewModel
+            || value is AppShortcutStore
+            || value is QuickEditSaveShortcutMonitor
+            || value is QuickEditSaveShortcutMonitorNSView
+            || value is Image
+            || value is Color
+            || value is Text {
             return
         }
         if let forEach = value as? any BoardTestForEachInspectable {
@@ -814,7 +827,9 @@ struct BoardAndQuickEditViewTests {
             }
         }
         for child in Mirror(reflecting: value).children {
-            if child.label == "action" || child.label == "onSave" {
+            if child.label == "action"
+                || child.label == "onSave"
+                || child.label == "onSaveIfEnabled" {
                 continue
             }
             findRemovableTagChip(child.value, depth: depth + 1, found: &found)

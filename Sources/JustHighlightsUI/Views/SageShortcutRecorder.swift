@@ -176,9 +176,13 @@ internal final class SageShortcutRecorderNSView: NSView {
     private var store: AppShortcutStore
     private let pauseCoordinator: ShortcutRecordingPauseCoordinator
 
+    private var _language: ResolvedLanguage
+
     internal var language: ResolvedLanguage {
-        didSet {
-            guard language != oldValue else { return }
+        get { _language }
+        set {
+            guard _language != newValue else { return }
+            _language = newValue
             refreshPresentation()
         }
     }
@@ -218,7 +222,7 @@ internal final class SageShortcutRecorderNSView: NSView {
     ) {
         self.action = action
         self.store = store
-        self.language = language
+        self._language = language
         self.pauseCoordinator = pauseCoordinator ?? .shared
         self.labelField = NSTextField(labelWithString: "")
         self.clearButton = NSButton(frame: .zero)
@@ -309,7 +313,7 @@ internal final class SageShortcutRecorderNSView: NSView {
 
         self.action = action
         self.store = store
-        self.language = language
+        self._language = language
         self.hasConflict = hasConflict
 
         if storeChanged {

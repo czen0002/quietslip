@@ -74,6 +74,18 @@ public struct QuickEditHighlightSheet: View {
         }
         .frame(width: 560)
         .background(SageColors.surface)
+        .background {
+            QuickEditSaveShortcutMonitor(
+                shortcutStore: shortcutStore,
+                onSaveIfEnabled: {
+                    guard canSave else { return }
+                    save()
+                }
+            )
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .onAppear {
             DispatchQueue.main.async {
                 focusedField = .note
@@ -287,7 +299,6 @@ public struct QuickEditHighlightSheet: View {
                     save()
                 }
                 .buttonStyle(SagePrimaryButtonStyle())
-                .keyboardShortcut(shortcutStore.swiftUIShortcut(for: .quickSave))
                 .disabled(!canSave)
             }
         }
@@ -337,4 +348,120 @@ public struct QuickEditHighlightSheet: View {
         onSave(quoteDraft, noteDraft, tagNamesDraft)
         dismiss()
     }
+}
+
+// MARK: - Sheet-Scoped Save Shortcut Monitor
+
+internal struct QuickEditSaveShortcutMonitor: NSViewRepresentable {
+    let shortcutStore: AppShortcutStore
+    let onSaveIfEnabled: () -> Void
+
+    func makeNSView(context: Context) -> QuickEditSaveShortcutMonitorNSView {
+        QuickEditSaveShortcutMonitorNSView(
+            shortcutStore: shortcutStore,
+            onSaveIfEnabled: onSaveIfEnabled
+        )
+    }
+
+    func updateNSView(_ nsView: QuickEditSaveShortcutMonitorNSView, context: Context) {
+        nsView.shortcutStore = shortcutStore
+        nsView.onSaveIfEnabled = onSaveIfEnabled
+    }
+}
+
+@MainActor
+internal final class QuickEditSaveShortcutMonitorNSView: NSView {
+    var shortcutStore: AppShortcutStore
+    var onSaveIfEnabled: () -> Void
+
+    private nonisolated(unsafe) var localEventMonitor: Any?
+
+    internal var isMonitorInstalled: Bool {
+        localEventMonitor != nil
+    }
+
+    init(
+        shortcutStore: AppShortcutStore,
+        onSaveIfEnabled: @escaping () -> Void
+    ) {
+        self.shortcutStore = shortcutStore
+        self.onSaveIfEnabled = onSaveIfEnabled
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        if let monitor = localEventMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+    }
+
+    override var intrinsicContentSize: NSSize {
+        .zero
+    }
+
+    override var acceptsFirstResponder: Bool {
+        false
+    }
+
+    override var canBecomeKeyView: Bool {
+        false
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            installEventMonitor()
+        } else {
+            removeEventMonitor()
+        }
+    }
+
+    internal func handleKeyEvent(_ event: NSEvent) -> NSEvent? {
+        guard event.type == .keyDown else {
+            return event
+        }
+        guard let hostWindow = window,
+              event.window === hostWindow,
+              hostWindow.attachedSheet == nil else {
+            return event
+        }
+        guard let combo = shortcutStore.combo(for: .quickSave),
+              combo.matches(keyCode: event.keyCode, modifierFlags: event.modifierFlags) else {
+            return event
+        }
+        onSaveIfEnabled()
+        return nil
+    }
+
+    private func installEventMonitor() {
+        guard localEventMonitor == nil else { return }
+        localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let incoming = QuickEditUncheckedEventBox(event: event)
+            let outgoing = MainActor.assumeIsolated { () -> QuickEditUncheckedEventBox? in
+                guard let self else { return incoming }
+                return self.handleKeyEvent(incoming.event).map(QuickEditUncheckedEventBox.init(event:))
+            }
+            return outgoing?.event
+        }
+    }
+
+    private func removeEventMonitor() {
+        if let monitor = localEventMonitor {
+            NSEvent.removeMonitor(monitor)
+            localEventMonitor = nil
+        }
+    }
+}
+
+private struct QuickEditUncheckedEventBox: @unchecked Sendable {
+    let event: NSEvent
 }
