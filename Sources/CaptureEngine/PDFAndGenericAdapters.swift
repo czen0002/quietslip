@@ -1,8 +1,9 @@
 import CoreModel
 import Foundation
 
-public struct PDFReaderAdapter: SourceAdapter, Sendable {
-    public static let supportedBundleIDs: Set<String> = [
+public struct GenericLocalSourceAdapter: SourceAdapter, Sendable {
+    /// Legacy dedicated PDF reader bundle IDs retained for nil-path fallback compatibility.
+    public static let legacyPDFReaderBundleIDs: Set<String> = [
         "com.apple.Preview",
         "com.readdle.PDFExpert-Mac",
         "net.sourceforge.skim-app.skim",
@@ -12,15 +13,35 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
     ]
 
     private static let titleSuffixDelimiters = [" (", " [", " — ", " - ", " – "]
+    private static let excludedExplicitTitlePrefixes = [
+        "/System/",
+        "/usr/",
+        "/private/",
+        "/Library/Caches/"
+    ]
 
     private let openFileInspector: any ProcessOpenFileInspecting
+    private let isExistingRegularFile: @Sendable (String) -> Bool
 
-    public init(openFileInspector: any ProcessOpenFileInspecting = LiveProcessOpenFileInspector()) {
+    public init(
+        openFileInspector: any ProcessOpenFileInspecting = LiveProcessOpenFileInspector(),
+        isExistingRegularFile: @escaping @Sendable (String) -> Bool = GenericLocalSourceAdapter.defaultIsExistingRegularFile
+    ) {
         self.openFileInspector = openFileInspector
+        self.isExistingRegularFile = isExistingRegularFile
+    }
+
+    @Sendable
+    public static func defaultIsExistingRegularFile(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+            return false
+        }
+        return !isDirectory.boolValue
     }
 
     public func canHandle(bundleID: String) -> Bool {
-        Self.supportedBundleIDs.contains(bundleID)
+        true
     }
 
     public func resolve(
@@ -34,6 +55,7 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
             strippingAppNames: [app.name]
         )
 
+        // L1: AXDocument (any native app, any file extension).
         let rawAXPath = ax.focusedWindowDocumentPath(pid: app.pid)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let primaryPath = (rawAXPath?.isEmpty == false) ? rawAXPath : nil
@@ -41,12 +63,26 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
         let filePath: String?
         if let primaryPath {
             filePath = primaryPath
+        } else if let explicitTitlePath = Self.extractExplicitTitleFilePath(
+            from: cleanedWindowTitle,
+            isExistingRegularFile: isExistingRegularFile
+        ) {
+            // L2: Explicit file path displayed in window title (verified as regular file on disk).
+            filePath = explicitTitlePath
         } else {
-            let candidates = openFileInspector.openPDFFilePaths(pid: app.pid)
-            filePath = Self.matchOpenPDFPath(
+            // L3: Generalized process open document file inspection.
+            let candidates = openFileInspector.openDocumentFilePaths(pid: app.pid)
+            filePath = Self.matchOpenDocumentPath(
                 candidates: candidates,
                 cleanedWindowTitle: cleanedWindowTitle
             )
+        }
+
+        let kind: SourceKind
+        if let filePath {
+            kind = LocalDocumentFormat.isPDF(filePath: filePath) ? .pdf : .app
+        } else {
+            kind = Self.legacyPDFReaderBundleIDs.contains(app.bundleID) ? .pdf : .app
         }
 
         let documentFallbackTitle: String
@@ -60,7 +96,7 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
 
         let title = cleanedWindowTitle ?? documentFallbackTitle
         let canonicalKey = URLNormalizer.canonicalKey(
-            kind: .pdf,
+            kind: kind,
             url: nil,
             filePath: filePath,
             appBundleID: app.bundleID,
@@ -68,7 +104,7 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
         )
 
         return CapturedSource(
-            kind: .pdf,
+            kind: kind,
             title: title,
             url: nil,
             filePath: filePath,
@@ -78,23 +114,58 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
         )
     }
 
-    internal static func matchOpenPDFPath(
-        candidates: [String],
-        cleanedWindowTitle: String?
+    internal static func extractExplicitTitleFilePath(
+        from cleanedWindowTitle: String?,
+        isExistingRegularFile: (String) -> Bool
     ) -> String? {
-        let filteredCandidates = LiveProcessOpenFileInspector.filterCandidatePDFPaths(candidates)
+        guard var candidate = cleanedWindowTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !candidate.isEmpty else {
+            return nil
+        }
+
+        if candidate.hasSuffix(" •") {
+            candidate = String(candidate.dropLast(2))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        guard candidate.hasPrefix("/") || candidate.hasPrefix("~/") else {
+            return nil
+        }
+
+        let expanded = (candidate as NSString).expandingTildeInPath
+        let standardized = (expanded as NSString).standardizingPath
+        guard standardized.hasPrefix("/"), standardized != "/" else {
+            return nil
+        }
+
+        if Self.excludedExplicitTitlePrefixes.contains(where: {
+            expanded.hasPrefix($0) || standardized.hasPrefix($0)
+        }) || standardized.contains("/Library/Caches/") {
+            return nil
+        }
+
+        guard isExistingRegularFile(standardized) else {
+            return nil
+        }
+        return standardized
+    }
+
+    internal static func matchOpenDocumentPath(
+        candidates: [String],
+        cleanedWindowTitle: String?,
+        allowedExtensions: Set<String> = LocalDocumentFormat.processInspectableExtensions
+    ) -> String? {
+        let filteredCandidates = LiveProcessOpenFileInspector.filterCandidateDocumentPaths(
+            candidates,
+            allowedExtensions: allowedExtensions
+        )
         guard !filteredCandidates.isEmpty else { return nil }
 
         let normalizedTitle = cleanedWindowTitle.map(Self.normalizeForComparison)
         if let normalizedTitle, !normalizedTitle.isEmpty {
             let entries = filteredCandidates.map { path -> (path: String, normalizedFileName: String, normalizedStem: String) in
                 let fileName = (path as NSString).lastPathComponent
-                let stem: String
-                if fileName.lowercased().hasSuffix(".pdf") {
-                    stem = String(fileName.dropLast(4))
-                } else {
-                    stem = fileName
-                }
+                let stem = (fileName as NSString).deletingPathExtension
                 return (
                     path: path,
                     normalizedFileName: Self.normalizeForComparison(fileName),
@@ -133,7 +204,7 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
             }
         }
 
-        // Tier 3: Single open PDF fallback (e.g. internal PDF metadata title or missing window title).
+        // Tier 3: Single open document fallback (e.g. internal metadata title or missing window title).
         if filteredCandidates.count == 1 {
             return filteredCandidates[0]
         }
@@ -146,42 +217,5 @@ public struct PDFReaderAdapter: SourceAdapter, Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .precomposedStringWithCanonicalMapping
             .lowercased()
-    }
-}
-
-public struct GenericWindowAdapter: SourceAdapter, Sendable {
-    public init() {}
-
-    public func canHandle(bundleID: String) -> Bool {
-        true
-    }
-
-    public func resolve(
-        app: FrontmostAppInfo,
-        ax: any AccessibilityClient,
-        scriptRunner: any AppleScriptRunner
-    ) -> CapturedSource {
-        let title = SourceAdapterUtilities.cleanWindowTitle(
-            ax.focusedWindowTitle(pid: app.pid),
-            strippingAppNames: [app.name],
-            fallback: app.name
-        )
-        let canonicalKey = URLNormalizer.canonicalKey(
-            kind: .app,
-            url: nil,
-            filePath: nil,
-            appBundleID: app.bundleID,
-            cleanedTitle: title
-        )
-
-        return CapturedSource(
-            kind: .app,
-            title: title,
-            url: nil,
-            filePath: nil,
-            appName: app.name,
-            appBundleID: app.bundleID,
-            canonicalKey: canonicalKey
-        )
     }
 }

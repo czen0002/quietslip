@@ -1,25 +1,84 @@
+import CoreModel
 import Darwin
 import Foundation
 
 public protocol ProcessOpenFileInspecting: Sendable {
     func openPDFFilePaths(pid: pid_t) -> [String]
+    func openDocumentFilePaths(pid: pid_t) -> [String]
+}
+
+public extension ProcessOpenFileInspecting {
+    func openDocumentFilePaths(pid: pid_t) -> [String] {
+        openPDFFilePaths(pid: pid)
+    }
 }
 
 public struct LiveProcessOpenFileInspector: ProcessOpenFileInspecting, Sendable {
     private static let fdListHeadroomSlots = 16
     private static let maxMemoryRegions = 8192
 
+    private static let excludedRootPrefixes: [String] = [
+        "/System/",
+        "/usr/",
+        "/bin/",
+        "/sbin/",
+        "/dev/",
+        "/private/",
+        "/Library/"
+    ]
+
+    private static let excludedSubstrings: [String] = [
+        ".app/Contents/",
+        ".framework/",
+        "/Library/Caches/",
+        "/Library/Application Support/",
+        "/Library/Containers/",
+        "/Library/Group Containers/",
+        "/Library/Logs/",
+        "/Library/Preferences/",
+        "/Library/Saved Application State/"
+    ]
+
+    private static let excludedPathComponentsLowercased: Set<String> = [
+        ".git",
+        ".trash",
+        ".trashes",
+        ".m2",
+        ".gradle",
+        ".sdkman",
+        ".cache",
+        "node_modules"
+    ]
+
     public init() {}
 
     public func openPDFFilePaths(pid: pid_t) -> [String] {
         guard pid > 0 else { return [] }
+        return Self.filterCandidatePDFPaths(rawOpenPaths(pid: pid))
+    }
 
-        var rawPaths = openFileDescriptorPaths(pid: pid)
-        rawPaths.append(contentsOf: memoryMappedPaths(pid: pid))
-        return Self.filterCandidatePDFPaths(rawPaths)
+    public func openDocumentFilePaths(pid: pid_t) -> [String] {
+        guard pid > 0 else { return [] }
+        return Self.filterCandidateDocumentPaths(rawOpenPaths(pid: pid))
     }
 
     internal static func filterCandidatePDFPaths(_ paths: [String]) -> [String] {
+        filterCandidateDocumentPaths(paths, allowedExtensions: ["pdf"])
+    }
+
+    internal static func filterCandidateDocumentPaths(
+        _ paths: [String],
+        allowedExtensions: Set<String> = LocalDocumentFormat.processInspectableExtensions
+    ) -> [String] {
+        let normalizedAllowedExtensions = Set(allowedExtensions.map { $0.lowercased() })
+        guard !normalizedAllowedExtensions.isEmpty else { return [] }
+
+        let standardizedHome = (NSHomeDirectory() as NSString).standardizingPath
+        let homeLibraryPrefix = standardizedHome.hasSuffix("/")
+            ? "\(standardizedHome)Library/"
+            : "\(standardizedHome)/Library/"
+        let homeMobileDocumentsPrefix = "\(homeLibraryPrefix)Mobile Documents/"
+
         var seen: Set<String> = []
         var filtered: [String] = []
         filtered.reserveCapacity(paths.count)
@@ -27,16 +86,41 @@ public struct LiveProcessOpenFileInspector: ProcessOpenFileInspecting, Sendable 
         for rawPath in paths {
             let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.hasPrefix("/") else { continue }
-
-            let standardized = (trimmed as NSString).standardizingPath
-            guard standardized.hasPrefix("/"),
-                  standardized.lowercased().hasSuffix(".pdf") else {
+            // Check /private/ before standardizingPath because Foundation strips
+            // /private for existing /private/tmp, /private/var, and /private/etc paths.
+            if trimmed.hasPrefix("/private/") {
                 continue
             }
 
-            if standardized.hasPrefix("/System/")
-                || standardized.contains(".app/Contents/")
-                || standardized.contains("/Library/Caches/") {
+            let standardized = (trimmed as NSString).standardizingPath
+            guard standardized.hasPrefix("/") else { continue }
+
+            guard let ext = LocalDocumentFormat.normalizedExtension(forFilePath: standardized),
+                  normalizedAllowedExtensions.contains(ext) else {
+                continue
+            }
+
+            if Self.excludedRootPrefixes.contains(where: { standardized.hasPrefix($0) }) {
+                continue
+            }
+
+            if Self.excludedSubstrings.contains(where: { standardized.contains($0) }) {
+                continue
+            }
+
+            let components = (standardized as NSString).pathComponents
+            if Self.isExcludedUserLibraryPath(
+                standardized,
+                components: components,
+                homeLibraryPrefix: homeLibraryPrefix,
+                homeMobileDocumentsPrefix: homeMobileDocumentsPrefix
+            ) {
+                continue
+            }
+
+            if components.dropLast().contains(where: {
+                Self.excludedPathComponentsLowercased.contains($0.lowercased())
+            }) {
                 continue
             }
 
@@ -46,6 +130,29 @@ public struct LiveProcessOpenFileInspector: ProcessOpenFileInspecting, Sendable 
         }
 
         return filtered
+    }
+
+    private static func isExcludedUserLibraryPath(
+        _ standardizedPath: String,
+        components: [String],
+        homeLibraryPrefix: String,
+        homeMobileDocumentsPrefix: String
+    ) -> Bool {
+        if components.count >= 4, components[1] == "Users", components[3] == "Library" {
+            return !(components.count >= 5 && components[4] == "Mobile Documents")
+        }
+
+        if standardizedPath.hasPrefix(homeLibraryPrefix) {
+            return !standardizedPath.hasPrefix(homeMobileDocumentsPrefix)
+        }
+
+        return false
+    }
+
+    private func rawOpenPaths(pid: pid_t) -> [String] {
+        var rawPaths = openFileDescriptorPaths(pid: pid)
+        rawPaths.append(contentsOf: memoryMappedPaths(pid: pid))
+        return rawPaths
     }
 
     private func openFileDescriptorPaths(pid: pid_t) -> [String] {

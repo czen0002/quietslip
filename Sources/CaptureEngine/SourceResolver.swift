@@ -15,7 +15,7 @@ public final class SourceResolver: SourceResolving, Sendable {
         adapters: [any SourceAdapter],
         ax: any AccessibilityClient,
         scriptRunner: any AppleScriptRunner,
-        fallback: any SourceAdapter = GenericWindowAdapter()
+        fallback: any SourceAdapter = GenericLocalSourceAdapter()
     ) {
         self.adapters = adapters
         self.fallback = fallback
@@ -29,17 +29,18 @@ public final class SourceResolver: SourceResolving, Sendable {
         openFileInspector: any ProcessOpenFileInspecting = LiveProcessOpenFileInspector(),
         browserRegistry: any BrowserAppRegistry = LiveBrowserAppRegistry.shared
     ) -> SourceResolver {
-        SourceResolver(
+        let localAdapter = GenericLocalSourceAdapter(openFileInspector: openFileInspector)
+        return SourceResolver(
             adapters: [
                 SafariAdapter(),
                 ChromiumAdapter(),
                 FirefoxAdapter(),
                 GenericBrowserAdapter(registry: browserRegistry),
-                PDFReaderAdapter(openFileInspector: openFileInspector),
-                GenericWindowAdapter()
+                localAdapter
             ],
             ax: ax,
-            scriptRunner: scriptRunner
+            scriptRunner: scriptRunner,
+            fallback: localAdapter
         )
     }
 

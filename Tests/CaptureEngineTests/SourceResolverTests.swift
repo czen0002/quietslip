@@ -114,6 +114,7 @@ struct SourceResolverTests {
         let resolver = SourceResolver.makeDefault(
             ax: ax,
             scriptRunner: StubScript(output: nil),
+            openFileInspector: RecordingOpenFileInspector(paths: []),
             browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
         )
         let res = resolver.resolve(app: FrontmostAppInfo(pid: 9, name: "Kindle", bundleID: "com.amazon.Kindle"))
@@ -340,6 +341,7 @@ struct SourceResolverTests {
         let noDocResolver = SourceResolver.makeDefault(
             ax: axNoDoc,
             scriptRunner: StubScript(output: nil),
+            openFileInspector: RecordingOpenFileInspector(paths: []),
             browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
         )
         let noDoc = noDocResolver.resolve(app: FrontmostAppInfo(pid: 40, name: "Preview", bundleID: "com.apple.Preview"))
@@ -364,9 +366,11 @@ struct SourceResolverTests {
     @Test("Title cleaning handles em-dash, en-dash, hyphen, whitespace, suffix-only titles, and unrelated dashes")
     func titleCleaningEdgeCases() {
         let emptyRegistry = StubBrowserAppRegistry(bundleIDs: [])
+        let emptyInspector = RecordingOpenFileInspector(paths: [])
         let resolverUnrelated = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "Chapter 1 - Overview", docPath: nil, firefoxURL: nil),
             scriptRunner: StubScript(output: nil),
+            openFileInspector: emptyInspector,
             browserRegistry: emptyRegistry
         )
         let unrelated = resolverUnrelated.resolve(app: FrontmostAppInfo(pid: 50, name: "Books", bundleID: "com.apple.iBooksX"))
@@ -376,6 +380,7 @@ struct SourceResolverTests {
         let resolverSuffixOnly = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "   - Notes  ", docPath: nil, firefoxURL: nil),
             scriptRunner: StubScript(output: nil),
+            openFileInspector: emptyInspector,
             browserRegistry: emptyRegistry
         )
         let suffixOnly = resolverSuffixOnly.resolve(app: FrontmostAppInfo(pid: 51, name: "Notes", bundleID: "com.apple.Notes"))
@@ -384,6 +389,7 @@ struct SourceResolverTests {
         let resolverEmDash = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "  Design Doc  — Notes  ", docPath: nil, firefoxURL: nil),
             scriptRunner: StubScript(output: nil),
+            openFileInspector: emptyInspector,
             browserRegistry: emptyRegistry
         )
         let emDash = resolverEmDash.resolve(app: FrontmostAppInfo(pid: 52, name: "Notes", bundleID: "com.apple.Notes"))
@@ -392,6 +398,7 @@ struct SourceResolverTests {
         let resolverEnDash = SourceResolver.makeDefault(
             ax: StubAX(windowTitle: "Roadmap – Notes", docPath: nil, firefoxURL: nil),
             scriptRunner: StubScript(output: nil),
+            openFileInspector: emptyInspector,
             browserRegistry: emptyRegistry
         )
         let enDash = resolverEnDash.resolve(app: FrontmostAppInfo(pid: 53, name: "Notes", bundleID: "com.apple.Notes"))
@@ -472,31 +479,31 @@ struct SourceResolverTests {
         ]
 
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: paperCandidates,
                 cleanedWindowTitle: "Paper.pdf (page 3 of 12)"
             ) == "/Users/czen/Papers/Paper.pdf"
         )
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: paperCandidates,
                 cleanedWindowTitle: "Paper — Edited"
             ) == "/Users/czen/Papers/Paper.pdf"
         )
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: paperCandidates,
                 cleanedWindowTitle: "Paper [Read-Only]"
             ) == "/Users/czen/Papers/Paper.pdf"
         )
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: paperCandidates,
                 cleanedWindowTitle: "Paper - Page 2"
             ) == "/Users/czen/Papers/Paper.pdf"
         )
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: paperCandidates,
                 cleanedWindowTitle: "Paper – Annotated"
             ) == "/Users/czen/Papers/Paper.pdf"
@@ -509,13 +516,13 @@ struct SourceResolverTests {
             "/Users/czen/Reports/Report (2026).pdf"
         ]
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: prefixCandidates,
                 cleanedWindowTitle: "Report 2026 — Edited"
             ) == "/Users/czen/Reports/Report 2026.pdf"
         )
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: prefixCandidates,
                 cleanedWindowTitle: "Report (2026) (page 3 of 12)"
             ) == "/Users/czen/Reports/Report (2026).pdf"
@@ -527,13 +534,13 @@ struct SourceResolverTests {
         let nfdPath = "/Users/czen/Docs/Cafe\u{0301}.PDF"
         let otherPath = "/Users/czen/Docs/Other.pdf"
 
-        let matched = PDFReaderAdapter.matchOpenPDFPath(
+        let matched = GenericLocalSourceAdapter.matchOpenDocumentPath(
             candidates: [otherPath, nfdPath],
             cleanedWindowTitle: "Café"
         )
         #expect(matched == nfdPath)
 
-        let matchedWithExt = PDFReaderAdapter.matchOpenPDFPath(
+        let matchedWithExt = GenericLocalSourceAdapter.matchOpenDocumentPath(
             candidates: [otherPath, nfdPath],
             cleanedWindowTitle: "Café.pdf"
         )
@@ -565,7 +572,7 @@ struct SourceResolverTests {
 
         // Tier 2 ambiguous suffix match
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: candidates,
                 cleanedWindowTitle: "paper (page 4 of 10)"
             ) == nil
@@ -631,13 +638,13 @@ struct SourceResolverTests {
             "/Users/czen/Papers/2303.08774.pdf"
         ]
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: candidates,
                 cleanedWindowTitle: "Attention Is All You Need"
             ) == nil
         )
         #expect(
-            PDFReaderAdapter.matchOpenPDFPath(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
                 candidates: candidates,
                 cleanedWindowTitle: nil
             ) == nil
@@ -693,23 +700,48 @@ struct SourceResolverTests {
         #expect(inspector.callCount == 0)
     }
 
-    @Test("LiveProcessOpenFileInspector handles invalid pids and detects an open PDF in current process")
+    @Test("LiveProcessOpenFileInspector handles invalid pids and detects open PDF and document files in current process")
     func liveProcessOpenFileInspectorSelfProcess() throws {
         let inspector = LiveProcessOpenFileInspector()
         #expect(inspector.openPDFFilePaths(pid: 0).isEmpty)
         #expect(inspector.openPDFFilePaths(pid: -1).isEmpty)
+        #expect(inspector.openDocumentFilePaths(pid: 0).isEmpty)
+        #expect(inspector.openDocumentFilePaths(pid: -1).isEmpty)
 
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).pdf")
-        try Data("%PDF-1.4\n".utf8).write(to: tempURL)
-        defer { try? FileManager.default.removeItem(at: tempURL) }
+        // Place temp files inside the workspace .build directory (outside /private/)
+        // so /private/ exclusion does not filter out the test fixture.
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixtureDir = packageRoot
+            .appendingPathComponent(".build", isDirectory: true)
+            .appendingPathComponent("test-open-file-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: fixtureDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: fixtureDir) }
 
-        let handle = try FileHandle(forReadingFrom: tempURL)
-        defer { try? handle.close() }
+        let pdfURL = fixtureDir.appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).pdf")
+        let mdURL = fixtureDir.appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).md")
+        let logURL = fixtureDir.appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).log")
+        try Data("%PDF-1.4\n".utf8).write(to: pdfURL)
+        try Data("# Heading\n".utf8).write(to: mdURL)
+        try Data("debug\n".utf8).write(to: logURL)
+
+        let pdfHandle = try FileHandle(forReadingFrom: pdfURL)
+        defer { try? pdfHandle.close() }
+        let mdHandle = try FileHandle(forReadingFrom: mdURL)
+        defer { try? mdHandle.close() }
+        let logHandle = try FileHandle(forReadingFrom: logURL)
+        defer { try? logHandle.close() }
 
         let openPDFs = inspector.openPDFFilePaths(pid: getpid())
-        let expectedFileName = tempURL.lastPathComponent
-        #expect(openPDFs.contains { ($0 as NSString).lastPathComponent == expectedFileName })
+        #expect(openPDFs.contains { ($0 as NSString).lastPathComponent == pdfURL.lastPathComponent })
+        #expect(!openPDFs.contains { ($0 as NSString).lastPathComponent == mdURL.lastPathComponent })
+
+        let openDocs = inspector.openDocumentFilePaths(pid: getpid())
+        #expect(openDocs.contains { ($0 as NSString).lastPathComponent == pdfURL.lastPathComponent })
+        #expect(openDocs.contains { ($0 as NSString).lastPathComponent == mdURL.lastPathComponent })
+        #expect(!openDocs.contains { ($0 as NSString).lastPathComponent == logURL.lastPathComponent })
     }
 
     @Test("Safari adapter prefers AX page info without invoking AppleScript")
@@ -849,6 +881,7 @@ struct SourceResolverTests {
         let veljaResolver = SourceResolver.makeDefault(
             ax: veljaAX,
             scriptRunner: veljaScript,
+            openFileInspector: RecordingOpenFileInspector(paths: []),
             browserRegistry: registry
         )
         let velja = veljaResolver.resolve(app: veljaApp)
@@ -945,6 +978,348 @@ struct SourceResolverTests {
 
         // Smoke test live LaunchServices discovery via the shared registry.
         _ = LiveBrowserAppRegistry.shared.isBrowser(bundleID: "com.apple.Safari")
+    }
+
+    @Test("Generic local adapter extracts AXDocument for any native app and classifies kind strictly by extension")
+    func genericLocalAdapterExtractsAXDocumentForAnyNativeAppAndClassifiesKindByExtension() {
+        let emptyRegistry = StubBrowserAppRegistry(bundleIDs: [])
+
+        // 1. Sublime Text opening .txt -> kind == .app, file: canonicalKey, displayAppName == "TXT", displayCategory == .document, skips inspector.
+        let sublimeInspector = RecordingDocumentFileInspector(paths: ["/Users/czen/Downloads/other.txt"])
+        let sublimeResolver = SourceResolver.makeDefault(
+            ax: StubAX(
+                windowTitle: "sample3.txt",
+                docPath: "/Users/czen/Downloads/sample3.txt",
+                firefoxURL: nil
+            ),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: sublimeInspector,
+            browserRegistry: emptyRegistry
+        )
+        let sublime = sublimeResolver.resolve(
+            app: FrontmostAppInfo(pid: 2001, name: "Sublime Text", bundleID: "com.sublimetext.4")
+        )
+        #expect(sublime.kind == .app)
+        #expect(sublime.filePath == "/Users/czen/Downloads/sample3.txt")
+        #expect(sublime.canonicalKey == "file:/Users/czen/Downloads/sample3.txt")
+        #expect(sublime.displayAppName == "TXT")
+        #expect(sublime.displayCategory == .document)
+        #expect(sublimeInspector.callCount == 0)
+
+        // 2. Unlisted PDF reader (Foxit) opening .pdf -> kind == .pdf.
+        let foxitInspector = RecordingDocumentFileInspector(paths: [])
+        let foxitResolver = SourceResolver.makeDefault(
+            ax: StubAX(
+                windowTitle: "paper.pdf - Foxit PDF Reader",
+                docPath: "/Users/czen/Papers/paper.pdf",
+                firefoxURL: nil
+            ),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: foxitInspector,
+            browserRegistry: emptyRegistry
+        )
+        let foxit = foxitResolver.resolve(
+            app: FrontmostAppInfo(pid: 2002, name: "Foxit PDF Reader", bundleID: "com.foxitsoftware.FoxitPDFReader")
+        )
+        #expect(foxit.kind == .pdf)
+        #expect(foxit.filePath == "/Users/czen/Papers/paper.pdf")
+        #expect(foxit.canonicalKey == "file:/Users/czen/Papers/paper.pdf")
+        #expect(foxit.displayAppName == "PDF")
+        #expect(foxit.displayCategory == .document)
+        #expect(foxitInspector.callCount == 0)
+
+        // 3. Review Focus #3: Preview opening .png -> kind == .app (NOT .pdf!), displayAppName == "Preview", displayCategory == .app.
+        let previewPNGResolver = SourceResolver.makeDefault(
+            ax: StubAX(
+                windowTitle: "diagram.png - Preview",
+                docPath: "/Users/czen/diagram.png",
+                firefoxURL: nil
+            ),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: RecordingDocumentFileInspector(paths: []),
+            browserRegistry: emptyRegistry
+        )
+        let previewPNG = previewPNGResolver.resolve(
+            app: FrontmostAppInfo(pid: 2003, name: "Preview", bundleID: "com.apple.Preview")
+        )
+        #expect(previewPNG.kind == .app)
+        #expect(previewPNG.title == "diagram.png")
+        #expect(previewPNG.filePath == "/Users/czen/diagram.png")
+        #expect(previewPNG.canonicalKey == "file:/Users/czen/diagram.png")
+        #expect(previewPNG.displayAppName == "Preview")
+        #expect(previewPNG.displayCategory == .app)
+
+        // 4. Legacy PDF reader with nil filePath retains kind == .pdf.
+        let previewNilResolver = SourceResolver.makeDefault(
+            ax: StubAX(
+                windowTitle: "Unsaved Draft.pdf - Preview",
+                docPath: nil,
+                firefoxURL: nil
+            ),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: RecordingDocumentFileInspector(paths: []),
+            browserRegistry: emptyRegistry
+        )
+        let previewNil = previewNilResolver.resolve(
+            app: FrontmostAppInfo(pid: 2004, name: "Preview", bundleID: "com.apple.Preview")
+        )
+        #expect(previewNil.kind == .pdf)
+        #expect(previewNil.title == "Unsaved Draft.pdf")
+        #expect(previewNil.filePath == nil)
+        #expect(previewNil.canonicalKey == "app:com.apple.Preview:Unsaved Draft.pdf")
+    }
+
+    @Test("Generic local adapter resolves explicit window title file path when existing regular file on disk")
+    func genericLocalAdapterResolvesExplicitWindowTitleFilePathWhenExistsOnDisk() {
+        let expectedExpanded = ("~/Downloads/notes.tex" as NSString).expandingTildeInPath
+        let expectedStandardized = (expectedExpanded as NSString).standardizingPath
+
+        // Hit: tilde path with trailing unsaved bullet " •" -> resolves path, skips openFileInspector.
+        let hitInspector = RecordingDocumentFileInspector(paths: ["/Users/czen/Downloads/fallback.tex"])
+        let hitAdapter = GenericLocalSourceAdapter(
+            openFileInspector: hitInspector,
+            isExistingRegularFile: { $0 == expectedStandardized }
+        )
+        let hit = hitAdapter.resolve(
+            app: FrontmostAppInfo(pid: 2010, name: "Sublime Text", bundleID: "com.sublimetext.4"),
+            ax: StubAX(windowTitle: "~/Downloads/notes.tex •", docPath: nil, firefoxURL: nil),
+            scriptRunner: StubScript(output: nil)
+        )
+        #expect(hit.kind == .app)
+        #expect(hit.filePath == expectedStandardized)
+        #expect(hit.canonicalKey == "file:\(expectedStandardized)")
+        #expect(hit.displayAppName == "TEX")
+        #expect(hit.displayCategory == .document)
+        #expect(hitInspector.callCount == 0)
+
+        // Miss: isExistingRegularFile returns false -> ignores title path and proceeds to L3 / fallback.
+        let missInspector = RecordingDocumentFileInspector(paths: ["/Users/czen/Downloads/actual.tex"])
+        let missAdapter = GenericLocalSourceAdapter(
+            openFileInspector: missInspector,
+            isExistingRegularFile: { _ in false }
+        )
+        let miss = missAdapter.resolve(
+            app: FrontmostAppInfo(pid: 2011, name: "Sublime Text", bundleID: "com.sublimetext.4"),
+            ax: StubAX(windowTitle: "~/Downloads/missing.tex •", docPath: nil, firefoxURL: nil),
+            scriptRunner: StubScript(output: nil)
+        )
+        #expect(missInspector.callCount == 1)
+        #expect(miss.kind == .app)
+        #expect(miss.filePath == "/Users/czen/Downloads/actual.tex")
+
+        // Rejected system/cache paths even when isExistingRegularFile returns true.
+        let rejectedPaths = [
+            "/System/Library/CoreServices/SystemVersion.txt",
+            "/usr/share/doc/readme.txt",
+            "/private/var/folders/xx/temp.txt",
+            "/Library/Caches/com.example/cached.txt",
+            "~/Library/Caches/com.example/cached.txt"
+        ]
+        for rejectedPath in rejectedPaths {
+            let inspector = RecordingDocumentFileInspector(paths: [])
+            let adapter = GenericLocalSourceAdapter(
+                openFileInspector: inspector,
+                isExistingRegularFile: { _ in true }
+            )
+            let res = adapter.resolve(
+                app: FrontmostAppInfo(pid: 2012, name: "Sublime Text", bundleID: "com.sublimetext.4"),
+                ax: StubAX(windowTitle: rejectedPath, docPath: nil, firefoxURL: nil),
+                scriptRunner: StubScript(output: nil)
+            )
+            #expect(res.filePath == nil)
+            #expect(inspector.callCount == 1)
+        }
+    }
+
+    @Test("Generic local adapter matches generalized open document files and disambiguates multi-tab documents")
+    func genericLocalAdapterMatchesGeneralizedOpenDocumentFilesAndDisambiguatesMultiTab() {
+        let macdownPath = "/Users/czen/Documents/NoteBookLM/philosophy-of-software-design-chapter-guide.md"
+        let macdownInspector = RecordingDocumentFileInspector(paths: [macdownPath])
+        let resolver = SourceResolver.makeDefault(
+            ax: StubAX(
+                windowTitle: "philosophy-of-software-design-chapter-guide.md",
+                docPath: nil,
+                firefoxURL: nil
+            ),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: macdownInspector,
+            browserRegistry: StubBrowserAppRegistry(bundleIDs: [])
+        )
+        let macdown = resolver.resolve(
+            app: FrontmostAppInfo(pid: 2020, name: "MacDown 3000", bundleID: "app.macdown.macdown3000")
+        )
+        #expect(macdown.kind == .app)
+        #expect(macdown.filePath == macdownPath)
+        #expect(macdown.canonicalKey == "file:\(macdownPath)")
+        #expect(macdown.displayAppName == "MD")
+        #expect(macdown.displayCategory == .document)
+        #expect(macdownInspector.callCount == 1)
+
+        // Multi-tab .md / .epub / .tex / .pdf matching: exact filename, exact stem, longest suffix prefix, NFD/NFC, ambiguity.
+        let multiCandidates = [
+            "/Users/czen/Notes/guide.md",
+            "/Users/czen/Notes/guide 2026.md",
+            "/Users/czen/Books/novel.epub",
+            "/Users/czen/Papers/thesis.tex",
+            "/Users/czen/Papers/paper.pdf",
+            "/Users/czen/Notes/Cafe\u{0301}.md"
+        ]
+
+        // Exact filename match
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "novel.epub"
+            ) == "/Users/czen/Books/novel.epub"
+        )
+        // Exact stem match across .md, .epub, .tex, .pdf
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "guide"
+            ) == "/Users/czen/Notes/guide.md"
+        )
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "novel"
+            ) == "/Users/czen/Books/novel.epub"
+        )
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "thesis"
+            ) == "/Users/czen/Papers/thesis.tex"
+        )
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "paper"
+            ) == "/Users/czen/Papers/paper.pdf"
+        )
+        // Longest suffix-delimited prefix match
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "guide 2026 — Edited"
+            ) == "/Users/czen/Notes/guide 2026.md"
+        )
+        // Unicode NFD path vs NFC title
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: multiCandidates,
+                cleanedWindowTitle: "Café"
+            ) == "/Users/czen/Notes/Cafe\u{0301}.md"
+        )
+        // Ambiguous duplicate filenames in different directories return nil
+        let ambiguousCandidates = [
+            "/Users/czen/dirA/chapter.md",
+            "/Users/czen/dirB/chapter.md"
+        ]
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: ambiguousCandidates,
+                cleanedWindowTitle: "chapter"
+            ) == nil
+        )
+        #expect(
+            GenericLocalSourceAdapter.matchOpenDocumentPath(
+                candidates: ambiguousCandidates,
+                cleanedWindowTitle: "chapter.md (Edited)"
+            ) == nil
+        )
+    }
+
+    @Test("filterCandidateDocumentPaths excludes system, app-internal, cache, tool dirs and non-document extensions while preserving iCloud Mobile Documents")
+    func filterCandidateDocumentPathsExclusionsAndICloudPreservation() {
+        let rawPaths = [
+            "   ",
+            "relative/notes.md",
+            "/System/Library/Frameworks/PDFKit.framework/Sample.pdf",
+            "/usr/share/doc/readme.txt",
+            "/bin/readme.txt",
+            "/sbin/readme.txt",
+            "/dev/fd.txt",
+            "/private/var/folders/ab/cd/T/temp.pdf",
+            "/Library/Documentation/manual.pdf",
+            "/Applications/Obsidian.app/Contents/Resources/guide.md",
+            "/Library/Frameworks/Example.framework/Headers/readme.txt",
+            "/Users/czen/Library/Application Support/obsidian/obsidian.log",
+            "/Users/czen/Library/Application Support/obsidian/notes.md",
+            "/Users/czen/Library/Application Support/com.bilingify.readest/Readest/statistics.db",
+            "/Users/czen/Library/Containers/com.apple.iBooksX/Data/Documents/BKLibrary/a.md",
+            "/Users/czen/Library/Group Containers/group.example/shared.md",
+            "/Users/czen/Library/Caches/com.readdle.PDFExpert-Mac/a.pdf",
+            "/Users/czen/Library/Logs/SomeApp/trace.txt",
+            "/Users/czen/Library/Preferences/config.txt",
+            "/Users/czen/Library/Saved Application State/app.txt",
+            "/Users/czen/Library/Metadata/index.md",
+            "/Users/czen/.git/HEAD.txt",
+            "/Users/czen/.Trash/old.pdf",
+            "/Volumes/External/.Trashes/501/deleted.md",
+            "/Users/czen/.m2/repository/readme.txt",
+            "/Users/czen/.gradle/caches/readme.txt",
+            "/Users/czen/.sdkman/candidates/readme.md",
+            "/Users/czen/.cache/tool/notes.txt",
+            "/Users/czen/project/node_modules/pkg/README.md",
+            "/Users/czen/app/debug.log",
+            "/Users/czen/app/config.json",
+            "  /Users/czen/Library/Mobile Documents/com~apple~CloudDocs/notes.md  ",
+            "/Users/czen/Library/Mobile Documents/com~apple~CloudDocs/./notes.md",
+            "/Users/czen/Library/Mobile Documents/3L68KQB4HG~com~readdle~CommonDocuments/Documents/Book.pdf",
+            "/Users/czen/Documents/chapter.tex",
+            "/Users/czen/Books/novel.epub",
+            "/Volumes/External/readme.txt"
+        ]
+
+        let filtered = LiveProcessOpenFileInspector.filterCandidateDocumentPaths(rawPaths)
+        #expect(
+            filtered == [
+                "/Users/czen/Library/Mobile Documents/com~apple~CloudDocs/notes.md",
+                "/Users/czen/Library/Mobile Documents/3L68KQB4HG~com~readdle~CommonDocuments/Documents/Book.pdf",
+                "/Users/czen/Documents/chapter.tex",
+                "/Users/czen/Books/novel.epub",
+                "/Volumes/External/readme.txt"
+            ]
+        )
+    }
+
+    @Test("Readest and Obsidian degrade gracefully with cleaned titles and app-scoped canonical keys")
+    func readestAndObsidianGracefulDegradationWithCleanedTitles() {
+        let emptyRegistry = StubBrowserAppRegistry(bundleIDs: [])
+        let emptyInspector = RecordingDocumentFileInspector(paths: [])
+
+        let readestResolver = SourceResolver.makeDefault(
+            ax: StubAX(windowTitle: "Readest - 血月", docPath: nil, firefoxURL: nil),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: emptyInspector,
+            browserRegistry: emptyRegistry
+        )
+        let readest = readestResolver.resolve(
+            app: FrontmostAppInfo(pid: 2030, name: "Readest", bundleID: "com.bilingify.readest")
+        )
+        #expect(readest.kind == .app)
+        #expect(readest.title == "血月")
+        #expect(readest.filePath == nil)
+        #expect(readest.canonicalKey == "app:com.bilingify.readest:血月")
+        #expect(readest.displayAppName == "Readest")
+        #expect(readest.displayCategory == .app)
+
+        let obsidianResolver = SourceResolver.makeDefault(
+            ax: StubAX(windowTitle: "Timeouts - my-wiki - Obsidian 1.16.2", docPath: nil, firefoxURL: nil),
+            scriptRunner: StubScript(output: nil),
+            openFileInspector: emptyInspector,
+            browserRegistry: emptyRegistry
+        )
+        let obsidian = obsidianResolver.resolve(
+            app: FrontmostAppInfo(pid: 2031, name: "Obsidian", bundleID: "md.obsidian")
+        )
+        #expect(obsidian.kind == .app)
+        #expect(obsidian.title == "Timeouts - my-wiki")
+        #expect(obsidian.filePath == nil)
+        #expect(obsidian.canonicalKey == "app:md.obsidian:Timeouts - my-wiki")
+        #expect(obsidian.displayAppName == "Obsidian")
+        #expect(obsidian.displayCategory == .app)
     }
 
     @Test("HotkeyService defines expected default shortcuts Option+Shift+H and Option+Shift+N")
@@ -1079,6 +1454,29 @@ private final class RecordingOpenFileInspector: ProcessOpenFileInspecting, Senda
     }
 
     func openPDFFilePaths(pid: pid_t) -> [String] {
+        invocations.withLock { $0 += 1 }
+        return paths
+    }
+}
+
+private final class RecordingDocumentFileInspector: ProcessOpenFileInspecting, Sendable {
+    private let paths: [String]
+    private let invocations = OSAllocatedUnfairLock<Int>(initialState: 0)
+
+    init(paths: [String]) {
+        self.paths = paths
+    }
+
+    var callCount: Int {
+        invocations.withLock { $0 }
+    }
+
+    func openPDFFilePaths(pid: pid_t) -> [String] {
+        invocations.withLock { $0 += 1 }
+        return LiveProcessOpenFileInspector.filterCandidatePDFPaths(paths)
+    }
+
+    func openDocumentFilePaths(pid: pid_t) -> [String] {
         invocations.withLock { $0 += 1 }
         return paths
     }
