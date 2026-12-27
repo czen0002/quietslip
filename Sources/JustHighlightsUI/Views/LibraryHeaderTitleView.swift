@@ -12,6 +12,7 @@ internal struct SingleSourceHeaderTooltipContext: Equatable, Sendable {
 internal struct LibraryHeaderTitleView: View {
     @ObservedObject private var vm: LibraryViewModel
     private let tooltipTargetID: String
+    private let onTruncationStateChanged: ((Bool) -> Void)?
 
     @Environment(\.appLanguage) private var language
     @Environment(\.floatingTooltipControllerOverride) private var tooltipControllerOverride
@@ -25,9 +26,14 @@ internal struct LibraryHeaderTitleView: View {
     }
 
     @MainActor
-    init(vm: LibraryViewModel, tooltipTargetID: String) {
+    init(
+        vm: LibraryViewModel,
+        tooltipTargetID: String,
+        onTruncationStateChanged: ((Bool) -> Void)? = nil
+    ) {
         self.vm = vm
         self.tooltipTargetID = tooltipTargetID
+        self.onTruncationStateChanged = onTruncationStateChanged
     }
 
     @MainActor
@@ -106,7 +112,6 @@ internal struct LibraryHeaderTitleView: View {
             .sageText(.titleLg, color: SageColors.onSurface)
             .lineLimit(1)
             .truncationMode(.tail)
-            .background(TooltipAnchorView(anchorBox: headerAnchorBox))
             .observeSingleLineTruncation(
                 text: tooltipContext?.displayedHeaderTitle ?? headerTitle,
                 style: .titleLg,
@@ -114,7 +119,9 @@ internal struct LibraryHeaderTitleView: View {
                 hasTrailingSegments: tooltipContext?.hasTrailingSegments ?? false
             ) { truncated in
                 isHeaderSourceTruncated = truncated
+                onTruncationStateChanged?(truncated)
             }
+            .contentShape(Rectangle())
             .onHover { hovering in
                 isHeaderHovered = hovering
                 Self.syncHeaderTooltip(
@@ -126,6 +133,7 @@ internal struct LibraryHeaderTitleView: View {
                     controller: tooltipController
                 )
             }
+            .background(TooltipAnchorView(anchorBox: headerAnchorBox))
             .onChange(of: isHeaderSourceTruncated) { _, newValue in
                 Self.syncHeaderTooltip(
                     targetID: tooltipTargetID,

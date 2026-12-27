@@ -1683,6 +1683,157 @@ struct SourceTitleTooltipTests {
         #expect(controller.pendingTargetID == nil)
     }
 
+    @Test("Hosted LibraryHeaderTitleView detects live single-source truncation alongside TooltipAnchorView")
+    func hostedLibraryHeaderTitleViewDetectsLiveTruncationWithTooltipAnchor() async throws {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        final class ContainerState: ObservableObject {
+            @Published var width: CGFloat
+
+            init(width: CGFloat) {
+                self.width = width
+            }
+        }
+
+        struct HostedHeaderHarness: View {
+            @ObservedObject var vm: LibraryViewModel
+            @ObservedObject var container: ContainerState
+            let onTruncationStateChanged: (Bool) -> Void
+
+            var body: some View {
+                HStack(spacing: SageSpacing.gutterSM) {
+                    HStack(alignment: .firstTextBaseline, spacing: SageSpacing.gutterSM) {
+                        LibraryHeaderTitleView(
+                            vm: vm,
+                            tooltipTargetID: HighlightListView.headerSourceTooltipTargetID,
+                            onTruncationStateChanged: onTruncationStateChanged
+                        )
+
+                        Text(L10n.MainWindow.highlightCount(vm.highlights.count, language: .en))
+                            .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+
+                    Spacer(minLength: SageSpacing.gutterSM)
+                }
+                .padding(.horizontal, SageSpacing.gutterXL)
+                .frame(width: container.width, height: MainWindowLayout.paneHeaderHeight, alignment: .leading)
+                .environment(\.appLanguage, .en)
+            }
+        }
+
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let longTitle = "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf"
+        let shortTitle = "Apple Notes"
+        let longTagName = "very-long-tag-name-that-overflows-the-subheader-width"
+        let shortTagName = "systems"
+
+        let longSource = CapturedSource(
+            kind: .pdf,
+            title: longTitle,
+            url: nil,
+            filePath: "/books/distributed-systems.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/distributed-systems.pdf"
+        )
+        let shortSource = CapturedSource(
+            kind: .app,
+            title: shortTitle,
+            url: nil,
+            filePath: nil,
+            appName: "Notes",
+            appBundleID: "com.apple.Notes",
+            canonicalKey: "app:notes"
+        )
+
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Consensus quote", source: longSource, capturedAt: Date(timeIntervalSince1970: 100)),
+            note: "Annotated note",
+            tagNames: [shortTagName]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Short note quote", source: shortSource, capturedAt: Date(timeIntervalSince1970: 200)),
+            note: "",
+            tagNames: [longTagName]
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        let longSummary = try #require(vm.sources.first(where: { $0.source.title == longTitle }))
+        let shortSummary = try #require(vm.sources.first(where: { $0.source.title == shortTitle }))
+        let longTag = try #require(vm.tags.first(where: { $0.tag.name == longTagName }))
+        let shortTag = try #require(vm.tags.first(where: { $0.tag.name == shortTagName }))
+
+        let container = ContainerState(width: 320)
+        var latestTruncation: Bool?
+
+        let window = makeHostedSwiftUIWindow(
+            rootView: HostedHeaderHarness(vm: vm, container: container) { truncated in
+                latestTruncation = truncated
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading),
+            size: NSSize(width: 1160, height: 80)
+        )
+        defer { window.close() }
+
+        // a. Initial `.all` state -> not truncated
+        renderHostedWindow(window)
+        await waitUntil { latestTruncation != nil }
+        #expect(latestTruncation == false)
+
+        // b. Switching to a long single source -> live LibraryHeaderTitleView reports truncated
+        vm.filter = HighlightFilter(sourceIDs: [longSummary.id])
+        renderHostedWindow(window)
+        await waitUntil(timeout: .seconds(1)) { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        // c. Switching to a short single source -> flips back to false
+        vm.filter = HighlightFilter(sourceIDs: [shortSummary.id])
+        renderHostedWindow(window)
+        await waitUntil(timeout: .seconds(1)) { latestTruncation == false }
+        #expect(latestTruncation == false)
+
+        // d. Combined filters:
+        //    - short source + long trailing tag -> false (only trailing tag overflows)
+        vm.filter = HighlightFilter(sourceIDs: [shortSummary.id], tagIDs: [longTag.id])
+        renderHostedWindow(window)
+        await waitUntil(timeout: .milliseconds(200)) { latestTruncation == true }
+        #expect(latestTruncation == false)
+
+        //    - long source + annotated + tag -> true
+        vm.filter = HighlightFilter(
+            annotationScope: .annotated,
+            sourceIDs: [longSummary.id],
+            tagIDs: [shortTag.id]
+        )
+        renderHostedWindow(window)
+        await waitUntil(timeout: .seconds(1)) { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        // e. Widening container so the long header fits -> flips to false; narrowing back -> flips to true
+        container.width = 1100
+        renderHostedWindow(window)
+        await waitUntil(timeout: .seconds(1)) { latestTruncation == false }
+        #expect(latestTruncation == false)
+
+        container.width = 320
+        renderHostedWindow(window)
+        await waitUntil(timeout: .seconds(1)) { latestTruncation == true }
+        #expect(latestTruncation == true)
+
+        // f. TooltipAnchorView (PassThroughAnchorNSView) remains attached with non-zero bounds and ignores hitTest
+        let headerAnchors = collectPassThroughAnchorViews(in: window.contentView)
+        #expect(headerAnchors.count == 1)
+        let headerAnchor = try #require(headerAnchors.first)
+        #expect(headerAnchor.window === window)
+        #expect(headerAnchor.bounds.width > 0)
+        #expect(headerAnchor.bounds.height > 0)
+        #expect(headerAnchor.hitTest(NSPoint(x: headerAnchor.bounds.midX, y: headerAnchor.bounds.midY)) == nil)
+    }
+
     // MARK: - 14. BoardGridView Header Tooltip Integration & Lifecycle
 
     @Test("BoardGridView header tooltip shows fullSourceTitle below anchor and dismisses on resize, filter change, or sidebar collapse")
