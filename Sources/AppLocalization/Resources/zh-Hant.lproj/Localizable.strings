@@ -145,9 +145,6 @@
 "sidebar.toggle.hide_help_with_shortcut" = "隱藏側邊欄 (%@)";
 "sidebar.toggle.show_help" = "顯示側邊欄";
 "sidebar.toggle.show_help_with_shortcut" = "顯示側邊欄 (%@)";
-"sidebar.shortcut_hint" = "側邊欄：%@";
-"sidebar.shortcut_hint_no_shortcut" = "側邊欄";
-"sidebar.footer.capture_shortcut" = "擷取 %@";
 "sidebar.source_actions.help" = "來源操作";
 "sidebar.all_highlights" = "全部高亮";
 "sidebar.annotated" = "已批註";
@@ -257,8 +254,6 @@
 "quick_edit.tags.placeholder" = "新增標籤（按 Return 或逗號確認）…";
 "quick_edit.tags.suggested_label" = "推薦標籤：";
 "quick_edit.action.save_changes" = "儲存變更";
-"quick_edit.footer.hint" = "Esc 取消";
-"quick_edit.footer.hint_with_shortcut" = "Esc 取消 · %@ 儲存";
 
 /* 快速批註浮窗 */
 "quick_note.window_title" = "快速批註";
@@ -268,13 +263,8 @@
 "quick_note.quote.collapse" = "收起";
 "quick_note.note_placeholder" = "輸入批註…";
 "quick_note.tags_placeholder" = "新增標籤…";
-"quick_note.footer.hint" = "Esc 取消 · %1$@ 儲存 · %2$@ 檢視";
-"quick_note.footer.hint_save_only" = "Esc 取消 · %@ 儲存";
-"quick_note.footer.hint_view_only" = "Esc 取消 · %@ 檢視";
-"quick_note.footer.hint_no_shortcuts" = "Esc 取消";
 "quick_note.action.save_and_view" = "儲存並檢視";
 "quick_note.action.save_and_view_help" = "儲存並在主視窗檢視此高亮";
-"quick_note.action.save_and_view_help_with_shortcut" = "儲存並在主視窗檢視此高亮 (%@)";
 
 /* 懸浮通知 */
 "toast.saved.title" = "高亮已儲存";

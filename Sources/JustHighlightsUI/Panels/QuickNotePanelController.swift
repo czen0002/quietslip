@@ -941,7 +941,7 @@ internal struct QuickNoteContentView: View {
                     Text(L10n.QuickNote.saveAndViewButton(language: language))
                 }
                 .buttonStyle(SageSecondaryButtonStyle())
-                .help(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: language))
+                .help(L10n.QuickNote.saveAndViewHelp(language: language))
 
                 Button(action: onSave) {
                     Text(L10n.App.save(language: language))

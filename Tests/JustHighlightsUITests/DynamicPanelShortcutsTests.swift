@@ -419,7 +419,7 @@ struct DynamicPanelShortcutsTests {
             #expect(quickNoteStrings.contains(L10n.App.save(language: lang)))
             #expect(
                 quickNoteStrings.contains(
-                    L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: lang)
+                    L10n.QuickNote.saveAndViewHelp(language: lang)
                 )
             )
             assertNoStringContains(quickNoteStrings, forbidden: forbiddenSymbols + ["Esc"])

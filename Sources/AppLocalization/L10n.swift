@@ -589,20 +589,6 @@ public enum L10n {
             return AppLocalization.string("sidebar.toggle.show_help", language: language)
         }
 
-        public static func shortcutHint(
-            shortcut: String = "⌘1",
-            language: ResolvedLanguage? = nil
-        ) -> String {
-            if let shortcut = L10n.normalizedShortcut(shortcut) {
-                return AppLocalization.formatted("sidebar.shortcut_hint", language: language, shortcut)
-            }
-            return AppLocalization.string("sidebar.shortcut_hint_no_shortcut", language: language)
-        }
-
-        public static func footerCaptureShortcut(_ shortcut: String, language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.formatted("sidebar.footer.capture_shortcut", language: language, shortcut)
-        }
-
         public static func sourceActionsHelp(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("sidebar.source_actions.help", language: language)
         }
@@ -1045,16 +1031,6 @@ public enum L10n {
         public static func saveChanges(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("quick_edit.action.save_changes", language: language)
         }
-
-        public static func footerHint(
-            saveShortcut: String? = "⌘↩",
-            language: ResolvedLanguage? = nil
-        ) -> String {
-            if let saveShortcut = L10n.normalizedShortcut(saveShortcut) {
-                return AppLocalization.formatted("quick_edit.footer.hint_with_shortcut", language: language, saveShortcut)
-            }
-            return AppLocalization.string("quick_edit.footer.hint", language: language)
-        }
     }
 
     // MARK: - Quick Note Panel
@@ -1088,35 +1064,12 @@ public enum L10n {
             AppLocalization.string("quick_note.tags_placeholder", language: language)
         }
 
-        public static func footerHint(
-            saveShortcut: String? = "⌘↩",
-            saveAndViewShortcut: String? = "⇧⌘↩",
-            language: ResolvedLanguage? = nil
-        ) -> String {
-            switch (L10n.normalizedShortcut(saveShortcut), L10n.normalizedShortcut(saveAndViewShortcut)) {
-            case let (save?, saveAndView?):
-                return AppLocalization.formatted("quick_note.footer.hint", language: language, save, saveAndView)
-            case let (save?, nil):
-                return AppLocalization.formatted("quick_note.footer.hint_save_only", language: language, save)
-            case let (nil, saveAndView?):
-                return AppLocalization.formatted("quick_note.footer.hint_view_only", language: language, saveAndView)
-            case (nil, nil):
-                return AppLocalization.string("quick_note.footer.hint_no_shortcuts", language: language)
-            }
-        }
-
         public static func saveAndViewButton(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("quick_note.action.save_and_view", language: language)
         }
 
-        public static func saveAndViewHelp(
-            shortcut: String? = "⇧⌘↩",
-            language: ResolvedLanguage? = nil
-        ) -> String {
-            if let shortcut = L10n.normalizedShortcut(shortcut) {
-                return AppLocalization.formatted("quick_note.action.save_and_view_help_with_shortcut", language: language, shortcut)
-            }
-            return AppLocalization.string("quick_note.action.save_and_view_help", language: language)
+        public static func saveAndViewHelp(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("quick_note.action.save_and_view_help", language: language)
         }
     }
 

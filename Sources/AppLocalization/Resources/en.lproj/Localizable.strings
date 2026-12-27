@@ -145,9 +145,6 @@
 "sidebar.toggle.hide_help_with_shortcut" = "Hide Sidebar (%@)";
 "sidebar.toggle.show_help" = "Show Sidebar";
 "sidebar.toggle.show_help_with_shortcut" = "Show Sidebar (%@)";
-"sidebar.shortcut_hint" = "Sidebar: %@";
-"sidebar.shortcut_hint_no_shortcut" = "Sidebar";
-"sidebar.footer.capture_shortcut" = "Capture %@";
 "sidebar.source_actions.help" = "Source Actions";
 "sidebar.all_highlights" = "All Highlights";
 "sidebar.annotated" = "Annotated";
@@ -257,8 +254,6 @@
 "quick_edit.tags.placeholder" = "Add tag (Return or comma to confirm)…";
 "quick_edit.tags.suggested_label" = "Suggested:";
 "quick_edit.action.save_changes" = "Save Changes";
-"quick_edit.footer.hint" = "Esc Cancel";
-"quick_edit.footer.hint_with_shortcut" = "Esc Cancel · %@ Save";
 
 /* Quick Note Panel */
 "quick_note.window_title" = "Quick Note";
@@ -268,13 +263,8 @@
 "quick_note.quote.collapse" = "Collapse";
 "quick_note.note_placeholder" = "Add a note…";
 "quick_note.tags_placeholder" = "Add tag…";
-"quick_note.footer.hint" = "Esc Cancel · %1$@ Save · %2$@ View";
-"quick_note.footer.hint_save_only" = "Esc Cancel · %@ Save";
-"quick_note.footer.hint_view_only" = "Esc Cancel · %@ View";
-"quick_note.footer.hint_no_shortcuts" = "Esc Cancel";
 "quick_note.action.save_and_view" = "Save & View";
 "quick_note.action.save_and_view_help" = "Save and view this highlight in the main window";
-"quick_note.action.save_and_view_help_with_shortcut" = "Save and view this highlight in the main window (%@)";
 
 /* Toast Panel */
 "toast.saved.title" = "Highlight Saved";

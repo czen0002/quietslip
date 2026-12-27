@@ -324,14 +324,6 @@ struct AppLocalizationTests {
         #expect(L10n.Sidebar.toggleShowHelp(language: .zhHans) == "显示侧边栏 (⌘1)")
         #expect(L10n.Sidebar.toggleShowHelp(language: .zhHant) == "顯示側邊欄 (⌘1)")
 
-        #expect(L10n.Sidebar.shortcutHint(language: .en) == "Sidebar: ⌘1")
-        #expect(L10n.Sidebar.shortcutHint(language: .zhHans) == "侧边栏：⌘1")
-        #expect(L10n.Sidebar.shortcutHint(language: .zhHant) == "側邊欄：⌘1")
-
-        #expect(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .en) == "Capture ⌥⇧H")
-        #expect(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .zhHans) == "捕获 ⌥⇧H")
-        #expect(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: .zhHant) == "擷取 ⌥⇧H")
-
         #expect(L10n.Sidebar.sourceActionsHelp(language: .en) == "Source Actions")
         #expect(L10n.Sidebar.sourceActionsHelp(language: .zhHans) == "来源操作")
         #expect(L10n.Sidebar.sourceActionsHelp(language: .zhHant) == "來源操作")
@@ -638,21 +630,6 @@ struct AppLocalizationTests {
                 #expect(!fallback.contains(")"))
             }
 
-            // Sidebar.shortcutHint
-            let defaultSidebarHint = L10n.Sidebar.shortcutHint(language: language)
-            assertCleanLocalizedString(defaultSidebarHint, context: "shortcutHint default [\(language.rawValue)]")
-            #expect(defaultSidebarHint.contains("⌘1"))
-
-            let customSidebarHint = L10n.Sidebar.shortcutHint(shortcut: "⌃1", language: language)
-            assertCleanLocalizedString(customSidebarHint, context: "shortcutHint custom [\(language.rawValue)]")
-            #expect(customSidebarHint.contains("⌃1"))
-
-            let blankSidebarHint = L10n.Sidebar.shortcutHint(shortcut: "   ", language: language)
-            assertCleanLocalizedString(blankSidebarHint, context: "shortcutHint blank [\(language.rawValue)]")
-            #expect(!blankSidebarHint.hasSuffix(" "))
-            #expect(!blankSidebarHint.hasSuffix(":"))
-            #expect(!blankSidebarHint.hasSuffix("："))
-
             // MainWindow.toggleViewModeHelp
             let defaultViewMode = L10n.MainWindow.toggleViewModeHelp(language: language)
             assertCleanLocalizedString(defaultViewMode, context: "toggleViewModeHelp default [\(language.rawValue)]")
@@ -756,56 +733,12 @@ struct AppLocalizationTests {
             )
             #expect(hlNeitherBlank == hlNeither)
 
-            // QuickEdit.footerHint
-            let defaultQuickEdit = L10n.QuickEdit.footerHint(language: language)
-            assertCleanLocalizedString(defaultQuickEdit, context: "QuickEdit.footerHint default [\(language.rawValue)]")
-            #expect(defaultQuickEdit.contains("⌘↩"))
-
-            let customQuickEdit = L10n.QuickEdit.footerHint(saveShortcut: "⌃↩", language: language)
-            assertCleanLocalizedString(customQuickEdit, context: "QuickEdit.footerHint custom [\(language.rawValue)]")
-            #expect(customQuickEdit.contains("⌃↩"))
-
-            for blank in nilOrBlankInputs {
-                let fallback = L10n.QuickEdit.footerHint(saveShortcut: blank, language: language)
-                assertCleanLocalizedString(fallback, context: "QuickEdit.footerHint nil [\(language.rawValue)]")
-                #expect(!fallback.contains("·"))
-            }
-
-            // QuickNote.saveAndViewHelp
-            let defaultSaveAndView = L10n.QuickNote.saveAndViewHelp(language: language)
-            assertCleanLocalizedString(defaultSaveAndView, context: "QuickNote.saveAndViewHelp default [\(language.rawValue)]")
-            #expect(defaultSaveAndView.contains("(⇧⌘↩)"))
-
-            let customSaveAndView = L10n.QuickNote.saveAndViewHelp(shortcut: "⌃⇧↩", language: language)
-            assertCleanLocalizedString(customSaveAndView, context: "QuickNote.saveAndViewHelp custom [\(language.rawValue)]")
-            #expect(customSaveAndView.contains("(⌃⇧↩)"))
-
-            for blank in nilOrBlankInputs {
-                let fallback = L10n.QuickNote.saveAndViewHelp(shortcut: blank, language: language)
-                assertCleanLocalizedString(fallback, context: "QuickNote.saveAndViewHelp nil [\(language.rawValue)]")
-                #expect(!fallback.contains("("))
-                #expect(!fallback.contains(")"))
-            }
-
-            // QuickNote.footerHint — all 4 combinations
-            let qnDefault = L10n.QuickNote.footerHint(language: language)
-            assertCleanLocalizedString(qnDefault, context: "QuickNote.footerHint default [\(language.rawValue)]")
-            #expect(qnDefault.contains("⌘↩"))
-            #expect(qnDefault.contains("⇧⌘↩"))
-
-            let qnSaveOnly = L10n.QuickNote.footerHint(saveShortcut: "⌃↩", saveAndViewShortcut: nil, language: language)
-            assertCleanLocalizedString(qnSaveOnly, context: "QuickNote.footerHint saveOnly [\(language.rawValue)]")
-            #expect(qnSaveOnly.contains("⌃↩"))
-            #expect(!qnSaveOnly.contains("⇧⌘↩"))
-
-            let qnViewOnly = L10n.QuickNote.footerHint(saveShortcut: "  ", saveAndViewShortcut: "⌃⇧↩", language: language)
-            assertCleanLocalizedString(qnViewOnly, context: "QuickNote.footerHint viewOnly [\(language.rawValue)]")
-            #expect(qnViewOnly.contains("⌃⇧↩"))
-            #expect(!qnViewOnly.contains("⌘↩"))
-
-            let qnNeither = L10n.QuickNote.footerHint(saveShortcut: nil, saveAndViewShortcut: nil, language: language)
-            assertCleanLocalizedString(qnNeither, context: "QuickNote.footerHint neither [\(language.rawValue)]")
-            #expect(!qnNeither.contains("·"))
+            // QuickNote.saveAndViewHelp (shortcut-free)
+            let saveAndViewHelp = L10n.QuickNote.saveAndViewHelp(language: language)
+            assertCleanLocalizedString(saveAndViewHelp, context: "QuickNote.saveAndViewHelp [\(language.rawValue)]")
+            #expect(!saveAndViewHelp.contains("("))
+            #expect(!saveAndViewHelp.contains(")"))
+            #expect(!saveAndViewHelp.contains("⇧⌘↩"))
 
             // Onboarding.samplePassage — all 4 combinations + whitespace normalization
             let obDefault = L10n.Onboarding.samplePassage(language: language)
@@ -865,13 +798,38 @@ struct AppLocalizationTests {
         #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHans) == "返回列表模式")
         #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHant) == "返回列表模式")
 
-        #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: .en) == "Esc Cancel")
-        #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: .zhHans) == "Esc 取消")
-        #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: .zhHant) == "Esc 取消")
+        #expect(L10n.QuickNote.saveAndViewHelp(language: .en) == "Save and view this highlight in the main window")
+        #expect(L10n.QuickNote.saveAndViewHelp(language: .zhHans) == "保存并在主窗口查看该高亮")
+        #expect(L10n.QuickNote.saveAndViewHelp(language: .zhHant) == "儲存並在主視窗檢視此高亮")
+    }
 
-        #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .en) == "Save and view this highlight in the main window")
-        #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .zhHans) == "保存并在主窗口查看该高亮")
-        #expect(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: .zhHant) == "儲存並在主視窗檢視此高亮")
+    @Test("Removed shortcut hint keys do not exist in any localization table")
+    func removedShortcutHintKeysAreAbsentFromAllTables() throws {
+        let removedKeys = [
+            "sidebar.shortcut_hint",
+            "sidebar.shortcut_hint_no_shortcut",
+            "sidebar.footer.capture_shortcut",
+            "quick_edit.footer.hint",
+            "quick_edit.footer.hint_with_shortcut",
+            "quick_note.footer.hint",
+            "quick_note.footer.hint_save_only",
+            "quick_note.footer.hint_view_only",
+            "quick_note.footer.hint_no_shortcuts",
+            "quick_note.action.save_and_view_help_with_shortcut"
+        ]
+
+        for language in ResolvedLanguage.allCases {
+            let table = try #require(
+                AppLocalization.stringsTable(for: language),
+                "Missing Localizable.strings for \(language.rawValue)"
+            )
+            for key in removedKeys {
+                #expect(
+                    table[key] == nil,
+                    "Removed key '\(key)' should not exist in \(language.rawValue).lproj/Localizable.strings"
+                )
+            }
+        }
     }
 
     @Test("L10n.Panels.chooseLocalFileTitle resolves across en, zh-Hans, and zh-Hant")

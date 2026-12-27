@@ -145,9 +145,6 @@
 "sidebar.toggle.hide_help_with_shortcut" = "隐藏侧边栏 (%@)";
 "sidebar.toggle.show_help" = "显示侧边栏";
 "sidebar.toggle.show_help_with_shortcut" = "显示侧边栏 (%@)";
-"sidebar.shortcut_hint" = "侧边栏：%@";
-"sidebar.shortcut_hint_no_shortcut" = "侧边栏";
-"sidebar.footer.capture_shortcut" = "捕获 %@";
 "sidebar.source_actions.help" = "来源操作";
 "sidebar.all_highlights" = "全部高亮";
 "sidebar.annotated" = "已批注";
@@ -257,8 +254,6 @@
 "quick_edit.tags.placeholder" = "添加标签（回车或逗号确认）…";
 "quick_edit.tags.suggested_label" = "推荐标签：";
 "quick_edit.action.save_changes" = "保存更改";
-"quick_edit.footer.hint" = "Esc 取消";
-"quick_edit.footer.hint_with_shortcut" = "Esc 取消 · %@ 保存";
 
 /* 快捷批注浮窗 */
 "quick_note.window_title" = "快捷批注";
@@ -268,13 +263,8 @@
 "quick_note.quote.collapse" = "收起";
 "quick_note.note_placeholder" = "输入批注…";
 "quick_note.tags_placeholder" = "添加标签…";
-"quick_note.footer.hint" = "Esc 取消 · %1$@ 保存 · %2$@ 查看";
-"quick_note.footer.hint_save_only" = "Esc 取消 · %@ 保存";
-"quick_note.footer.hint_view_only" = "Esc 取消 · %@ 查看";
-"quick_note.footer.hint_no_shortcuts" = "Esc 取消";
 "quick_note.action.save_and_view" = "保存并查看";
 "quick_note.action.save_and_view_help" = "保存并在主窗口查看该高亮";
-"quick_note.action.save_and_view_help_with_shortcut" = "保存并在主窗口查看该高亮 (%@)";
 
 /* 悬浮 Toast */
 "toast.saved.title" = "高亮已保存";
