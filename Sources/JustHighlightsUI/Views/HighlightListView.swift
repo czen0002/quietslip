@@ -24,6 +24,12 @@ enum WorkspacePaneHeaderID: Hashable, Sendable {
     case highlightListDivider
     case inspectorToolbar
     case inspectorDivider
+    case boardSubheader
+    case boardSubheaderDivider
+    case boardFooterDivider
+    case boardFooterBar
+    case sidebarFooterDivider
+    case sidebarFooterBar
 }
 
 struct WorkspacePaneHeaderFramesKey: PreferenceKey {

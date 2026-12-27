@@ -475,6 +475,7 @@ public struct SidebarView: View {
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
+                .reportWorkspacePaneHeaderFrame(.sidebarFooterDivider)
 
             HStack(spacing: SageSpacing.gutterSM) {
                 if let captureShortcut = shortcutStore.displayString(for: .captureSilent),
@@ -518,8 +519,9 @@ public struct SidebarView: View {
                 .accessibilityLabel(Text(verbatim: L10n.MenuBar.settings(language: language)))
             }
             .padding(.horizontal, SageSpacing.gutterMD)
-            .padding(.vertical, SageSpacing.gutterSM)
+            .frame(height: MainWindowLayout.paneFooterHeight)
             .background(SageColors.surfaceContainerLow)
+            .reportWorkspacePaneHeaderFrame(.sidebarFooterBar)
         }
     }
 

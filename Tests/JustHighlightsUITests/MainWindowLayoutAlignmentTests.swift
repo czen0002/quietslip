@@ -23,6 +23,7 @@ struct MainWindowLayoutAlignmentTests {
         #expect(MainWindowView.minimumWindowHeight == 600)
         #expect(MainWindowView.minimumWindowWidth >= MainWindowLayout.expandedMinimumContentWidth)
         #expect(MainWindowLayout.paneHeaderHeight == 56)
+        #expect(MainWindowLayout.paneFooterHeight == 36)
         #expect(MainWindowLayout.trafficLightClearance == 76)
     }
 
@@ -1299,6 +1300,167 @@ struct MainWindowLayoutAlignmentTests {
         #expect(emptyLibraryStrings.contains(where: { $0.contains(L10n.Settings.captureWithNoteLabel(language: .en)) }))
     }
 
+    @Test("Board View subheader aligns at 56pt and footer aligns at 36pt with Sidebar footer across populated, empty, and cleared-shortcut states")
+    func boardSubheaderAndFooterAlignWithListAndSidebarAcrossStates() throws {
+        let (appState, _, cleanup) = try makeAppStateAndDetail()
+        defer { cleanup() }
+
+        let session = MainWindowSession(appState: appState)
+        session.vm.isSidebarCollapsed = false
+        session.vm.viewMode = .list
+        session.vm.reload()
+
+        let paneHeaderBox = PaneHeaderFrameBox()
+        let window = makeHostedWindow(
+            rootView: MainWindowContentView(
+                appState: appState,
+                vm: session.vm,
+                revisionBridge: session.revisionBridge
+            )
+            .environment(\.appLanguage, .en)
+            .onPreferenceChange(WorkspacePaneHeaderFramesKey.self) { frames in
+                paneHeaderBox.frames = frames
+            },
+            size: NSSize(width: 1240, height: 780)
+        )
+        defer { window.close() }
+
+        // 1. Measure List mode subheader baseline
+        relayout(window)
+        let listSubheaderFrame = try #require(
+            paneHeaderBox.frames[.highlightListSubheader],
+            "Expected HighlightListView subheader frame in List mode"
+        )
+        let listDividerFrame = try #require(
+            paneHeaderBox.frames[.highlightListDivider],
+            "Expected HighlightListView divider frame in List mode"
+        )
+
+        // 2. Switch to Board mode (populated) and verify 56pt subheader + 36pt aligned footer
+        session.vm.viewMode = .board
+        relayout(window)
+
+        let boardSubheader = try #require(
+            paneHeaderBox.frames[.boardSubheader],
+            "Expected BoardGridView subheader frame in Board mode"
+        )
+        let boardSubheaderDivider = try #require(
+            paneHeaderBox.frames[.boardSubheaderDivider],
+            "Expected BoardGridView subheader divider frame in Board mode"
+        )
+        let boardFooterDivider = try #require(
+            paneHeaderBox.frames[.boardFooterDivider],
+            "Expected BoardGridView footer divider frame in Board mode"
+        )
+        let boardFooterBar = try #require(
+            paneHeaderBox.frames[.boardFooterBar],
+            "Expected BoardGridView footer bar frame in Board mode"
+        )
+        let sidebarFooterDivider = try #require(
+            paneHeaderBox.frames[.sidebarFooterDivider],
+            "Expected SidebarView footer divider frame in Board mode"
+        )
+        let sidebarFooterBar = try #require(
+            paneHeaderBox.frames[.sidebarFooterBar],
+            "Expected SidebarView footer bar frame in Board mode"
+        )
+
+        #expect(abs(boardSubheader.height - MainWindowLayout.paneHeaderHeight) <= 1.5)
+        #expect(abs(boardSubheader.minY - listSubheaderFrame.minY) <= 1.5)
+        #expect(abs((boardSubheaderDivider.minY - boardSubheader.minY) - MainWindowLayout.paneHeaderHeight) <= 1.5)
+        #expect(abs(boardSubheaderDivider.minY - listDividerFrame.minY) <= 1.5)
+
+        #expect(abs(boardFooterBar.height - MainWindowLayout.paneFooterHeight) <= 1.5)
+        #expect(abs(sidebarFooterBar.height - MainWindowLayout.paneFooterHeight) <= 1.5)
+        #expect(abs(boardFooterDivider.minY - sidebarFooterDivider.minY) <= 1.5)
+        #expect(abs(boardFooterBar.minY - sidebarFooterBar.minY) <= 1.5)
+
+        // 3. Empty filtered and empty search states keep boardFooterBar permanently mounted and aligned with sidebarFooterBar
+        for (filter, query) in [(HighlightFilter.unannotated, ""), (HighlightFilter.all, "no-such-match")] {
+            session.vm.filter = filter
+            session.vm.searchQuery = query
+            session.vm.reload()
+            #expect(session.vm.highlights.isEmpty)
+            relayout(window)
+
+            let emptyBoardSubheader = try #require(paneHeaderBox.frames[.boardSubheader])
+            let emptyBoardFooterDivider = try #require(paneHeaderBox.frames[.boardFooterDivider])
+            let emptyBoardFooterBar = try #require(paneHeaderBox.frames[.boardFooterBar])
+            let emptySidebarFooterDivider = try #require(paneHeaderBox.frames[.sidebarFooterDivider])
+            let emptySidebarFooterBar = try #require(paneHeaderBox.frames[.sidebarFooterBar])
+
+            #expect(abs(emptyBoardSubheader.height - MainWindowLayout.paneHeaderHeight) <= 1.5)
+            #expect(abs(emptyBoardFooterBar.height - MainWindowLayout.paneFooterHeight) <= 1.5)
+            #expect(abs(emptySidebarFooterBar.height - MainWindowLayout.paneFooterHeight) <= 1.5)
+            #expect(abs(emptyBoardFooterDivider.minY - emptySidebarFooterDivider.minY) <= 1.5)
+            #expect(abs(emptyBoardFooterBar.minY - emptySidebarFooterBar.minY) <= 1.5)
+        }
+
+        // 4. Clearing .captureSilent shortcut preserves 36pt sidebarFooterBar and divider alignment
+        session.vm.filter = .all
+        session.vm.searchQuery = ""
+        session.vm.reload()
+        appState.shortcutStore.set(nil, for: .captureSilent)
+        #expect(appState.shortcutStore.displayString(for: .captureSilent) == nil)
+        relayout(window)
+
+        let clearedBoardFooterDivider = try #require(paneHeaderBox.frames[.boardFooterDivider])
+        let clearedBoardFooterBar = try #require(paneHeaderBox.frames[.boardFooterBar])
+        let clearedSidebarFooterDivider = try #require(paneHeaderBox.frames[.sidebarFooterDivider])
+        let clearedSidebarFooterBar = try #require(paneHeaderBox.frames[.sidebarFooterBar])
+
+        #expect(abs(clearedSidebarFooterBar.height - MainWindowLayout.paneFooterHeight) <= 1.5)
+        #expect(abs(clearedBoardFooterBar.height - MainWindowLayout.paneFooterHeight) <= 1.5)
+        #expect(abs(clearedBoardFooterDivider.minY - clearedSidebarFooterDivider.minY) <= 1.5)
+        #expect(abs(clearedBoardFooterBar.minY - clearedSidebarFooterBar.minY) <= 1.5)
+
+        // 5. Narrow hosted BoardGridView (640x500) with long single-source title gives title all remaining subheader width
+        let narrowRepo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let longTitle = "An Exceptionally Long Archival Monograph About Distributed Knowledge Systems, Quiet Margins, and Visual Craft (Revised Edition).pdf"
+        let longSource = CapturedSource(
+            kind: .pdf,
+            title: longTitle,
+            url: nil,
+            filePath: "/books/long-archival-monograph.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/long-archival-monograph.pdf"
+        )
+        let savedLong = try narrowRepo.saveCaptured(
+            CapturedPayload(
+                quote: "Margins invite contemplation.",
+                source: longSource,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_000)
+            ),
+            note: "",
+            tagNames: []
+        )
+        let narrowVM = LibraryViewModel(repository: narrowRepo)
+        narrowVM.reload()
+        narrowVM.filter = .source(savedLong.source.id)
+        narrowVM.reload()
+
+        let narrowWindow = makeHostedWindow(
+            rootView: BoardGridView(vm: narrowVM)
+                .frame(width: 640, height: 500)
+                .environment(\.appLanguage, .en),
+            size: NSSize(width: 640, height: 500),
+            styleMask: [.borderless]
+        )
+        defer { narrowWindow.close() }
+        relayout(narrowWindow)
+
+        let titleAnchor = try #require(
+            collectPassThroughAnchorViews(in: narrowWindow.contentView).first,
+            "Expected LibraryHeaderTitleView TooltipAnchorView (PassThroughAnchorNSView) in narrow BoardGridView"
+        )
+        let anchorWidth = titleAnchor.bounds.width
+        #expect(
+            anchorWidth > 360,
+            "Expected long Board header title anchor width (\(anchorWidth)pt) to exceed 360pt in 640pt window now that dragHintShort moved to footer"
+        )
+    }
+
     @Test("HighlightInspectorView tag mutation helpers reject stale highlight IDs and normalize valid commits")
     func inspectorTagMutationGuardsRejectStaleHighlightIDs() {
         let highlightA = UUID()
@@ -1688,6 +1850,18 @@ struct MainWindowLayoutAlignmentTests {
             result.append(contentsOf: descendants(of: subview, matching: type))
         }
         return result
+    }
+
+    private func collectPassThroughAnchorViews(in root: NSView?) -> [NSView] {
+        guard let root else { return [] }
+        var matches: [NSView] = []
+        if String(describing: type(of: root)).contains("PassThroughAnchorNSView") {
+            matches.append(root)
+        }
+        for subview in root.subviews {
+            matches.append(contentsOf: collectPassThroughAnchorViews(in: subview))
+        }
+        return matches
     }
 
     private func collectSwiftUITextStrings<V: View>(

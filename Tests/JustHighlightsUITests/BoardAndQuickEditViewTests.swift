@@ -111,6 +111,66 @@ struct BoardAndQuickEditViewTests {
         }
     }
 
+    @Test("BoardGridView separates subheader and right-aligned footer bar across all languages")
+    func boardGridViewSeparatesSubheaderAndRightAlignedFooterBarAcrossLanguages() throws {
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let source = CapturedSource(
+            kind: .web,
+            title: "Tools for Thought & Quiet Margins",
+            url: "https://example.com/tools",
+            filePath: nil,
+            appName: "Safari",
+            appBundleID: "com.apple.Safari",
+            canonicalKey: "web:https://example.com/tools"
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Good tools disappear into the rhythm of thought.",
+                source: source,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_100)
+            ),
+            note: "",
+            tagNames: ["workflow"]
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
+            let board = BoardGridView(vm: vm)
+            let expectedTitle = vm.headerTitle(language: lang)
+            let expectedCardCount = L10n.Board.cardCount(1, language: lang)
+            let expectedUndoBadge = L10n.Board.undoBadge(language: lang)
+            let expectedDragHint = L10n.Board.dragHintShort(language: lang)
+
+            let subheaderStrings = collectSwiftUITextStrings(for: board.boardSubheader, language: lang)
+            #expect(subheaderStrings.contains(expectedTitle))
+            #expect(subheaderStrings.contains(expectedCardCount))
+            #expect(subheaderStrings.contains(expectedUndoBadge))
+            #expect(
+                !subheaderStrings.contains(expectedDragHint),
+                "Expected boardSubheader not to contain dragHintShort in \(lang.rawValue)"
+            )
+
+            let footerStrings = collectSwiftUITextStrings(for: board.boardFooterBar, language: lang)
+            #expect(footerStrings.contains(expectedDragHint))
+            #expect(
+                !footerStrings.contains(expectedUndoBadge),
+                "Expected boardFooterBar not to contain undoBadge in \(lang.rawValue)"
+            )
+
+            let footerOrder = inspectFooterElements(
+                for: board.boardFooterBar,
+                expectedDragHint: expectedDragHint,
+                language: lang
+            )
+            #expect(
+                footerOrder == [.spacer, .dragHintText],
+                "Expected boardFooterBar HStack order [spacer, dragHintText] for right alignment in \(lang.rawValue), found \(footerOrder)"
+            )
+        }
+    }
+
     @Test("BoardGridView renders localized 3-state empty views across all languages with independent clearing")
     func boardGridViewRendersLocalizedEmptyStatesAcrossLanguages() throws {
         let populatedRepo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
@@ -180,6 +240,7 @@ struct BoardAndQuickEditViewTests {
             #expect(emptyStrings.contains(emptyLibraryVM.headerTitle(language: lang)))
             #expect(!emptyStrings.contains(L10n.MainWindow.boardMode(language: lang)))
             #expect(emptyStrings.contains(L10n.Board.cardCount(0, language: lang)))
+            #expect(emptyStrings.contains(L10n.Board.dragHintShort(language: lang)))
             #expect(emptyStrings.contains(L10n.Board.emptyTitle(language: lang)))
             #expect(emptyStrings.contains(L10n.HighlightList.emptyDescription(language: lang)))
             #expect(emptyStrings.contains(L10n.Board.returnToListButton(language: lang)))
@@ -204,6 +265,7 @@ struct BoardAndQuickEditViewTests {
             let filteredStrings = collectSwiftUITextStrings(for: filteredView, language: lang)
             #expect(filteredStrings.contains(vm.headerTitle(language: lang)))
             #expect(filteredStrings.contains(L10n.Board.cardCount(0, language: lang)))
+            #expect(filteredStrings.contains(L10n.Board.dragHintShort(language: lang)))
             #expect(filteredStrings.contains(L10n.HighlightList.emptyFilteredTitle(language: lang)))
             #expect(filteredStrings.contains(L10n.HighlightList.emptyFilteredDescription(language: lang)))
             #expect(filteredStrings.contains(L10n.HighlightList.clearFiltersButton(language: lang)))
@@ -227,6 +289,7 @@ struct BoardAndQuickEditViewTests {
             let searchAndFilterStrings = collectSwiftUITextStrings(for: searchAndFilterView, language: lang)
             #expect(searchAndFilterStrings.contains(vm.headerTitle(language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.Board.cardCount(0, language: lang)))
+            #expect(searchAndFilterStrings.contains(L10n.Board.dragHintShort(language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.HighlightList.emptySearchTitle(language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.Board.emptySearchDescription(language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.HighlightList.clearSearchButton(language: lang)))
@@ -813,6 +876,62 @@ struct BoardAndQuickEditViewTests {
         }
         for child in Mirror(reflecting: value).children {
             extractStringsInsideText(child.value, depth: depth + 1, into: &result)
+        }
+    }
+
+    private enum BoardFooterElementKind: Equatable {
+        case spacer
+        case dragHintText
+    }
+
+    private func inspectFooterElements<V: View>(
+        for view: @autoclosure () -> V,
+        expectedDragHint: String,
+        language: ResolvedLanguage
+    ) -> [BoardFooterElementKind] {
+        AppLocalization.withLanguage(language) {
+            var result: [BoardFooterElementKind] = []
+            walkFooterStructure(view(), expectedDragHint: expectedDragHint, depth: 0, into: &result)
+            return result
+        }
+    }
+
+    private func walkFooterStructure(
+        _ value: Any,
+        expectedDragHint: String,
+        depth: Int,
+        into result: inout [BoardFooterElementKind]
+    ) {
+        guard depth < 60 else { return }
+
+        if value is Spacer {
+            result.append(.spacer)
+            return
+        }
+
+        if value is Text {
+            var texts = Set<String>()
+            extractStringsInsideText(value, depth: 0, into: &texts)
+            if texts.contains(expectedDragHint) {
+                result.append(.dragHintText)
+            }
+            return
+        }
+
+        if value is LibraryViewModel
+            || value is AppShortcutStore
+            || value is Image
+            || value is Color {
+            return
+        }
+
+        for child in Mirror(reflecting: value).children {
+            walkFooterStructure(
+                child.value,
+                expectedDragHint: expectedDragHint,
+                depth: depth + 1,
+                into: &result
+            )
         }
     }
 

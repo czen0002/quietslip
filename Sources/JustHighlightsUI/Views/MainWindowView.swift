@@ -34,6 +34,7 @@ enum MainWindowLayout {
     static let minimumWindowWidth: CGFloat = 1000
     static let minimumWindowHeight: CGFloat = 600
     static let paneHeaderHeight: CGFloat = 56
+    static let paneFooterHeight: CGFloat = 36
     static let trafficLightClearance: CGFloat = 76
     static let topbarCoordinateSpace = "JustHighlights.MainWindowTopbar"
 }

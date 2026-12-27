@@ -32,10 +32,12 @@ public struct BoardGridView: View {
     public var body: some View {
         VStack(spacing: 0) {
             boardSubheader
+                .reportWorkspacePaneHeaderFrame(.boardSubheader)
 
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
+                .reportWorkspacePaneHeaderFrame(.boardSubheaderDivider)
 
             Group {
                 if vm.highlights.isEmpty {
@@ -45,6 +47,8 @@ public struct BoardGridView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            boardFooterBar
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SageColors.surface)
@@ -86,7 +90,7 @@ public struct BoardGridView: View {
         }
     }
 
-    private var boardSubheader: some View {
+    internal var boardSubheader: some View {
         HStack(spacing: SageSpacing.gutterMD) {
             HStack(alignment: .firstTextBaseline, spacing: SageSpacing.gutterSM) {
                 LibraryHeaderTitleView(
@@ -102,19 +106,34 @@ public struct BoardGridView: View {
 
             Spacer(minLength: SageSpacing.gutterSM)
 
-            HStack(spacing: SageSpacing.gutterMD) {
+            SageShortcutBadge(L10n.Board.undoBadge(language: language))
+                .fixedSize()
+        }
+        .padding(.horizontal, SageSpacing.pageMargin)
+        .frame(height: MainWindowLayout.paneHeaderHeight)
+        .background(SageColors.surface)
+    }
+
+    internal var boardFooterBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(SageColors.outlineVariant)
+                .frame(height: SageBorder.hairline)
+                .reportWorkspacePaneHeaderFrame(.boardFooterDivider)
+
+            HStack(spacing: SageSpacing.gutterSM) {
+                Spacer(minLength: 0)
+
                 Text(L10n.Board.dragHintShort(language: language))
                     .sageText(.bodySm, color: SageColors.onSurfaceVariant)
                     .lineLimit(1)
                     .truncationMode(.tail)
-
-                SageShortcutBadge(L10n.Board.undoBadge(language: language))
-                    .fixedSize()
             }
+            .padding(.horizontal, SageSpacing.pageMargin)
+            .frame(height: MainWindowLayout.paneFooterHeight)
+            .background(SageColors.surface)
+            .reportWorkspacePaneHeaderFrame(.boardFooterBar)
         }
-        .padding(.horizontal, SageSpacing.pageMargin)
-        .padding(.vertical, SageSpacing.gutterMD)
-        .background(SageColors.surface)
     }
 
     private var boardGridScrollView: some View {
