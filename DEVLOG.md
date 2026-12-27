@@ -924,3 +924,33 @@
   * 按项目轻量修复流程在独立 worktree（`.worktrees/fix-remove-settings-back-button`，分支 `fix/remove-settings-back-button`）完成双独立 Subagent（Implementer + Reviewer）闭环审查（一次 `APPROVED`，0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete`：**396 / 396 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 222、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.19.0` build `33`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.20.0 Board View 动态标题、子顶栏对齐与底部提示栏记录（2026-12-27）
+
+### 变更：统一 Board View 与 List View 标题行为、对齐 `56pt` 子顶栏并新增 `36pt` 底部提示栏（`c68cc7e`、`d5daf1d`、`9ed1703`）
+
+* **背景与问题**：
+  * `BoardGridView.boardSubheader` 此前写死静态文案 `L10n.Board.title`（`Board View` / `看板视图` / `看板檢視`）并固定 `.fixedSize()`，无法随当前筛选范围动态变化，也缺少单来源标题截断时的完整来源名悬浮气泡；
+  * `boardSubheader` 使用自适应垂直内边距（约 `48pt`），与 `HighlightListView.streamSubheader` / `HighlightInspectorView` 的 `56pt`（`MainWindowLayout.paneHeaderHeight`）不齐平，List ↔ Board 切换时顶部分割线发生纵向跳动；
+  * 较长的 `dragHintShort` 操作提示原位于子顶栏右侧，与长来源标题竞争同一行水平空间。
+* **核心实现**：
+  * **抽取共享动态标题组件（`Sources/JustHighlightsUI/Views/LibraryHeaderTitleView.swift`、`HighlightListView.swift`，`c68cc7e`）**：
+    * 新增 `LibraryHeaderTitleView`，统一封装 `vm.headerTitle(language:)` 单行尾部截断、单来源截断精确观测（`SingleSourceHeaderTooltipContext` + `observeSingleLineTruncation`）以及按 `tooltipTargetID` 隔离的悬浮完整来源名气泡生命周期；
+    * `HighlightListView.streamSubheader` 接入 `LibraryHeaderTitleView`（`targetID = "highlightList.header.source"`），并保留既有 `internal static` 转发入口以兼容既有测试。
+  * **Board View 接入动态标题与清理无用文案键（`BoardGridView.swift`、`Sources/AppLocalization/`，`d5daf1d`）**：
+    * `BoardGridView` 声明独立 `headerSourceTooltipTargetID = "boardGrid.header.source"`，在 `boardSubheader` 中改用 `LibraryHeaderTitleView`，使 Board View 的动态筛选标题、尾部截断及单来源截断悬浮气泡行为与 List View 完全一致；
+    * 移除不再有任何 UI 引用的 `L10n.Board.title(language:)` 与 `en` / `zh-Hans` / `zh-Hant` 三份 `Localizable.strings` 中的 `"board.title"`（三语保持 308 个 Key 严格对齐，零残留引用；顶部模式切换按钮所用的 `L10n.MainWindow.boardMode` 保持不变）。
+  * **对齐 `56pt` 子顶栏与新增 `36pt` 齐平底部提示栏（`MainWindowView.swift`、`SidebarView.swift`、`BoardGridView.swift`、`HighlightListView.swift`，`9ed1703`）**：
+    * 在 `MainWindowLayout` 新增 `paneFooterHeight: CGFloat = 36`，同时约束 `SidebarView.footerBar`（保持 `SageColors.surfaceContainerLow`）与 `BoardGridView.boardFooterBar`（`SageColors.surface`，顶部 `1pt` `outlineVariant` 分割线），确保两栏等高且顶部分割线跨侧栏像素级齐平（即使清空快捷捕获快捷键或处于三种空态亦保持对齐常驻）；
+    * `BoardGridView.boardSubheader` 固定为 `MainWindowLayout.paneHeaderHeight`（`56pt`），移除 `dragHintShort` 仅保留左侧动态标题 + `.fixedSize()` 卡片数与右侧 `.fixedSize()` `Undo ⌘Z`，扣除两处固定元素后的全部水平宽度由动态标题占有；
+    * 将 `L10n.Board.dragHintShort` 移至 `boardFooterBar` 居右单行尾部截断展示；扩展 `WorkspacePaneHeaderID` 6 处几何探测点以支持宿主窗口对齐自动化回归。
+  * **沉淀文档与版本号升级（`docs/superpowers/`、`AppSupport/Info.plist`）**：
+    * 设计规格：`docs/superpowers/specs/2026-12-27-board-view-header-and-footer-design.md`（`32f3d91`）；实现计划：`docs/superpowers/plans/2026-12-27-board-view-header-and-footer.md`（`6b25339`）；
+    * `AppSupport/Info.plist` 版本号升级至 `1.20.0`（`CFBundleVersion` 升至 `34`）。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/board-view-header-and-footer`，分支 `feat/board-view-header-and-footer`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 审查，全任务完成后经独立高能力模型做整条分支端到端全局审查（`APPROVED FOR MERGE`，0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**400 / 400 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 226、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.20.0` build `34`），并通过 `codesign --verify --deep --strict`。
