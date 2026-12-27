@@ -954,3 +954,33 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/board-view-header-and-footer`，分支 `feat/board-view-header-and-footer`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 审查，全任务完成后经独立高能力模型做整条分支端到端全局审查（`APPROVED FOR MERGE`，0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**400 / 400 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 226、`AppLocalizationTests` 18），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.20.0` build `34`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.21.0 UI 冗余快捷键提示清理与本地化收口记录（2026-12-27）
+
+### 变更：移除 5 处非必要 UI 快捷键提示、清理废弃文案并保留全部真实快捷键功能（`ce4369c`、`417765f`、`0c29fce`、`59f45e6`）
+
+* **背景与目标**：
+  * 侧边栏底栏、列表视图子标题栏、保存成功 Toast、快速批注/快速编辑弹窗与菜单栏下拉浮窗中常驻较多快捷键徽章及按键提示（如 `捕获 ⌥⇧H`、`⌘,`、`侧边栏：⌘1`、`Esc`、`⌘↩`、`⇧⌘↩`、`⌘Q`），造成日常浏览时的视觉噪点；
+  * 目标为清理这 5 处常驻提示及对应悬停 `.help()` 中的快捷键后缀，同步删除已无调用的视图辅助代码与三语死文案，同时完整保留所有全局/窗口/弹窗快捷键响应，以及主窗口顶部工具栏（搜索 `⌘F`、看板/列表切换 `⌘B`）与看板子标题栏（`撤销 ⌘Z`）的高频快捷键提示。
+* **核心实现**：
+  * **主窗口面板与菜单栏下拉浮窗清理（`SidebarView.swift`、`HighlightListView.swift`、`MenuBarView.swift`，`ce4369c`）**：
+    * `SidebarView.footerBar` 移除左侧快捷捕获提示与设置旁 `⌘,`，保留 `36pt` 底栏（`MainWindowLayout.paneFooterHeight`）及与看板底栏水平对齐的几何锚点，设置入口改为左对齐 `⚙️ 偏好设置`（`L10n.MenuBar.settings`，`.labelMd`），悬停 `.help()` 去掉 `(⌘,)`；
+    * `HighlightListView.streamSubheader` 移除右侧 `侧边栏：…` 提示，保留左侧动态标题与高亮计数；
+    * `MenuBarView.actionsSection` 移除「打开资料库 / 偏好设置 / 退出」3 个操作行右侧的快捷键提示及 `actionRow` 无用 `shortcut:` 参数（保留空资料库提示文案中的快捷捕获指引）。
+  * **浮窗与弹窗清理（`ToastPanelController.swift`、`AppState.swift`、`QuickNotePanelController.swift`、`QuickEditHighlightSheet.swift`，`417765f`）**：
+    * `ToastSavedView` 移除头部右侧 `SageShortcutBadge` 及 `shortcutText` 属性，`ToastPanelController` 清理仅为此徽章存在的 `lastSavedShortcutText` 与 `shortcutStore` 依赖；
+    * `QuickNoteContentView` 移除标题栏快捷键徽章、底部按钮中的 `Esc` / `⇧⌘↩` / `⌘↩`、`保存并查看` tooltip 中的快捷键后缀及无用的 `shortcutStore` 观察依赖，同时完整保留 `QuickNotePanelController.shortcutStore` 与实时键盘事件拦截；
+    * `QuickEditHighlightSheet` 移除底部左侧 `Esc 取消 · ⌘↩ 保存` 提示，保持右侧「取消 / 保存更改」按钮与 `QuickEditSaveShortcutMonitor` 实时快捷键响应不变。
+  * **本地化死文案清理与全局审查润色（`Sources/AppLocalization/`、`59f45e6`、`0c29fce`）**：
+    * 删除 4 个已无调用的 `L10n` 接口（`Sidebar.shortcutHint`、`Sidebar.footerCaptureShortcut`、`QuickEdit.footerHint`、`QuickNote.footerHint`），简化 `L10n.QuickNote.saveAndViewHelp(language:)`，并在 `en` / `zh-Hans` / `zh-Hant` 三份 `Localizable.strings` 中对称删除 10 个废弃 Key（三语保持 298 个 Key 严格一致，新增 `removedShortcutHintKeysAreAbsentFromAllTables()` 回归保护）；
+    * 根据全分支终审 Minor 建议打入独立润色提交（`59f45e6`）：移除 `ToastPanelController.swift` 中不再使用的 `CaptureCoordinator` / `CaptureEngine` 导入、将 `QuickEditHighlightSheet.shortcutStore` 由 `@ObservedObject private var` 改为 `private let`，并精简测试冗余断言与更新旧测试函数名。
+  * **沉淀文档与版本号升级（`docs/superpowers/`、`AppSupport/Info.plist`）**：
+    * 设计规格：`docs/superpowers/specs/2026-12-27-remove-unnecessary-shortcut-hints-design.md`（`c3ccc28`）；实现计划：`docs/superpowers/plans/2026-12-27-remove-unnecessary-shortcut-hints.md`（`e690889`）；
+    * `AppSupport/Info.plist` 版本号升级至 `1.21.0`（`CFBundleVersion` 升至 `35`）。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/remove-unnecessary-shortcut-hints`，分支 `feat/remove-unnecessary-shortcut-hints`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 审查，全任务完成后经独立高能力模型做整条分支端到端全局审查（`Ready to merge: Yes`，0 Critical / 0 Important），随后完成 4 项 Minor 润色与独立范围复核（0 Critical / 0 Important / 0 Minor），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**401 / 401 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 226、`AppLocalizationTests` 19），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.21.0` build `35`），并通过 `codesign --verify --deep --strict`。
