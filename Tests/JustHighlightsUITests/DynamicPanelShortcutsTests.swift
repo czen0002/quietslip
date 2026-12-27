@@ -363,7 +363,7 @@ struct DynamicPanelShortcutsTests {
     }
 
     @Test("Toast, QuickNote, and QuickEdit views omit shortcut hints across all languages under custom and cleared shortcuts while preserving chrome invariants")
-    func quickNoteToastAndQuickEditViewsReflectCustomAndClearedShortcutsAcrossLanguages() async throws {
+    func quickNoteToastAndQuickEditViewsOmitShortcutHintsAcrossCustomAndClearedStates() async throws {
         _ = NSApplication.shared
         let (detail, availableTags) = makeSampleDetailAndTags()
 

@@ -13,7 +13,7 @@ struct FloatingPanelsRedesignTests {
     // MARK: - Toast Constants & Shortcuts
 
     @Test("ToastPanelController uses 380pt width, non-activating panel, FirstMouseHostingView, source icons, and omits shortcut badges")
-    func toastLayoutConstantsFirstMouseAndShortcutResolution() {
+    func toastLayoutConstantsFirstMouseAndOmitsShortcutBadge() {
         #expect(ToastPanelController.panelWidth == 380)
 
         let panel = NonActivatingToastPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 120))

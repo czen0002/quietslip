@@ -306,7 +306,6 @@ struct DynamicWindowShortcutsTests {
             )
             #expect(defaultSidebar.contains(L10n.Sidebar.toggleHideHelp(shortcut: "⌘1", language: lang)))
             #expect(defaultSidebar.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!defaultSidebar.contains("⌘,"))
             #expect(!defaultSidebar.contains(where: { $0.contains("⌘,") }))
             #expect(!defaultSidebar.contains(where: { $0.contains("⌥⇧H") || $0.contains("⌃⇧H") }))
 
@@ -395,7 +394,6 @@ struct DynamicWindowShortcutsTests {
             )
             #expect(customSidebar.contains(L10n.Sidebar.toggleHideHelp(shortcut: "⌥⌘1", language: lang)))
             #expect(customSidebar.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!customSidebar.contains("⌘,"))
             #expect(!customSidebar.contains(where: { $0.contains("⌘,") }))
             #expect(!customSidebar.contains(where: { $0.contains("⌥⇧H") || $0.contains("⌃⇧H") }))
             assertNoStandaloneShortcut(customSidebar, forbidden: defaultSymbols)
@@ -507,7 +505,6 @@ struct DynamicWindowShortcutsTests {
             )
             #expect(clearedSidebar.contains(L10n.Sidebar.toggleHideHelp(shortcut: nil, language: lang)))
             #expect(clearedSidebar.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!clearedSidebar.contains("⌘,"))
             #expect(!clearedSidebar.contains(where: { $0.contains("⌘,") }))
             #expect(!clearedSidebar.contains(where: { $0.contains("⌥⇧H") || $0.contains("⌃⇧H") }))
             assertNoStringContains(clearedSidebar, forbidden: forbiddenWhenCleared)

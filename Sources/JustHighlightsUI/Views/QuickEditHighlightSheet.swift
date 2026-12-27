@@ -9,7 +9,7 @@ public struct QuickEditHighlightSheet: View {
     public let availableTags: [Tag]
     public let onSave: (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
 
-    @ObservedObject private var shortcutStore: AppShortcutStore
+    private let shortcutStore: AppShortcutStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
 

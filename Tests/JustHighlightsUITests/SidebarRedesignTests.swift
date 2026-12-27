@@ -455,46 +455,31 @@ struct SidebarRedesignTests {
         let customDisplay = custom.displayString
         #expect(!customDisplay.isEmpty)
 
+        let assertFooterAcrossLanguages = {
+            for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
+                let renderedStrings = collectSwiftUITextStrings(
+                    for: SidebarView(vm: vm, shortcutStore: shortcutStore),
+                    language: lang
+                )
+                #expect(renderedStrings.contains(L10n.MenuBar.settings(language: lang)))
+                #expect(!renderedStrings.contains(where: { $0.contains("⌘,") }))
+                #expect(!renderedStrings.contains(where: { $0.contains("⌥⇧H") || $0.contains(customDisplay) }))
+            }
+        }
+
         // Default (.captureSilent == ⌥⇧H)
         #expect(shortcutStore.displayString(for: .captureSilent) == "⌥⇧H")
-        for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
-            let renderedStrings = collectSwiftUITextStrings(
-                for: SidebarView(vm: vm, shortcutStore: shortcutStore),
-                language: lang
-            )
-            #expect(renderedStrings.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!renderedStrings.contains("⌘,"))
-            #expect(!renderedStrings.contains(where: { $0.contains("⌘,") }))
-            #expect(!renderedStrings.contains(where: { $0.contains("⌥⇧H") || $0.contains(customDisplay) }))
-        }
+        assertFooterAcrossLanguages()
 
         // Custom (.captureSilent == ⇧⌘K)
         shortcutStore.set(custom, for: .captureSilent)
         #expect(shortcutStore.displayString(for: .captureSilent) == customDisplay)
-        for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
-            let renderedStrings = collectSwiftUITextStrings(
-                for: SidebarView(vm: vm, shortcutStore: shortcutStore),
-                language: lang
-            )
-            #expect(renderedStrings.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!renderedStrings.contains("⌘,"))
-            #expect(!renderedStrings.contains(where: { $0.contains("⌘,") }))
-            #expect(!renderedStrings.contains(where: { $0.contains("⌥⇧H") || $0.contains(customDisplay) }))
-        }
+        assertFooterAcrossLanguages()
 
         // Cleared (.captureSilent == nil)
         shortcutStore.set(nil, for: .captureSilent)
         #expect(shortcutStore.displayString(for: .captureSilent) == nil)
-        for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
-            let renderedStrings = collectSwiftUITextStrings(
-                for: SidebarView(vm: vm, shortcutStore: shortcutStore),
-                language: lang
-            )
-            #expect(renderedStrings.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!renderedStrings.contains("⌘,"))
-            #expect(!renderedStrings.contains(where: { $0.contains("⌘,") }))
-            #expect(!renderedStrings.contains(where: { $0.contains("⌥⇧H") || $0.contains(customDisplay) }))
-        }
+        assertFooterAcrossLanguages()
     }
 
     // MARK: - Hosted SidebarView Rendering & Localization
@@ -561,7 +546,6 @@ struct SidebarRedesignTests {
             #expect(renderedStrings.contains(L10n.Sidebar.annotated(language: lang)))
             #expect(renderedStrings.contains(L10n.Sidebar.unannotated(language: lang)))
             #expect(renderedStrings.contains(L10n.MenuBar.settings(language: lang)))
-            #expect(!renderedStrings.contains("⌘,"))
             #expect(!renderedStrings.contains(where: { $0.contains("⌘,") }))
             #expect(!renderedStrings.contains(where: { $0.contains(expectedShortcut) }))
             #expect(renderedStrings.contains("Tools for Thought & Quiet Margins"))

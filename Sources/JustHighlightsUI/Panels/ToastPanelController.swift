@@ -1,7 +1,5 @@
 import AppKit
 import AppLocalization
-import CaptureCoordinator
-import CaptureEngine
 import CoreModel
 import SwiftUI
 
