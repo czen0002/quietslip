@@ -188,8 +188,7 @@ public struct MenuBarView: View {
         VStack(spacing: SageSpacing.gutterXS) {
             actionRow(
                 title: L10n.MenuBar.openMainWindow(language: language),
-                systemImage: "macwindow",
-                shortcut: shortcutStore.displayString(for: .openMainWindow)
+                systemImage: "macwindow"
             ) {
                 if let openMain = appState.onOpenMainWindow {
                     openMain()
@@ -201,8 +200,7 @@ public struct MenuBarView: View {
 
             actionRow(
                 title: L10n.MenuBar.settings(language: language),
-                systemImage: "gearshape",
-                shortcut: "⌘,"
+                systemImage: "gearshape"
             ) {
                 NSApp?.activate(ignoringOtherApps: true)
                 openSettings()
@@ -213,8 +211,7 @@ public struct MenuBarView: View {
 
             actionRow(
                 title: L10n.MenuBar.quit(language: language),
-                systemImage: "power",
-                shortcut: "⌘Q"
+                systemImage: "power"
             ) {
                 NSApp?.terminate(nil)
             }
@@ -226,7 +223,6 @@ public struct MenuBarView: View {
     private func actionRow(
         title: String,
         systemImage: String,
-        shortcut: String?,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -241,11 +237,6 @@ public struct MenuBarView: View {
                 }
 
                 Spacer()
-
-                if let shortcut, !shortcut.isEmpty {
-                    Text(shortcut)
-                        .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                }
             }
             .padding(.horizontal, SageSpacing.gutterMD)
             .padding(.vertical, SageSpacing.gutterSM)

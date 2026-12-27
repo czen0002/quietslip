@@ -15,7 +15,7 @@ import Testing
 struct SecondaryViewsRedesignTests {
     // MARK: - MenuBarView
 
-    @Test("MenuBarView renders 360pt Sage Archive popover with brand casing, Ready badge, Open Library, and ⌘Q across all languages")
+    @Test("MenuBarView renders 360pt Sage Archive popover with brand casing, Ready badge, and shortcut-free action rows across all languages")
     func menuBarViewRendersSageArchiveLayoutAcrossLanguages() throws {
         let (trustedState, repo, cleanupTrusted) = try makeAppState(
             isAccessibilityTrusted: true
@@ -72,9 +72,9 @@ struct SecondaryViewsRedesignTests {
             #expect(rendered.contains(L10n.MenuBar.openMainWindow(language: lang)))
             #expect(rendered.contains(L10n.MenuBar.settings(language: lang)))
             #expect(rendered.contains(L10n.MenuBar.quit(language: lang)))
-            #expect(rendered.contains("⌘0"))
-            #expect(rendered.contains("⌘,"))
-            #expect(rendered.contains("⌘Q"))
+            #expect(!rendered.contains("⌘0"))
+            #expect(!rendered.contains("⌘,"))
+            #expect(!rendered.contains("⌘Q"))
 
             let untrustedRendered = collectSwiftUITextStrings(
                 for: MenuBarView(appState: untrustedState),

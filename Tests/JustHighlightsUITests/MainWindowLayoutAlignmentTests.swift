@@ -1274,7 +1274,7 @@ struct MainWindowLayoutAlignmentTests {
 
         // Verify expected Sage Archive copy in both panes
         let listStrings = collectSwiftUITextStrings(for: HighlightListView(vm: session.vm), language: .en)
-        #expect(listStrings.contains(L10n.Sidebar.shortcutHint(language: .en)))
+        #expect(!listStrings.contains(where: { $0.contains("⌘1") }))
         #expect(listStrings.contains(L10n.MainWindow.highlightCount(1, language: .en)))
         #expect(listStrings.contains(session.vm.headerTitle(language: .en)))
 

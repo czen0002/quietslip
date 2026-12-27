@@ -158,14 +158,6 @@ public struct HighlightListView: View {
             }
 
             Spacer(minLength: SageSpacing.gutterSM)
-
-            if let sidebarShortcut = shortcutStore.displayString(for: .toggleSidebar),
-               !sidebarShortcut.isEmpty {
-                Text(L10n.Sidebar.shortcutHint(shortcut: sidebarShortcut, language: language))
-                    .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .frame(height: MainWindowLayout.paneHeaderHeight)

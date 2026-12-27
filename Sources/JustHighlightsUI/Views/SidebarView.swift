@@ -478,20 +478,6 @@ public struct SidebarView: View {
                 .reportWorkspacePaneHeaderFrame(.sidebarFooterDivider)
 
             HStack(spacing: SageSpacing.gutterSM) {
-                if let captureShortcut = shortcutStore.displayString(for: .captureSilent),
-                   !captureShortcut.isEmpty {
-                    Text(
-                        L10n.Sidebar.footerCaptureShortcut(
-                            captureShortcut,
-                            language: language
-                        )
-                    )
-                    .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)
-                    .lineLimit(1)
-                }
-
-                Spacer(minLength: SageSpacing.gutterSM)
-
                 Button {
                     NSApp?.activate(ignoringOtherApps: true)
                     openSettings()
@@ -499,8 +485,9 @@ public struct SidebarView: View {
                     HStack(spacing: SageSpacing.gutterXS) {
                         Image(systemName: "gearshape")
                             .font(.system(size: 13, weight: .medium))
-                        Text("⌘,")
-                            .sageText(.monoSm, tabularNums: true)
+                        Text(L10n.MenuBar.settings(language: language))
+                            .sageText(.labelMd)
+                            .lineLimit(1)
                     }
                     .foregroundStyle(
                         isSettingsHovered ? SageColors.onSurface : SageColors.onSurfaceVariant
@@ -515,8 +502,10 @@ public struct SidebarView: View {
                         isSettingsHovered = hovering
                     }
                 }
-                .help(Text(verbatim: "\(L10n.MenuBar.settings(language: language)) (⌘,)"))
+                .help(Text(verbatim: L10n.MenuBar.settings(language: language)))
                 .accessibilityLabel(Text(verbatim: L10n.MenuBar.settings(language: language)))
+
+                Spacer(minLength: SageSpacing.gutterSM)
             }
             .padding(.horizontal, SageSpacing.gutterMD)
             .frame(height: MainWindowLayout.paneFooterHeight)

@@ -266,9 +266,10 @@ struct DynamicWindowShortcutsTests {
             // MARK: Phase 1 - Defaults
 
             let defaultMenuBar = collectSwiftUITextStrings(for: MenuBarView(appState: appState), language: lang)
-            #expect(defaultMenuBar.contains("⌘0"))
-            #expect(defaultMenuBar.contains("⌘,"))
-            #expect(defaultMenuBar.contains("⌘Q"))
+            #expect(!defaultMenuBar.contains("⌘0"))
+            #expect(!defaultMenuBar.contains("⌘9"))
+            #expect(!defaultMenuBar.contains("⌘,"))
+            #expect(!defaultMenuBar.contains("⌘Q"))
             #expect(
                 defaultMenuBar.contains(
                     L10n.MenuBar.recentHighlightsEmpty(shortcut: "⌥⇧H", language: lang)
@@ -304,14 +305,16 @@ struct DynamicWindowShortcutsTests {
                 language: lang
             )
             #expect(defaultSidebar.contains(L10n.Sidebar.toggleHideHelp(shortcut: "⌘1", language: lang)))
-            #expect(defaultSidebar.contains(L10n.Sidebar.footerCaptureShortcut("⌥⇧H", language: lang)))
-            #expect(defaultSidebar.contains("⌘,"))
+            #expect(defaultSidebar.contains(L10n.MenuBar.settings(language: lang)))
+            #expect(!defaultSidebar.contains("⌘,"))
+            #expect(!defaultSidebar.contains(where: { $0.contains("⌘,") }))
+            #expect(!defaultSidebar.contains(where: { $0.contains("⌥⇧H") || $0.contains("⌃⇧H") }))
 
             let defaultList = collectSwiftUITextStrings(
                 for: HighlightListView(vm: session.vm, shortcutStore: store),
                 language: lang
             )
-            #expect(defaultList.contains(L10n.Sidebar.shortcutHint(shortcut: "⌘1", language: lang)))
+            #expect(!defaultList.contains(where: { $0.contains("⌘1") || $0.contains("⌥⌘1") }))
             #expect(
                 defaultList.contains(
                     L10n.HighlightList.emptyDescription(
@@ -349,10 +352,10 @@ struct DynamicWindowShortcutsTests {
             store.set(customCaptureWithNote, for: .captureWithNote)
 
             let customMenuBar = collectSwiftUITextStrings(for: MenuBarView(appState: appState), language: lang)
-            #expect(customMenuBar.contains("⌘9"))
             #expect(!customMenuBar.contains("⌘0"))
-            #expect(customMenuBar.contains("⌘,"))
-            #expect(customMenuBar.contains("⌘Q"))
+            #expect(!customMenuBar.contains("⌘9"))
+            #expect(!customMenuBar.contains("⌘,"))
+            #expect(!customMenuBar.contains("⌘Q"))
             #expect(
                 customMenuBar.contains(
                     L10n.MenuBar.recentHighlightsEmpty(shortcut: "⌃⇧H", language: lang)
@@ -391,15 +394,17 @@ struct DynamicWindowShortcutsTests {
                 language: lang
             )
             #expect(customSidebar.contains(L10n.Sidebar.toggleHideHelp(shortcut: "⌥⌘1", language: lang)))
-            #expect(customSidebar.contains(L10n.Sidebar.footerCaptureShortcut("⌃⇧H", language: lang)))
-            #expect(customSidebar.contains("⌘,"))
+            #expect(customSidebar.contains(L10n.MenuBar.settings(language: lang)))
+            #expect(!customSidebar.contains("⌘,"))
+            #expect(!customSidebar.contains(where: { $0.contains("⌘,") }))
+            #expect(!customSidebar.contains(where: { $0.contains("⌥⇧H") || $0.contains("⌃⇧H") }))
             assertNoStandaloneShortcut(customSidebar, forbidden: defaultSymbols)
 
             let customList = collectSwiftUITextStrings(
                 for: HighlightListView(vm: session.vm, shortcutStore: store),
                 language: lang
             )
-            #expect(customList.contains(L10n.Sidebar.shortcutHint(shortcut: "⌥⌘1", language: lang)))
+            #expect(!customList.contains(where: { $0.contains("⌘1") || $0.contains("⌥⌘1") }))
             #expect(
                 customList.contains(
                     L10n.HighlightList.emptyDescription(
@@ -466,8 +471,10 @@ struct DynamicWindowShortcutsTests {
                     L10n.MenuBar.recentHighlightsEmpty(shortcut: nil, language: lang)
                 )
             )
-            #expect(clearedMenuBar.contains("⌘,"))
-            #expect(clearedMenuBar.contains("⌘Q"))
+            #expect(!clearedMenuBar.contains("⌘0"))
+            #expect(!clearedMenuBar.contains("⌘9"))
+            #expect(!clearedMenuBar.contains("⌘,"))
+            #expect(!clearedMenuBar.contains("⌘Q"))
             assertNoStringContains(clearedMenuBar, forbidden: forbiddenWhenCleared)
 
             let clearedMainWindow = collectSwiftUITextStrings(
@@ -499,13 +506,17 @@ struct DynamicWindowShortcutsTests {
                 language: lang
             )
             #expect(clearedSidebar.contains(L10n.Sidebar.toggleHideHelp(shortcut: nil, language: lang)))
-            #expect(clearedSidebar.contains("⌘,"))
+            #expect(clearedSidebar.contains(L10n.MenuBar.settings(language: lang)))
+            #expect(!clearedSidebar.contains("⌘,"))
+            #expect(!clearedSidebar.contains(where: { $0.contains("⌘,") }))
+            #expect(!clearedSidebar.contains(where: { $0.contains("⌥⇧H") || $0.contains("⌃⇧H") }))
             assertNoStringContains(clearedSidebar, forbidden: forbiddenWhenCleared)
 
             let clearedList = collectSwiftUITextStrings(
                 for: HighlightListView(vm: session.vm, shortcutStore: store),
                 language: lang
             )
+            #expect(!clearedList.contains(where: { $0.contains("⌘1") || $0.contains("⌥⌘1") }))
             #expect(
                 clearedList.contains(
                     L10n.HighlightList.emptyDescription(
