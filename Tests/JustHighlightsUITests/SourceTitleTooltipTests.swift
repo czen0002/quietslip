@@ -1544,6 +1544,145 @@ struct SourceTitleTooltipTests {
         #expect(panel.contentView == nil)
     }
 
+    // MARK: - 13. Shared LibraryHeaderTitleView
+
+    @Test("LibraryHeaderTitleView resolves context identically to HighlightListView and isolates tooltip target IDs")
+    func libraryHeaderTitleViewResolvesContextAndIsolatesTooltipTargetIDs() async throws {
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let longTitle = "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf"
+        let secondTitle = "Apple Notes"
+        let tagName = "systems"
+
+        let source1 = CapturedSource(
+            kind: .pdf,
+            title: longTitle,
+            url: nil,
+            filePath: "/books/distributed-systems.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/distributed-systems.pdf"
+        )
+        let source2 = CapturedSource(
+            kind: .app,
+            title: secondTitle,
+            url: nil,
+            filePath: nil,
+            appName: "Notes",
+            appBundleID: "com.apple.Notes",
+            canonicalKey: "app:notes"
+        )
+
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Consensus quote", source: source1, capturedAt: Date(timeIntervalSince1970: 100)),
+            note: "Annotated note",
+            tagNames: [tagName]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Notes quote", source: source2, capturedAt: Date(timeIntervalSince1970: 200)),
+            note: "",
+            tagNames: []
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        let s1 = try #require(vm.sources.first(where: { $0.source.title == longTitle }))
+        let s2 = try #require(vm.sources.first(where: { $0.source.title == secondTitle }))
+        let t1 = try #require(vm.tags.first(where: { $0.tag.name == tagName }))
+        let annotatedLabel = L10n.Sidebar.annotated(language: .en)
+
+        // 1. `.all` -> nil and matches HighlightListView
+        vm.filter = .all
+        #expect(LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en) == nil)
+        #expect(
+            LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+                == HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+
+        // 2. Single source -> matches HighlightListView
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        let singleContext = try #require(
+            LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+        #expect(singleContext == HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en))
+        #expect(singleContext.fullSourceTitle == longTitle)
+        #expect(singleContext.displayedHeaderTitle == longTitle)
+        #expect(singleContext.sourcePrefixTitle == longTitle)
+        #expect(singleContext.hasTrailingSegments == false)
+
+        // 3. Single source + annotated + tag -> matches HighlightListView with trailing segment flag
+        vm.filter = HighlightFilter(annotationScope: .annotated, sourceIDs: [s1.id], tagIDs: [t1.id])
+        let combinedContext = try #require(
+            LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+        #expect(combinedContext == HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en))
+        #expect(combinedContext.fullSourceTitle == longTitle)
+        #expect(combinedContext.sourcePrefixTitle == "\(annotatedLabel) · \(longTitle)")
+        #expect(combinedContext.displayedHeaderTitle == "\(annotatedLabel) · \(longTitle) · #\(t1.tag.name)")
+        #expect(combinedContext.hasTrailingSegments == true)
+
+        // 4. Multi-source -> nil and matches HighlightListView
+        vm.filter = HighlightFilter(sourceIDs: [s1.id, s2.id])
+        #expect(LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en) == nil)
+        #expect(
+            LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+                == HighlightListView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+
+        // 5. Tooltip target ID isolation between boardGrid.header.source and highlightList.header.source
+        let (window, anchor, _) = makeHostedAnchors()
+        defer { window.close() }
+
+        let timings = TooltipHoverTimings(
+            coldDelay: 0.03,
+            warmDelay: 0.01,
+            warmWindow: 0.20,
+            fadeInDuration: 0
+        )
+        let controller = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: NotificationCenter(),
+            canPresentInWindow: { _ in true }
+        )
+        defer { controller.dismiss() }
+
+        let boardTargetID = "boardGrid.header.source"
+        #expect(boardTargetID != HighlightListView.headerSourceTooltipTargetID)
+
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: boardTargetID,
+            isHovered: true,
+            isTruncated: true,
+            context: combinedContext,
+            anchorView: anchor,
+            controller: controller
+        )
+        await waitUntil { controller.isVisible && controller.activeTargetID == boardTargetID }
+        #expect(controller.isVisible == true)
+        #expect(controller.activeTargetID == boardTargetID)
+        #expect(controller.displayedText == longTitle)
+
+        // Dismissing HighlightListView's target ID must leave boardGrid.header.source untouched.
+        controller.dismiss(targetID: HighlightListView.headerSourceTooltipTargetID)
+        #expect(controller.isVisible == true)
+        #expect(controller.activeTargetID == boardTargetID)
+        #expect(controller.displayedText == longTitle)
+
+        // Hover exit on boardGrid.header.source dismisses it cleanly.
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: boardTargetID,
+            isHovered: false,
+            isTruncated: true,
+            context: combinedContext,
+            anchorView: anchor,
+            controller: controller
+        )
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+    }
+
     // MARK: - Helpers
 
     private func waitUntil(

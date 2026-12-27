@@ -50,13 +50,6 @@ extension View {
     }
 }
 
-internal struct SingleSourceHeaderTooltipContext: Equatable, Sendable {
-    let fullSourceTitle: String
-    let displayedHeaderTitle: String
-    let sourcePrefixTitle: String
-    let hasTrailingSegments: Bool
-}
-
 public struct HighlightListView: View {
     internal static let headerSourceTooltipTargetID = "highlightList.header.source"
 
@@ -64,17 +57,9 @@ public struct HighlightListView: View {
     @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.undoManager) private var undoManager
     @Environment(\.appLanguage) private var language
-    @Environment(\.floatingTooltipControllerOverride) private var tooltipControllerOverride
 
-    @StateObject private var headerAnchorBox = TooltipAnchorBox()
-    @State private var isHeaderSourceTruncated: Bool = false
-    @State private var isHeaderHovered: Bool = false
     @State private var pendingDeleteIDs: Set<UUID> = []
     @State private var isConfirmingDelete: Bool = false
-
-    private var tooltipController: FloatingTooltipPanelController {
-        tooltipControllerOverride ?? .shared
-    }
 
     @MainActor
     public init(
@@ -90,31 +75,7 @@ public struct HighlightListView: View {
         for vm: LibraryViewModel,
         language: ResolvedLanguage?
     ) -> SingleSourceHeaderTooltipContext? {
-        guard let activeSource = vm.activeSourceSummary else {
-            return nil
-        }
-        let fullSourceTitle = activeSource.source.title
-        guard !fullSourceTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-
-        var prefixSegments: [String] = []
-        switch vm.filter.annotationScope {
-        case .all:
-            break
-        case .annotated:
-            prefixSegments.append(L10n.Sidebar.annotated(language: language))
-        case .unannotated:
-            prefixSegments.append(L10n.Sidebar.unannotated(language: language))
-        }
-        prefixSegments.append(fullSourceTitle)
-
-        return SingleSourceHeaderTooltipContext(
-            fullSourceTitle: fullSourceTitle,
-            displayedHeaderTitle: vm.headerTitle(language: language),
-            sourcePrefixTitle: prefixSegments.joined(separator: " · "),
-            hasTrailingSegments: !vm.filter.tagIDs.isEmpty
-        )
+        LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: language)
     }
 
     @MainActor
@@ -125,32 +86,14 @@ public struct HighlightListView: View {
         anchorView: NSView?,
         controller: FloatingTooltipPanelController
     ) {
-        let targetID = headerSourceTooltipTargetID
-        guard isHovered, isTruncated, let context else {
-            if !isHovered {
-                controller.hoverExited(targetID: targetID)
-            } else {
-                controller.dismiss(targetID: targetID)
-            }
-            return
-        }
-
-        if controller.activeTargetID == targetID || controller.pendingTargetID == targetID {
-            controller.updateTargetIfActive(
-                targetID: targetID,
-                text: context.fullSourceTitle,
-                isTruncated: true,
-                placement: .below,
-                anchorView: anchorView
-            )
-        } else {
-            controller.hoverEntered(
-                targetID: targetID,
-                text: context.fullSourceTitle,
-                placement: .below,
-                anchorView: anchorView
-            )
-        }
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: headerSourceTooltipTargetID,
+            isHovered: isHovered,
+            isTruncated: isTruncated,
+            context: context,
+            anchorView: anchorView,
+            controller: controller
+        )
     }
 
     public var body: some View {
@@ -195,59 +138,12 @@ public struct HighlightListView: View {
     }
 
     private var streamSubheader: some View {
-        let headerTitle = vm.headerTitle(language: language)
-        let tooltipContext = Self.singleSourceHeaderTooltipContext(for: vm, language: language)
-
-        return HStack(spacing: SageSpacing.gutterSM) {
+        HStack(spacing: SageSpacing.gutterSM) {
             HStack(alignment: .firstTextBaseline, spacing: SageSpacing.gutterSM) {
-                Text(headerTitle)
-                    .sageText(.titleLg, color: SageColors.onSurface)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .background(TooltipAnchorView(anchorBox: headerAnchorBox))
-                    .observeSingleLineTruncation(
-                        text: tooltipContext?.displayedHeaderTitle ?? headerTitle,
-                        style: .titleLg,
-                        prefixText: tooltipContext?.sourcePrefixTitle,
-                        hasTrailingSegments: tooltipContext?.hasTrailingSegments ?? false
-                    ) { truncated in
-                        isHeaderSourceTruncated = truncated
-                    }
-                    .onHover { hovering in
-                        isHeaderHovered = hovering
-                        Self.syncHeaderTooltip(
-                            isHovered: hovering,
-                            isTruncated: isHeaderSourceTruncated,
-                            context: tooltipContext,
-                            anchorView: headerAnchorBox.view,
-                            controller: tooltipController
-                        )
-                    }
-                    .onChange(of: isHeaderSourceTruncated) { _, newValue in
-                        Self.syncHeaderTooltip(
-                            isHovered: isHeaderHovered,
-                            isTruncated: newValue,
-                            context: tooltipContext,
-                            anchorView: headerAnchorBox.view,
-                            controller: tooltipController
-                        )
-                    }
-                    .onChange(of: tooltipContext) { _, newContext in
-                        Self.syncHeaderTooltip(
-                            isHovered: isHeaderHovered,
-                            isTruncated: isHeaderSourceTruncated,
-                            context: newContext,
-                            anchorView: headerAnchorBox.view,
-                            controller: tooltipController
-                        )
-                    }
-                    .onChange(of: vm.isSidebarCollapsed) { _, _ in
-                        tooltipController.dismiss(targetID: Self.headerSourceTooltipTargetID)
-                    }
-                    .onDisappear {
-                        isHeaderHovered = false
-                        tooltipController.dismiss(targetID: Self.headerSourceTooltipTargetID)
-                    }
+                LibraryHeaderTitleView(
+                    vm: vm,
+                    tooltipTargetID: Self.headerSourceTooltipTargetID
+                )
 
                 Text(L10n.MainWindow.highlightCount(vm.highlights.count, language: language))
                     .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)

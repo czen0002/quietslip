@@ -1730,6 +1730,11 @@ struct MainWindowLayoutAlignmentTests {
             return
         }
 
+        if let headerTitle = value as? LibraryHeaderTitleView {
+            walkSwiftUIValue(headerTitle.body, depth: depth + 1, into: &result)
+            return
+        }
+
         if let forEach = value as? any MainWindowTestForEachInspectable {
             forEach.inspectMainWindowElements { elementView in
                 walkSwiftUIValue(elementView, depth: depth + 1, into: &result)
