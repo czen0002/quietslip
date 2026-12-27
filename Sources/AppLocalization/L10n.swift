@@ -850,10 +850,6 @@ public enum L10n {
     // MARK: - Board
 
     public enum Board {
-        public static func title(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("board.title", language: language)
-        }
-
         public static func cardCount(_ count: Int, language: ResolvedLanguage? = nil) -> String {
             let key = count == 1
                 ? "board.card_count_one"

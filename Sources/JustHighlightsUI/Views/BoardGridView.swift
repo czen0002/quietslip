@@ -5,6 +5,8 @@ import Storage
 import SwiftUI
 
 public struct BoardGridView: View {
+    internal static let headerSourceTooltipTargetID = "boardGrid.header.source"
+
     @ObservedObject private var vm: LibraryViewModel
     @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.undoManager) private var undoManager
@@ -87,10 +89,10 @@ public struct BoardGridView: View {
     private var boardSubheader: some View {
         HStack(spacing: SageSpacing.gutterMD) {
             HStack(alignment: .firstTextBaseline, spacing: SageSpacing.gutterSM) {
-                Text(L10n.Board.title(language: language))
-                    .sageText(.titleLg, color: SageColors.onSurface)
-                    .lineLimit(1)
-                    .fixedSize()
+                LibraryHeaderTitleView(
+                    vm: vm,
+                    tooltipTargetID: Self.headerSourceTooltipTargetID
+                )
 
                 Text(L10n.Board.cardCount(vm.highlights.count, language: language))
                     .sageText(.monoSm, color: SageColors.onSurfaceVariant, tabularNums: true)

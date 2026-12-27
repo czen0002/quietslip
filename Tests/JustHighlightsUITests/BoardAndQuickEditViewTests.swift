@@ -34,7 +34,7 @@ struct BoardAndQuickEditViewTests {
             appBundleID: "com.apple.Preview",
             canonicalKey: "file:/books/elements.pdf"
         )
-        _ = try repo.saveCaptured(
+        let first = try repo.saveCaptured(
             CapturedPayload(
                 quote: "Good tools disappear into the rhythm of thought.",
                 source: sourceA,
@@ -55,6 +55,7 @@ struct BoardAndQuickEditViewTests {
 
         let vm = LibraryViewModel(repository: repo)
         vm.reload()
+        let workflowTagID = try #require(vm.tags.first(where: { $0.tag.normalizedName == "workflow" })?.id)
 
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
             vm.filter = .all
@@ -71,7 +72,9 @@ struct BoardAndQuickEditViewTests {
             defer { window.close() }
 
             let rendered = collectSwiftUITextStrings(for: board, language: lang)
-            #expect(rendered.contains(L10n.Board.title(language: lang)))
+            #expect(vm.headerTitle(language: lang) == L10n.Sidebar.allHighlights(language: lang))
+            #expect(rendered.contains(vm.headerTitle(language: lang)))
+            #expect(!rendered.contains(L10n.MainWindow.boardMode(language: lang)))
             #expect(rendered.contains(L10n.Board.cardCount(2, language: lang)))
             #expect(rendered.contains(L10n.Board.dragHintShort(language: lang)))
             #expect(rendered.contains(L10n.Board.undoBadge(language: lang)))
@@ -81,11 +84,30 @@ struct BoardAndQuickEditViewTests {
             #expect(rendered.contains("#workflow"))
             #expect(rendered.contains("#typography"))
 
-            // Singular count check when filtered to one source
+            // Singular count & dynamic title check when filtered to one source
             vm.filter = .source(second.source.id)
             vm.reload()
             let singularRendered = collectSwiftUITextStrings(for: BoardGridView(vm: vm), language: lang)
+            #expect(singularRendered.contains(vm.headerTitle(language: lang)))
             #expect(singularRendered.contains(L10n.Board.cardCount(1, language: lang)))
+
+            // Multi-source filter renders dynamic header title across languages
+            vm.filter = HighlightFilter(sourceIDs: [first.source.id, second.source.id])
+            vm.reload()
+            let multiSourceRendered = collectSwiftUITextStrings(for: BoardGridView(vm: vm), language: lang)
+            #expect(multiSourceRendered.contains(vm.headerTitle(language: lang)))
+            #expect(!multiSourceRendered.contains(L10n.MainWindow.boardMode(language: lang)))
+
+            // Combined orthogonal filter (annotated + source + tag) renders dynamic header title across languages
+            vm.filter = HighlightFilter(
+                annotationScope: .annotated,
+                sourceIDs: [first.source.id],
+                tagIDs: [workflowTagID]
+            )
+            vm.reload()
+            let combinedRendered = collectSwiftUITextStrings(for: BoardGridView(vm: vm), language: lang)
+            #expect(combinedRendered.contains(vm.headerTitle(language: lang)))
+            #expect(!combinedRendered.contains(L10n.MainWindow.boardMode(language: lang)))
         }
     }
 
@@ -154,7 +176,9 @@ struct BoardAndQuickEditViewTests {
             defer { emptyWindow.close() }
 
             let emptyStrings = collectSwiftUITextStrings(for: emptyView, language: lang)
-            #expect(emptyStrings.contains(L10n.Board.title(language: lang)))
+            #expect(emptyLibraryVM.headerTitle(language: lang) == L10n.Sidebar.allHighlights(language: lang))
+            #expect(emptyStrings.contains(emptyLibraryVM.headerTitle(language: lang)))
+            #expect(!emptyStrings.contains(L10n.MainWindow.boardMode(language: lang)))
             #expect(emptyStrings.contains(L10n.Board.cardCount(0, language: lang)))
             #expect(emptyStrings.contains(L10n.Board.emptyTitle(language: lang)))
             #expect(emptyStrings.contains(L10n.HighlightList.emptyDescription(language: lang)))
@@ -178,7 +202,7 @@ struct BoardAndQuickEditViewTests {
             defer { filteredWindow.close() }
 
             let filteredStrings = collectSwiftUITextStrings(for: filteredView, language: lang)
-            #expect(filteredStrings.contains(L10n.Board.title(language: lang)))
+            #expect(filteredStrings.contains(vm.headerTitle(language: lang)))
             #expect(filteredStrings.contains(L10n.Board.cardCount(0, language: lang)))
             #expect(filteredStrings.contains(L10n.HighlightList.emptyFilteredTitle(language: lang)))
             #expect(filteredStrings.contains(L10n.HighlightList.emptyFilteredDescription(language: lang)))
@@ -201,7 +225,7 @@ struct BoardAndQuickEditViewTests {
             defer { searchAndFilterWindow.close() }
 
             let searchAndFilterStrings = collectSwiftUITextStrings(for: searchAndFilterView, language: lang)
-            #expect(searchAndFilterStrings.contains(L10n.Board.title(language: lang)))
+            #expect(searchAndFilterStrings.contains(vm.headerTitle(language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.Board.cardCount(0, language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.HighlightList.emptySearchTitle(language: lang)))
             #expect(searchAndFilterStrings.contains(L10n.Board.emptySearchDescription(language: lang)))

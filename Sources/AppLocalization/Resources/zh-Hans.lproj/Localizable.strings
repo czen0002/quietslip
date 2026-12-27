@@ -206,7 +206,6 @@
 "highlight_list.empty.clear_filters" = "清除筛选条件";
 
 /* 聚焦看板 */
-"board.title" = "看板视图";
 "board.card_count_one" = "%d 张卡片";
 "board.card_count_other" = "%d 张卡片";
 "board.hint" = "拖拽同来源卡片即可合并 · 双击卡片快速编辑 · ⌘Z 撤销";

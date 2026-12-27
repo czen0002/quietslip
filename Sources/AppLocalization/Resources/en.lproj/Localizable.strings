@@ -206,7 +206,6 @@
 "highlight_list.empty.clear_filters" = "Clear Filters";
 
 /* Board */
-"board.title" = "Board View";
 "board.card_count_one" = "%d card";
 "board.card_count_other" = "%d cards";
 "board.hint" = "Drag cards from the same source to merge · Double-click to quick edit · ⌘Z to undo";

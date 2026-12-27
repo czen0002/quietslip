@@ -364,10 +364,6 @@ struct AppLocalizationTests {
         #expect(L10n.Inspector.addTagButton(language: .zhHant) == "新增標籤")
 
         // New Board keys
-        #expect(L10n.Board.title(language: .en) == "Board View")
-        #expect(L10n.Board.title(language: .zhHans) == "看板视图")
-        #expect(L10n.Board.title(language: .zhHant) == "看板檢視")
-
         #expect(L10n.Board.cardCount(1, language: .en) == "1 card")
         #expect(L10n.Board.cardCount(3, language: .en) == "3 cards")
         #expect(L10n.Board.cardCount(3, language: .zhHans) == "3 张卡片")

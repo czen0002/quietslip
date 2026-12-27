@@ -1683,6 +1683,248 @@ struct SourceTitleTooltipTests {
         #expect(controller.pendingTargetID == nil)
     }
 
+    // MARK: - 14. BoardGridView Header Tooltip Integration & Lifecycle
+
+    @Test("BoardGridView header tooltip shows fullSourceTitle below anchor and dismisses on resize, filter change, or sidebar collapse")
+    func boardGridHeaderTooltipLifecycleFollowsSingleSourceSelectionAndTruncation() async throws {
+        SageFontRegistrar.registerFontsIfNeeded()
+
+        #expect(BoardGridView.headerSourceTooltipTargetID == "boardGrid.header.source")
+        #expect(BoardGridView.headerSourceTooltipTargetID != HighlightListView.headerSourceTooltipTargetID)
+
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let longTitle = "Distributed Systems: Principles and Paradigms (3rd Edition) — Andrew S. Tanenbaum.pdf"
+        let secondTitle = "Apple Notes"
+
+        let source1 = CapturedSource(
+            kind: .pdf,
+            title: longTitle,
+            url: nil,
+            filePath: "/books/distributed-systems.pdf",
+            appName: "Preview",
+            appBundleID: "com.apple.Preview",
+            canonicalKey: "file:/books/distributed-systems.pdf"
+        )
+        let source2 = CapturedSource(
+            kind: .app,
+            title: secondTitle,
+            url: nil,
+            filePath: nil,
+            appName: "Notes",
+            appBundleID: "com.apple.Notes",
+            canonicalKey: "app:notes"
+        )
+
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Consensus quote", source: source1, capturedAt: Date(timeIntervalSince1970: 100)),
+            note: "Annotated note",
+            tagNames: ["systems"]
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(quote: "Notes quote", source: source2, capturedAt: Date(timeIntervalSince1970: 200)),
+            note: "",
+            tagNames: []
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+
+        let s1 = try #require(vm.sources.first(where: { $0.source.title == longTitle }))
+        let s2 = try #require(vm.sources.first(where: { $0.source.title == secondTitle }))
+        let t1 = try #require(vm.tags.first(where: { $0.tag.name == "systems" }))
+
+        vm.filter = HighlightFilter(annotationScope: .annotated, sourceIDs: [s1.id], tagIDs: [t1.id])
+        vm.reload()
+
+        let timings = TooltipHoverTimings(
+            coldDelay: 0.03,
+            warmDelay: 0.01,
+            warmWindow: 0.20,
+            fadeInDuration: 0
+        )
+        let controller = FloatingTooltipPanelController(
+            timings: timings,
+            now: { ProcessInfo.processInfo.systemUptime },
+            notificationCenter: NotificationCenter(),
+            canPresentInWindow: { _ in true }
+        )
+        defer { controller.dismiss() }
+
+        let rootView = BoardGridView(vm: vm)
+            .frame(width: 320, height: 600)
+            .environment(\.appLanguage, .en)
+            .environment(\.floatingTooltipControllerOverride, controller)
+
+        let window = makeHostedSwiftUIWindow(
+            rootView: rootView,
+            size: NSSize(width: 320, height: 600)
+        )
+        defer { window.close() }
+
+        let headerAnchors = collectPassThroughAnchorViews(in: window.contentView)
+        let headerAnchor = try #require(headerAnchors.first)
+        #expect(headerAnchor.window === window)
+        #expect(headerAnchor.hitTest(NSPoint(x: 10, y: 10)) == nil)
+
+        let combinedContext = try #require(
+            LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+        #expect(combinedContext.fullSourceTitle == longTitle)
+        #expect(combinedContext.displayedHeaderTitle != longTitle)
+
+        // 1. Hovered + truncated displays fullSourceTitle below the Board header anchor.
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: BoardGridView.headerSourceTooltipTargetID,
+            isHovered: true,
+            isTruncated: true,
+            context: combinedContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        #expect(controller.pendingTargetID == BoardGridView.headerSourceTooltipTargetID)
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == BoardGridView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+        #expect(controller.displayedText == longTitle)
+
+        let panel = try #require(controller.panel)
+        let anchorScreenRect = window.convertToScreen(headerAnchor.convert(headerAnchor.bounds, to: nil))
+        #expect(panel.frame.maxY <= anchorScreenRect.minY)
+
+        // 2. Flipping isTruncated to false (simulating resize wider) dismisses immediately.
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: BoardGridView.headerSourceTooltipTargetID,
+            isHovered: true,
+            isTruncated: false,
+            context: combinedContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 3. Re-show and switch vm.filter from single source to .all -> dismisses via live filter change.
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: BoardGridView.headerSourceTooltipTargetID,
+            isHovered: true,
+            isTruncated: true,
+            context: combinedContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == BoardGridView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+
+        vm.filter = .all
+        renderHostedWindow(window)
+        await waitUntil { !controller.isVisible }
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 4. Re-select single source, show tooltip, then switch to multi-source -> dismisses immediately.
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        renderHostedWindow(window)
+        let pureContext = try #require(
+            LibraryHeaderTitleView.singleSourceHeaderTooltipContext(for: vm, language: .en)
+        )
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: BoardGridView.headerSourceTooltipTargetID,
+            isHovered: true,
+            isTruncated: true,
+            context: pureContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == BoardGridView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+
+        vm.filter = HighlightFilter(sourceIDs: [s1.id, s2.id])
+        renderHostedWindow(window)
+        await waitUntil { !controller.isVisible }
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 5. Toggling sidebar collapse (⌥⌘S) dismisses an active Board header tooltip.
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        renderHostedWindow(window)
+        LibraryHeaderTitleView.syncHeaderTooltip(
+            targetID: BoardGridView.headerSourceTooltipTargetID,
+            isHovered: true,
+            isTruncated: true,
+            context: pureContext,
+            anchorView: headerAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == BoardGridView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+
+        vm.toggleSidebar()
+        renderHostedWindow(window)
+        await waitUntil { !controller.isVisible }
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+
+        // 6. Live List -> Board unmount cleanup dismisses HighlightListView's active header tooltip.
+        struct ModeSwitchHost: View {
+            @ObservedObject var vm: LibraryViewModel
+
+            var body: some View {
+                Group {
+                    if vm.viewMode == .list {
+                        HighlightListView(vm: vm)
+                    } else {
+                        BoardGridView(vm: vm)
+                    }
+                }
+            }
+        }
+
+        vm.filter = HighlightFilter(sourceIDs: [s1.id])
+        vm.viewMode = .list
+        vm.reload()
+
+        let switchWindow = makeHostedSwiftUIWindow(
+            rootView: ModeSwitchHost(vm: vm)
+                .frame(width: 320, height: 600)
+                .environment(\.appLanguage, .en)
+                .environment(\.floatingTooltipControllerOverride, controller),
+            size: NSSize(width: 320, height: 600)
+        )
+        defer { switchWindow.close() }
+
+        let listAnchor = try #require(collectPassThroughAnchorViews(in: switchWindow.contentView).first)
+        HighlightListView.syncHeaderTooltip(
+            isHovered: true,
+            isTruncated: true,
+            context: pureContext,
+            anchorView: listAnchor,
+            controller: controller
+        )
+        await waitUntil {
+            controller.isVisible && controller.activeTargetID == HighlightListView.headerSourceTooltipTargetID
+        }
+        #expect(controller.isVisible == true)
+        #expect(controller.activeTargetID == HighlightListView.headerSourceTooltipTargetID)
+
+        vm.viewMode = .board
+        renderHostedWindow(switchWindow)
+        await waitUntil { !controller.isVisible }
+        #expect(controller.isVisible == false)
+        #expect(controller.activeTargetID == nil)
+        #expect(controller.pendingTargetID == nil)
+    }
+
     // MARK: - Helpers
 
     private func waitUntil(
