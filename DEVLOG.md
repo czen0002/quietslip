@@ -984,3 +984,25 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/remove-unnecessary-shortcut-hints`，分支 `feat/remove-unnecessary-shortcut-hints`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 审查，全任务完成后经独立高能力模型做整条分支端到端全局审查（`Ready to merge: Yes`，0 Critical / 0 Important），随后完成 4 项 Minor 润色与独立范围复核（0 Critical / 0 Important / 0 Minor），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**401 / 401 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 226、`AppLocalizationTests` 19），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.21.0` build `35`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## v1.21.1 中栏/看板顶栏超长来源名悬停气泡修复记录（2026-12-27）
+
+### 变更：调整 `LibraryHeaderTitleView` 修饰符顺序以恢复单来源截断宽度观测（`9da6fed`）
+
+* **背景与根因**：
+  * 当选中名称过长的单个高亮源时，左侧栏 `SidebarSourceRow` 悬停可正常弹出完整来源名气泡，但中栏顶栏（`HighlightListView.streamSubheader`）与共用组件的看板顶栏（`BoardGridView.boardSubheader`）悬停后不再弹出。
+  * 根因在于 `LibraryHeaderTitleView` 中 `.background(TooltipAnchorView(anchorBox: headerAnchorBox))`（底层为 `NSViewRepresentable`）位于 `.observeSingleLineTruncation(...)` 之前；在当前 macOS SwiftUI 下，外层继续链式挂载的 `.background(GeometryReader { .preference(...) })` 发出的 3 项宽度 `PreferenceKey` 被静默吞掉并恒停留在默认值 `0`，导致 `isHeaderSourceTruncated` 永远为 `false`。
+* **核心实现**：
+  * **修复修饰符顺序（`Sources/JustHighlightsUI/Views/LibraryHeaderTitleView.swift`，`9da6fed`）**：
+    * 将 `.background(TooltipAnchorView(anchorBox: headerAnchorBox))` 移至 `.observeSingleLineTruncation(...)`、`.contentShape(Rectangle())` 与 `.onHover { ... }` 之后，与 `SidebarSourceRow` 保持一致的安全顺序，同步修复列表视图中栏顶栏与看板顶栏；
+    * 为 `LibraryHeaderTitleView.init` 增加默认 `nil` 的内部 `onTruncationStateChanged: ((Bool) -> Void)?` 观测钩子，零改动兼容所有既有调用方。
+  * **TDD 回归测试与版本号升级（`Tests/JustHighlightsUITests/SourceTitleTooltipTests.swift`、`AppSupport/Info.plist`）**：
+    * 新增 `hostedLibraryHeaderTitleViewDetectsLiveTruncationWithTooltipAnchor`，在宿主 `NSWindow` 中渲染包含 `TooltipAnchorView` 的真实 `LibraryHeaderTitleView`（先 RED 复现 3 处截断判定恒为 `false` 的失败，修复后 GREEN 通过），覆盖 `.all`、长/短单来源、短来源+长标签、长来源+批注+标签、容器拉宽/缩窄及 `PassThroughAnchorNSView` 附着与点击穿透；
+    * `AppSupport/Info.plist` 版本号升级至 `1.21.1`（`CFBundleVersion` 升至 `36`）。
+* **审查与验证状态**：
+  * 按项目轻量修复流程在独立 worktree（`.worktrees/fix-header-source-tooltip`，分支 `fix/header-source-tooltip`）完成 TDD 实现与双独立 Subagent 闭环审查（独立 Reviewer 结论 `APPROVED`，0 Critical / 0 Important / 0 Minor），经真机实测确认后快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**402 / 402 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 227、`AppLocalizationTests` 19），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
+  * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.21.1` build `36`），并通过 `codesign --verify --deep --strict`。
