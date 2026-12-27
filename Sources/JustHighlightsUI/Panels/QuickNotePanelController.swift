@@ -384,7 +384,6 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
 
         let rootView = QuickNoteContentView(
             draft: newDraft,
-            shortcutStore: shortcutStore,
             onSave: { [weak self] in
                 self?.commitSave(mode: .saveOnly)
             },
@@ -569,8 +568,6 @@ internal struct QuickNoteContentView: View {
     private static let expandedQuoteMaxHeight: CGFloat = 148
 
     @ObservedObject var draft: QuickNoteDraft
-    @ObservedObject private var shortcutStore: AppShortcutStore
-    private let shortcutTextOverride: String?
     let onSave: () -> Void
     let onSaveAndOpen: () -> Void
     let onCancel: () -> Void
@@ -589,8 +586,6 @@ internal struct QuickNoteContentView: View {
     @MainActor
     init(
         draft: QuickNoteDraft,
-        shortcutStore: AppShortcutStore? = nil,
-        shortcutText: String? = nil,
         initialQuoteExpanded: Bool = false,
         onSave: @escaping () -> Void,
         onSaveAndOpen: @escaping () -> Void,
@@ -598,34 +593,11 @@ internal struct QuickNoteContentView: View {
         onPreferredHeightChange: (@Sendable (CGFloat) -> Void)? = nil
     ) {
         self.draft = draft
-        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
-        self.shortcutTextOverride = shortcutText
         self.onSave = onSave
         self.onSaveAndOpen = onSaveAndOpen
         self.onCancel = onCancel
         self.onPreferredHeightChange = onPreferredHeightChange
         draft.isQuoteExpanded = initialQuoteExpanded
-    }
-
-    private var resolvedCaptureShortcutText: String? {
-        let raw = shortcutTextOverride ?? shortcutStore.displayString(for: .captureWithNote)
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private var resolvedSaveShortcutText: String? {
-        shortcutStore.displayString(for: .quickSave).flatMap {
-            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-    }
-
-    private var resolvedSaveAndOpenShortcutText: String? {
-        shortcutStore.displayString(for: .quickSaveAndView).flatMap {
-            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
     }
 
     var body: some View {
@@ -743,10 +715,6 @@ internal struct QuickNoteContentView: View {
                 .lineLimit(1)
 
             Spacer(minLength: SageSpacing.gutterSM)
-
-            if let badgeText = resolvedCaptureShortcutText {
-                SageShortcutBadge(badgeText)
-            }
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterMD)
@@ -960,16 +928,9 @@ internal struct QuickNoteContentView: View {
     }
 
     private var footerSection: some View {
-        let saveAndOpenShortcut = resolvedSaveAndOpenShortcutText
-        let saveShortcut = resolvedSaveShortcutText
-
-        return HStack(spacing: SageSpacing.gutterMD) {
+        HStack(spacing: SageSpacing.gutterMD) {
             Button(action: onCancel) {
-                HStack(spacing: SageSpacing.gutterSM) {
-                    Text(L10n.App.cancel(language: language))
-                    Text("Esc")
-                        .sageText(.monoSm, color: SageColors.onSurfaceVariant)
-                }
+                Text(L10n.App.cancel(language: language))
             }
             .buttonStyle(SageSecondaryButtonStyle())
 
@@ -977,25 +938,13 @@ internal struct QuickNoteContentView: View {
 
             HStack(spacing: SageSpacing.gutterSM) {
                 Button(action: onSaveAndOpen) {
-                    HStack(spacing: SageSpacing.gutterSM) {
-                        Text(L10n.QuickNote.saveAndViewButton(language: language))
-                        if let saveAndOpenShortcut {
-                            Text(saveAndOpenShortcut)
-                                .sageText(.monoSm, color: SageColors.onSurfaceVariant)
-                        }
-                    }
+                    Text(L10n.QuickNote.saveAndViewButton(language: language))
                 }
                 .buttonStyle(SageSecondaryButtonStyle())
-                .help(L10n.QuickNote.saveAndViewHelp(shortcut: saveAndOpenShortcut, language: language))
+                .help(L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: language))
 
                 Button(action: onSave) {
-                    HStack(spacing: SageSpacing.gutterSM) {
-                        Text(L10n.App.save(language: language))
-                        if let saveShortcut {
-                            Text(saveShortcut)
-                                .sageText(.monoSm, color: SageColors.onPrimary.opacity(0.8))
-                        }
-                    }
+                    Text(L10n.App.save(language: language))
                 }
                 .buttonStyle(SagePrimaryButtonStyle())
             }

@@ -95,7 +95,7 @@ public final class AppState: ObservableObject {
         self.databaseURL = databaseURL
         self.accessibility = accessibility
         self.hotkeyService = hotkeyService
-        self.toastController = toastController ?? ToastPanelController(shortcutStore: resolvedShortcutStore)
+        self.toastController = toastController ?? ToastPanelController()
         self.quickNoteController = quickNoteController ?? QuickNotePanelController(shortcutStore: resolvedShortcutStore)
         self.startupErrorMessage = startupErrorMessage
         self.relaunchHandler = relaunchHandler

@@ -277,15 +277,6 @@ public struct QuickEditHighlightSheet: View {
 
     private var footerSection: some View {
         HStack(spacing: SageSpacing.gutterMD) {
-            Text(
-                L10n.QuickEdit.footerHint(
-                    saveShortcut: shortcutStore.displayString(for: .quickSave),
-                    language: language
-                )
-            )
-            .sageText(.monoSm, color: SageColors.onSurfaceVariant)
-            .lineLimit(1)
-
             Spacer(minLength: SageSpacing.gutterSM)
 
             HStack(spacing: SageSpacing.gutterSM) {

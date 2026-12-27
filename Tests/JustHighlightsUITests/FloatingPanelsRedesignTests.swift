@@ -12,7 +12,7 @@ import Testing
 struct FloatingPanelsRedesignTests {
     // MARK: - Toast Constants & Shortcuts
 
-    @Test("ToastPanelController uses 380pt width, non-activating panel, FirstMouseHostingView, source icons, and shortcut fallback")
+    @Test("ToastPanelController uses 380pt width, non-activating panel, FirstMouseHostingView, source icons, and omits shortcut badges")
     func toastLayoutConstantsFirstMouseAndShortcutResolution() {
         #expect(ToastPanelController.panelWidth == 380)
 
@@ -29,53 +29,39 @@ struct FloatingPanelsRedesignTests {
         #expect(SourceDisplayCategory.document.symbolName == "doc.text")
         #expect(SourceDisplayCategory.app.symbolName == "app")
 
-        let store = AppShortcutStore.makeEphemeralDefault()
-        #expect(store.displayString(for: .captureSilent) == "⌥⇧H")
-
         let customCombo = ShortcutKeyCombo(key: .k, modifiers: [.command, .shift])
-        store.set(customCombo, for: .captureSilent)
-        #expect(store.displayString(for: .captureSilent) == customCombo.displayString)
-
-        let toastController = ToastPanelController(shortcutStore: store)
+        let toastController = ToastPanelController()
         let (detail, _) = makeRichQuickNoteDetail(longQuote: false)
         toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
-        #expect(toastController.lastSavedShortcutText == customCombo.displayString)
-
-        store.set(nil, for: .captureSilent)
-        #expect(store.displayString(for: .captureSilent) == nil)
-        toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
-        #expect(toastController.lastSavedShortcutText == nil)
         toastController.dismiss()
 
-        let nilBadgeToast = ToastSavedView(
+        let savedToast = ToastSavedView(
             quote: detail.highlight.quote,
             sourceTitle: detail.source.title,
             sourceDisplayCategory: detail.source.displayCategory,
-            shortcutText: nil,
             onOpen: {},
             onAnnotate: {},
             onUndo: {},
             onHoverChanged: { _ in }
         )
-        let nilBadgeStrings = collectSwiftUITextStrings(for: nilBadgeToast, language: .en)
-        #expect(!nilBadgeStrings.contains("⌥⇧H"))
-        #expect(!nilBadgeStrings.contains(customCombo.displayString))
+        let savedToastStrings = collectSwiftUITextStrings(for: savedToast, language: .en)
+        #expect(!savedToastStrings.contains("⌥⇧H"))
+        #expect(!savedToastStrings.contains(customCombo.displayString))
+        #expect(containsShortcutBadge(in: savedToast, language: .en) == false)
     }
 
     // MARK: - ToastSavedView Localization
 
-    @Test("ToastSavedView renders localized title, Undo, Add Note, quote, source title, and shortcut across all languages")
+    @Test("ToastSavedView renders localized title, Undo, Add Note, quote, and source title without shortcut badge across all languages")
     func toastSavedViewRendersLocalizedCopyAcrossLanguages() {
         let quote = "Good tools disappear into the rhythm of thought."
         let sourceTitle = "Tools for Thought & Quiet Margins"
-        let shortcut = "⌥⇧H"
 
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
             let view = ToastSavedView(
                 quote: quote,
                 sourceTitle: sourceTitle,
                 sourceDisplayCategory: .web,
-                shortcutText: shortcut,
                 onOpen: {},
                 onAnnotate: {},
                 onUndo: {},
@@ -88,7 +74,8 @@ struct FloatingPanelsRedesignTests {
             #expect(rendered.contains(L10n.Toast.addNoteButton(language: lang)))
             #expect(rendered.contains(quote))
             #expect(rendered.contains(sourceTitle))
-            #expect(rendered.contains(shortcut))
+            #expect(!rendered.contains("⌥⇧H"))
+            #expect(containsShortcutBadge(in: view, language: lang) == false)
 
             let window = makeHostedWindow(
                 rootView: view.environment(\.appLanguage, lang),
@@ -219,7 +206,6 @@ struct FloatingPanelsRedesignTests {
             quote: "Good tools disappear into the rhythm of thought.",
             sourceTitle: "Tools for Thought & Quiet Margins",
             sourceDisplayCategory: .document,
-            shortcutText: "⌥⇧H",
             onOpen: { openCount += 1 },
             onAnnotate: { annotateCount += 1 },
             onUndo: { undoCount += 1 },
@@ -372,7 +358,6 @@ struct FloatingPanelsRedesignTests {
             let collapsedDraft = QuickNoteDraft(detail: detail, availableTags: [workflowTag, typographyTag])
             let collapsedView = QuickNoteContentView(
                 draft: collapsedDraft,
-                shortcutText: "⌥⇧N",
                 onSave: {},
                 onSaveAndOpen: {},
                 onCancel: {}
@@ -381,7 +366,11 @@ struct FloatingPanelsRedesignTests {
             let collapsedStrings = collectSwiftUITextStrings(for: collapsedView, language: lang)
             let expectedTitle = L10n.QuickNote.windowTitle(language: lang)
             #expect(collapsedStrings.contains(expectedTitle))
-            #expect(collapsedStrings.contains("⌥⇧N"))
+            #expect(!collapsedStrings.contains("⌥⇧N"))
+            #expect(!collapsedStrings.contains("Esc"))
+            #expect(!collapsedStrings.contains("⌘↩"))
+            #expect(!collapsedStrings.contains("⇧⌘↩"))
+            #expect(containsShortcutBadge(in: collapsedView, language: lang) == false)
             #expect(collapsedStrings.contains(L10n.QuickNote.sourceTitleLabel(language: lang)))
             #expect(collapsedStrings.contains(L10n.Inspector.quoteTitle(language: lang)))
             #expect(collapsedStrings.contains(L10n.QuickNote.quoteShowFull(language: lang)))
@@ -404,14 +393,13 @@ struct FloatingPanelsRedesignTests {
                 "Expected QuickNoteContentView.headerSection to have no close button, found \(headerElements)"
             )
             #expect(
-                headerElements == [.titleText, .spacer, .shortcutBadge],
-                "Expected QuickNoteContentView.headerSection order [titleText, spacer, shortcutBadge], found \(headerElements)"
+                headerElements == [.titleText, .spacer],
+                "Expected QuickNoteContentView.headerSection order [titleText, spacer], found \(headerElements)"
             )
 
             let expandedDraft = QuickNoteDraft(detail: detail, availableTags: [workflowTag, typographyTag])
             let expandedView = QuickNoteContentView(
                 draft: expandedDraft,
-                shortcutText: "⌥⇧N",
                 initialQuoteExpanded: true,
                 onSave: {},
                 onSaveAndOpen: {},
@@ -461,7 +449,6 @@ struct FloatingPanelsRedesignTests {
         let collapsedController = NSHostingController(
             rootView: QuickNoteContentView(
                 draft: collapsedDraft,
-                shortcutText: "⌥⇧N",
                 initialQuoteExpanded: false,
                 onSave: {},
                 onSaveAndOpen: {},
@@ -472,7 +459,6 @@ struct FloatingPanelsRedesignTests {
         let expandedController = NSHostingController(
             rootView: QuickNoteContentView(
                 draft: expandedDraft,
-                shortcutText: "⌥⇧N",
                 initialQuoteExpanded: true,
                 onSave: {},
                 onSaveAndOpen: {},
@@ -793,7 +779,6 @@ struct FloatingPanelsRedesignTests {
             quote: txtDetail.highlight.quote,
             sourceTitle: txtDetail.source.title,
             sourceDisplayCategory: txtDetail.source.displayCategory,
-            shortcutText: nil,
             onOpen: {},
             onAnnotate: {},
             onUndo: {},
@@ -1168,6 +1153,72 @@ struct FloatingPanelsRedesignTests {
                 into: &result
             )
         }
+    }
+
+    private func containsShortcutBadge<V: View>(
+        in view: @autoclosure () -> V,
+        language: ResolvedLanguage
+    ) -> Bool {
+        AppLocalization.withLanguage(language) {
+            var found = false
+            walkForShortcutBadge(view(), depth: 0, found: &found)
+            return found
+        }
+    }
+
+    private func walkForShortcutBadge(_ value: Any, depth: Int, found: inout Bool) {
+        guard depth < 120, !found else { return }
+
+        if value is SageShortcutBadge {
+            found = true
+            return
+        }
+
+        if value is QuickNoteDraft || value is LibraryViewModel || value is Image || value is Color {
+            return
+        }
+
+        if let forEach = value as? any FloatingPanelsTestForEachInspectable {
+            forEach.inspectPanelElements { elementView in
+                walkForShortcutBadge(elementView, depth: depth + 1, found: &found)
+            }
+            return
+        }
+
+        if let view = value as? any View {
+            if expandCompositeViewForBadge(view, depth: depth, found: &found) {
+                return
+            }
+        }
+
+        for child in Mirror(reflecting: value).children {
+            if child.label == "action"
+                || child.label == "onOpen"
+                || child.label == "onAnnotate"
+                || child.label == "onUndo"
+                || child.label == "onTap"
+                || child.label == "onHoverChanged"
+                || child.label == "onSave"
+                || child.label == "onSaveAndOpen"
+                || child.label == "onCancel"
+                || child.label == "onRemove"
+                || child.label == "onPreferredHeightChange" {
+                continue
+            }
+            walkForShortcutBadge(child.value, depth: depth + 1, found: &found)
+        }
+    }
+
+    private func expandCompositeViewForBadge<V: View>(
+        _ view: V,
+        depth: Int,
+        found: inout Bool
+    ) -> Bool {
+        guard V.Body.self != Never.self else { return false }
+        let typeName = String(reflecting: V.self)
+        guard typeName.hasPrefix("JustHighlightsUI.") else { return false }
+        walkForShortcutBadge(view.body, depth: depth + 1, found: &found)
+        return true
     }
 
     private func collectSwiftUITextStrings<V: View>(

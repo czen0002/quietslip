@@ -44,9 +44,7 @@ public final class ToastPanelController {
 
     internal private(set) var activeAutoDismissDuration: TimeInterval = ToastPanelController.autoDismissDuration
     internal private(set) var lastNotice: (message: String, isError: Bool)?
-    internal private(set) var lastSavedShortcutText: String?
 
-    private let shortcutStore: AppShortcutStore
     private var panel: NonActivatingToastPanel?
     private var dismissTask: Task<Void, Never>?
     private var currentToken: UUID?
@@ -55,9 +53,7 @@ public final class ToastPanelController {
     private var activeAnnotateAction: (() -> Void)?
     private var activeUndoAction: (() -> Void)?
 
-    public init(shortcutStore: AppShortcutStore? = nil) {
-        self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
-    }
+    public init() {}
 
     public func showSaved(
         _ detail: HighlightDetail,
@@ -73,17 +69,11 @@ public final class ToastPanelController {
         activeUndoAction = onUndo
 
         let language = AppLocalization.activeLanguage
-        let shortcutText = shortcutStore.displayString(for: .captureSilent).flatMap {
-            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        lastSavedShortcutText = shortcutText
 
         let content = ToastSavedView(
             quote: Self.collapsedPreview(detail.highlight.quote),
             sourceTitle: detail.source.title,
             sourceDisplayCategory: detail.source.displayCategory,
-            shortcutText: shortcutText,
             onOpen: { [weak self] in
                 self?.performOpenAction()
             },
@@ -111,7 +101,6 @@ public final class ToastPanelController {
         let token = UUID()
         clearActiveActions()
         lastNotice = (message: message, isError: isError)
-        lastSavedShortcutText = nil
         if let onTap {
             activeOpenAction = onTap
         }
@@ -135,7 +124,6 @@ public final class ToastPanelController {
     public func dismiss() {
         clearActiveActions()
         lastNotice = nil
-        lastSavedShortcutText = nil
         dismissTask?.cancel()
         dismissTask = nil
         currentToken = nil
@@ -291,7 +279,6 @@ internal struct ToastSavedView: View {
     let quote: String
     let sourceTitle: String
     let sourceDisplayCategory: SourceDisplayCategory
-    let shortcutText: String?
     let onOpen: () -> Void
     let onAnnotate: () -> Void
     let onUndo: () -> Void
@@ -299,12 +286,6 @@ internal struct ToastSavedView: View {
 
     @Environment(\.appLanguage) private var language
     @State private var isHovered = false
-
-    private var resolvedShortcutText: String? {
-        guard let shortcutText else { return nil }
-        let trimmed = shortcutText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
 
     var body: some View {
         ZStack {
@@ -350,10 +331,6 @@ internal struct ToastSavedView: View {
                 .lineLimit(1)
 
             Spacer(minLength: SageSpacing.gutterSM)
-
-            if let badgeText = resolvedShortcutText {
-                SageShortcutBadge(badgeText)
-            }
         }
     }
 

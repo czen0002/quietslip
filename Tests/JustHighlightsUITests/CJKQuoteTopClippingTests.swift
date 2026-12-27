@@ -254,7 +254,6 @@ struct CJKQuoteTopClippingTests {
         let window = makeHostedWindow(
             rootView: QuickNoteContentView(
                 draft: draft,
-                shortcutText: "⌥⇧N",
                 initialQuoteExpanded: true,
                 onSave: {},
                 onSaveAndOpen: {},

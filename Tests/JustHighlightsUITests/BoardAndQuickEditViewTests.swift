@@ -361,7 +361,7 @@ struct BoardAndQuickEditViewTests {
             #expect(rendered.contains(L10n.QuickEdit.noteOptional(language: lang)))
             #expect(rendered.contains(L10n.Inspector.tagsTitle(language: lang)))
             #expect(rendered.contains(L10n.QuickEdit.tagsSuggestedLabel(language: lang)))
-            #expect(rendered.contains(L10n.QuickEdit.footerHint(language: lang)))
+            #expect(!rendered.contains(where: { $0.contains("Esc") || $0.contains("⌘↩") }))
             #expect(rendered.contains(L10n.App.cancel(language: lang)))
             #expect(rendered.contains(L10n.QuickEdit.saveChanges(language: lang)))
             #expect(rendered.contains("#workflow"))

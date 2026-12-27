@@ -362,7 +362,7 @@ struct DynamicPanelShortcutsTests {
         #expect(savedEvents.last?.note == detail.highlight.note)
     }
 
-    @Test("Toast, QuickNote, and QuickEdit views reflect custom and cleared shortcuts across all languages while preserving chrome invariants")
+    @Test("Toast, QuickNote, and QuickEdit views omit shortcut hints across all languages under custom and cleared shortcuts while preserving chrome invariants")
     func quickNoteToastAndQuickEditViewsReflectCustomAndClearedShortcutsAcrossLanguages() async throws {
         _ = NSApplication.shared
         let (detail, availableTags) = makeSampleDetailAndTags()
@@ -374,6 +374,7 @@ struct DynamicPanelShortcutsTests {
 
         let defaultSymbols = ["⌥⇧H", "⌥⇧N", "⌘↩", "⇧⌘↩"]
         let customSymbols = ["⌃⇧H", "⌃⇧N", "⌘S", "⌥⌘↩"]
+        let forbiddenSymbols = defaultSymbols + customSymbols + ["()", "（）"]
 
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
             await Task.yield()
@@ -383,128 +384,71 @@ struct DynamicPanelShortcutsTests {
             store.set(customQuickSave, for: .quickSave)
             store.set(customQuickSaveAndView, for: .quickSaveAndView)
 
-            // MARK: Phase 1 - Custom shortcuts
+            // MARK: Phase 1 - Custom shortcuts configured in store
 
             // ToastPanelController + ToastSavedView
-            let toastController = ToastPanelController(shortcutStore: store)
+            let toastController = ToastPanelController()
             defer { toastController.dismiss() }
             toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
-            #expect(toastController.lastSavedShortcutText == "⌃⇧H")
 
-            let customToastView = ToastSavedView(
+            let toastView = ToastSavedView(
                 quote: detail.highlight.quote,
                 sourceTitle: detail.source.title,
                 sourceDisplayCategory: detail.source.displayCategory,
-                shortcutText: store.displayString(for: .captureSilent),
                 onOpen: {},
                 onAnnotate: {},
                 onUndo: {},
                 onHoverChanged: { _ in }
             )
-            let customToastStrings = collectSwiftUITextStrings(for: customToastView, language: lang)
-            #expect(customToastStrings.contains("⌃⇧H"))
-            #expect(containsShortcutBadge(in: customToastView, language: lang) == true)
-            assertNoStandaloneShortcut(customToastStrings, forbidden: defaultSymbols)
+            let toastStrings = collectSwiftUITextStrings(for: toastView, language: lang)
+            #expect(containsShortcutBadge(in: toastView, language: lang) == false)
+            assertNoStringContains(toastStrings, forbidden: forbiddenSymbols)
 
             // QuickNoteContentView
-            let customDraft = QuickNoteDraft(detail: detail, availableTags: availableTags)
-            let customQuickNoteView = QuickNoteContentView(
-                draft: customDraft,
-                shortcutStore: store,
+            let quickNoteDraft = QuickNoteDraft(detail: detail, availableTags: availableTags)
+            let quickNoteView = QuickNoteContentView(
+                draft: quickNoteDraft,
                 onSave: {},
                 onSaveAndOpen: {},
                 onCancel: {}
             )
-            let customQuickNoteStrings = collectSwiftUITextStrings(for: customQuickNoteView, language: lang)
-            #expect(customQuickNoteStrings.contains("⌃⇧N"))
-            #expect(customQuickNoteStrings.contains("⌘S"))
-            #expect(customQuickNoteStrings.contains("⌥⌘↩"))
-            #expect(customQuickNoteStrings.contains("Esc"))
+            let quickNoteStrings = collectSwiftUITextStrings(for: quickNoteView, language: lang)
+            #expect(containsShortcutBadge(in: quickNoteView, language: lang) == false)
+            #expect(quickNoteStrings.contains(L10n.App.cancel(language: lang)))
+            #expect(quickNoteStrings.contains(L10n.QuickNote.saveAndViewButton(language: lang)))
+            #expect(quickNoteStrings.contains(L10n.App.save(language: lang)))
             #expect(
-                customQuickNoteStrings.contains(
-                    L10n.QuickNote.saveAndViewHelp(shortcut: "⌥⌘↩", language: lang)
+                quickNoteStrings.contains(
+                    L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: lang)
                 )
             )
-            assertNoStandaloneShortcut(customQuickNoteStrings, forbidden: defaultSymbols)
+            assertNoStringContains(quickNoteStrings, forbidden: forbiddenSymbols + ["Esc"])
 
-            let customHeaderElements = inspectHeaderElements(
-                for: customQuickNoteView.headerSection,
+            let quickNoteHeaderElements = inspectHeaderElements(
+                for: quickNoteView.headerSection,
                 expectedTitle: L10n.QuickNote.windowTitle(language: lang),
                 language: lang
             )
-            #expect(!customHeaderElements.contains(.button))
-            #expect(customHeaderElements == [.titleText, .spacer, .shortcutBadge])
+            #expect(!quickNoteHeaderElements.contains(.button))
+            #expect(quickNoteHeaderElements == [.titleText, .spacer])
 
-            // QuickEditHighlightSheet
+            // QuickEditHighlightSheet (custom shortcutStore)
             let customQuickEdit = QuickEditHighlightSheet(
                 detail: detail,
                 availableTags: availableTags,
                 shortcutStore: store
             ) { _, _, _ in }
             let customQuickEditStrings = collectSwiftUITextStrings(for: customQuickEdit, language: lang)
-            #expect(
-                customQuickEditStrings.contains(
-                    L10n.QuickEdit.footerHint(saveShortcut: "⌘S", language: lang)
-                )
-            )
-            assertNoStandaloneShortcut(customQuickEditStrings, forbidden: defaultSymbols)
+            #expect(customQuickEditStrings.contains(L10n.App.cancel(language: lang)))
+            #expect(customQuickEditStrings.contains(L10n.QuickEdit.saveChanges(language: lang)))
+            assertNoStringContains(customQuickEditStrings, forbidden: forbiddenSymbols + ["Esc", "·"])
 
-            // MARK: Phase 2 - Cleared (nil) shortcuts
+            // MARK: Phase 2 - Cleared (nil) shortcuts in store
 
             store.set(nil, for: .captureSilent)
             store.set(nil, for: .captureWithNote)
             store.set(nil, for: .quickSave)
             store.set(nil, for: .quickSaveAndView)
-
-            let forbiddenWhenCleared = defaultSymbols + customSymbols + ["()", "（）"]
-
-            // ToastPanelController + ToastSavedView
-            toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
-            #expect(toastController.lastSavedShortcutText == nil)
-
-            let clearedToastView = ToastSavedView(
-                quote: detail.highlight.quote,
-                sourceTitle: detail.source.title,
-                sourceDisplayCategory: detail.source.displayCategory,
-                shortcutText: store.displayString(for: .captureSilent),
-                onOpen: {},
-                onAnnotate: {},
-                onUndo: {},
-                onHoverChanged: { _ in }
-            )
-            let clearedToastStrings = collectSwiftUITextStrings(for: clearedToastView, language: lang)
-            #expect(containsShortcutBadge(in: clearedToastView, language: lang) == false)
-            assertNoStringContains(clearedToastStrings, forbidden: forbiddenWhenCleared)
-
-            // QuickNoteContentView
-            let clearedDraft = QuickNoteDraft(detail: detail, availableTags: availableTags)
-            let clearedQuickNoteView = QuickNoteContentView(
-                draft: clearedDraft,
-                shortcutStore: store,
-                onSave: {},
-                onSaveAndOpen: {},
-                onCancel: {}
-            )
-            let clearedQuickNoteStrings = collectSwiftUITextStrings(for: clearedQuickNoteView, language: lang)
-            #expect(containsShortcutBadge(in: clearedQuickNoteView, language: lang) == false)
-            #expect(clearedQuickNoteStrings.contains("Esc"))
-            #expect(clearedQuickNoteStrings.contains(L10n.App.cancel(language: lang)))
-            #expect(clearedQuickNoteStrings.contains(L10n.QuickNote.saveAndViewButton(language: lang)))
-            #expect(clearedQuickNoteStrings.contains(L10n.App.save(language: lang)))
-            #expect(
-                clearedQuickNoteStrings.contains(
-                    L10n.QuickNote.saveAndViewHelp(shortcut: nil, language: lang)
-                )
-            )
-            assertNoStringContains(clearedQuickNoteStrings, forbidden: forbiddenWhenCleared)
-
-            let clearedHeaderElements = inspectHeaderElements(
-                for: clearedQuickNoteView.headerSection,
-                expectedTitle: L10n.QuickNote.windowTitle(language: lang),
-                language: lang
-            )
-            #expect(!clearedHeaderElements.contains(.button))
-            #expect(clearedHeaderElements == [.titleText, .spacer])
 
             // Live QuickNotePanel keeps .borderless + zero safeAreaInsets when shortcuts are cleared
             let quickNoteController = QuickNotePanelController(shortcutStore: store)
@@ -519,17 +463,16 @@ struct DynamicPanelShortcutsTests {
             #expect(liveContent.safeAreaInsets.left == 0)
             #expect(liveContent.safeAreaInsets.right == 0)
 
-            // QuickEditHighlightSheet
+            // QuickEditHighlightSheet (cleared shortcutStore)
             let clearedQuickEdit = QuickEditHighlightSheet(
                 detail: detail,
                 availableTags: availableTags,
                 shortcutStore: store
             ) { _, _, _ in }
             let clearedQuickEditStrings = collectSwiftUITextStrings(for: clearedQuickEdit, language: lang)
-            let expectedClearedFooter = lang == .en ? "Esc Cancel" : "Esc 取消"
-            #expect(L10n.QuickEdit.footerHint(saveShortcut: nil, language: lang) == expectedClearedFooter)
-            #expect(clearedQuickEditStrings.contains(expectedClearedFooter))
-            assertNoStringContains(clearedQuickEditStrings, forbidden: forbiddenWhenCleared + ["·"])
+            #expect(clearedQuickEditStrings.contains(L10n.App.cancel(language: lang)))
+            #expect(clearedQuickEditStrings.contains(L10n.QuickEdit.saveChanges(language: lang)))
+            assertNoStringContains(clearedQuickEditStrings, forbidden: forbiddenSymbols + ["Esc", "·"])
 
             // Hosted QuickEditHighlightSheet keeps zero header buttons and strictly 2 footer buttons
             let editWindow = makeHostedWindow(
@@ -557,8 +500,8 @@ struct DynamicPanelShortcutsTests {
         }
     }
 
-    @Test("AppState wires its shared AppShortcutStore to ToastPanelController and QuickNotePanelController live")
-    func appStateWiresSharedShortcutStoreToToastAndQuickNoteControllers() throws {
+    @Test("AppState wires its shared AppShortcutStore to QuickNotePanelController live")
+    func appStateWiresSharedShortcutStoreToQuickNoteController() throws {
         _ = NSApplication.shared
         let (detail, tags) = makeSampleDetailAndTags()
 
@@ -567,20 +510,11 @@ struct DynamicPanelShortcutsTests {
             let injectedStore: AppShortcutStore? = explicitStore ? AppShortcutStore.makeEphemeralDefault() : nil
             let (appState, cleanup) = try makeAppState(shortcutStore: injectedStore)
             defer {
-                appState.toastController.dismiss()
                 appState.quickNoteController.dismiss()
                 cleanup()
             }
 
-            // Mutating appState.shortcutStore must immediately affect both controllers without re-instantiating them
-            appState.shortcutStore.set(
-                ShortcutKeyCombo(key: .h, modifiers: [.control, .shift]),
-                for: .captureSilent
-            )
-            appState.shortcutStore.set(
-                ShortcutKeyCombo(key: .n, modifiers: [.control, .shift]),
-                for: .captureWithNote
-            )
+            // Mutating appState.shortcutStore must immediately affect QuickNotePanelController without re-instantiating it
             appState.shortcutStore.set(
                 ShortcutKeyCombo(key: .s, modifiers: [.command]),
                 for: .quickSave
@@ -589,10 +523,6 @@ struct DynamicPanelShortcutsTests {
                 ShortcutKeyCombo(key: .return, modifiers: [.option, .command]),
                 for: .quickSaveAndView
             )
-
-            // Toast controller picks up live mutation
-            appState.toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
-            #expect(appState.toastController.lastSavedShortcutText == "⌃⇧H")
 
             // QuickNote controller picks up live mutation in performKeyEquivalent
             var savedModes: [QuickNoteSaveMode] = []
@@ -618,13 +548,9 @@ struct DynamicPanelShortcutsTests {
             #expect(panel1.performKeyEquivalent(with: customSave) == true)
             #expect(savedModes == [.saveOnly])
 
-            // Mutate again to nil while reusing the exact same controllers
-            appState.shortcutStore.set(nil, for: .captureSilent)
+            // Mutate again to nil while reusing the exact same controller
             appState.shortcutStore.set(nil, for: .quickSave)
             appState.shortcutStore.set(nil, for: .quickSaveAndView)
-
-            appState.toastController.showSaved(detail, onOpen: {}, onAnnotate: {}, onUndo: {})
-            #expect(appState.toastController.lastSavedShortcutText == nil)
 
             appState.quickNoteController.present(for: detail, availableTags: tags) { _, _, _, mode in
                 savedModes.append(mode)
@@ -1120,36 +1046,6 @@ struct DynamicPanelShortcutsTests {
             (String(describing: type(of: view)).contains("KeyViewProxy") || view is NSButton)
                 && view.bounds.width > 0
                 && view.bounds.height > 0
-        }
-    }
-
-    private func assertNoStandaloneShortcut(
-        _ strings: Set<String>,
-        forbidden: [String]
-    ) {
-        let modifierSymbols: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
-        for needle in forbidden {
-            let matches = strings.filter { text in
-                var searchStart = text.startIndex
-                while let range = text.range(of: needle, range: searchStart..<text.endIndex) {
-                    let precededByModifier: Bool
-                    if range.lowerBound > text.startIndex {
-                        let prevChar = text[text.index(before: range.lowerBound)]
-                        precededByModifier = modifierSymbols.contains(prevChar)
-                    } else {
-                        precededByModifier = false
-                    }
-                    if !precededByModifier {
-                        return true
-                    }
-                    searchStart = range.upperBound
-                }
-                return false
-            }
-            #expect(
-                matches.isEmpty,
-                "Unexpected standalone shortcut '\(needle)' in rendered strings: \(matches)"
-            )
         }
     }
 
