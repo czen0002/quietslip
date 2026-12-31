@@ -1006,3 +1006,28 @@
   * 按项目轻量修复流程在独立 worktree（`.worktrees/fix-header-source-tooltip`，分支 `fix/header-source-tooltip`）完成 TDD 实现与双独立 Subagent 闭环审查（独立 Reviewer 结论 `APPROVED`，0 Critical / 0 Important / 0 Minor），经真机实测确认后快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**402 / 402 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 227、`AppLocalizationTests` 19），覆盖全部 45 个测试套件，所有改动文件 0 编译警告。
   * `plutil -lint AppSupport/Info.plist` 通过；`./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`（`1.21.1` build `36`），并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## 右侧详情栏内容自适应高度与 5:3:2 封顶布局记录（2026-12-31）
+
+### 变更：将右侧详情栏三区块改为固定初始最小高度、内容自适应增高与 5:3:2 比例封顶内滚，保持来源元数据卡片沉底（`847f7b2`、`6decbf2`、`26d702e`、`99d0477`）
+
+* **背景与问题**：
+  * 在大屏窗口下，列表模式右侧详情栏（`HighlightInspectorView`）此前将扣除来源卡片与固定间距后的全部净高度无条件按 `5 : 3 : 2` 强制撑满给「捕获摘录」「批注」「标签」三个区块；当摘录/批注/标签内容较短时（尤其是占 `20%` 的标签区），区块被拉得过高并产生大面积空白。
+* **核心实现**：
+  * **只读 `TextEditor` 内容高度观察器（`Sources/JustHighlightsUI/Theme/SageArchiveComponents.swift`，`847f7b2`、`6decbf2`）**：
+    * 新增 `@MainActor internal enum SageTextEditorContentHeightHelper.measureContentHeight(of:)`，兼容 TextKit 2（`NSTextLayoutManager`）与 TextKit 1（`NSLayoutManager`），准确计算包含 CJK 混排、尾随换行空行与 `textContainerInset.height * 2` 的真实文档排版高度，严格只读且不修改 `NSTextView` 任何属性；
+    * 新增 `.sageTextEditorContentHeightObserver(resetID:text:onContentHeightChange:)`，复用 `SageTextEditorInsetHelper.locateMatchingTextView(for:)` 隔离同窗多编辑器，在窗口挂载、`text`/`resetID` 变化、横向宽度变化（`> 0.5pt`）及 KVO 监听到 `\.textContainerInset` 变化时重测，忽略单纯纵高变化杜绝振荡环路，并通过单调 `reportGeneration` 防止快速切换时的异步回调竞态。
+  * **内容驱动区间钳位与单 `ScrollView` 来源卡片沉底（`Sources/JustHighlightsUI/Views/HighlightInspectorView.swift`，`26d702e`、`99d0477`）**：
+    * 保留 `5 : 3 : 2` 比例与 `400pt` 保底总高作为三区块最大封顶上限（`quoteCapHeight / noteCapHeight / tagsCapHeight`），统一 `18pt` 区块标题行（含 `8pt` 间距 = `26pt` 头部开销），并为三区块设定固定初始最小高度：捕获摘录 3 行 `.quoteLg`（`152pt`）、批注 3 行 `.bodyMd`（`113pt`）、标签 1 行胶囊（`52pt`）；
+    * 三区块实际高度按 `clamp(实测内容高度, 初始最小高度, 比例上限)` 计算：短内容维持紧凑初始高度，长内容随实际文本或标签/建议行自然增高，超出比例上限后启用区块内部滚动；
+    * 单一 `ScrollView` 内通过 `Spacer(minLength: 32)` + `minHeight: measuredViewportHeight` 使 `sourceMetadataCard` 保持固有高度并在视口有余量时稳居底部（距底边 `32pt`），在矮窗或内容超限时无缝退化为整页一体滚动；使用 `InspectorTextMeasurementResetID(highlightID:epoch:)` 与 `InspectorTagsContentHeightMeasurement(highlightID:epoch:height:)`（叠加 `editingHighlightID == detail.id` 校验）保证同高高亮切换与空选恢复时准确重测且零陈旧值闪烁。
+  * **沉淀文档与自动化测试（`docs/superpowers/`、`Tests/JustHighlightsUITests/`）**：
+    * 设计规格：`docs/superpowers/specs/2026-12-31-inspector-content-driven-section-heights-design.md`（`74105ab`）；实现计划：`docs/superpowers/plans/2026-12-31-inspector-content-driven-section-heights.md`（`1e95b17`）；
+    * 新增 `Tests/JustHighlightsUITests/TextEditorContentHeightObserverTests.swift`（5 项单测与宿主窗口测试）并全面更新 `ListSplitViewAndInspectorLayoutTests.swift`（覆盖纯函数钳位、短/中/超长内容、同高高亮切换、空选重选、长→短回缩、横向缩窄重折行、紧凑矮窗整页滚动与 PDF 缺失警告动态重算）。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/inspector-content-driven-heights`，分支 `feat/inspector-content-driven-heights`）逐 Task（Task 1 → Task 2）完成 TDD 实现与双独立 Subagent 闭环审查（Task 1 初审补齐 `textContainerInset` KVO 与 `reportGeneration` 后复核 `APPROVED`；Task 2 初审补齐 `measurementEpoch` 与 `editingHighlightID` 同步后复核 `APPROVED`），全任务完成后经独立高能力模型端到端全局审查 `APPROVED`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量测试（`SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`）：**407 / 407 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 232、`AppLocalizationTests` 19），覆盖全部 46 个测试套件。
+  * `./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`，并通过 `codesign --verify --deep --strict`。
