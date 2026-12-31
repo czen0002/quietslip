@@ -5,10 +5,15 @@ import Storage
 import SwiftUI
 
 internal struct InspectorVerticalSectionLayout: Equatable, Sendable {
-    let totalSectionsHeight: CGFloat
+    let totalCapHeight: CGFloat
+    let quoteCapHeight: CGFloat
+    let noteCapHeight: CGFloat
+    let tagsCapHeight: CGFloat
+
     let quoteHeight: CGFloat
     let noteHeight: CGFloat
     let tagsHeight: CGFloat
+
     let isCompactWholePageScroll: Bool
 }
 
@@ -22,6 +27,26 @@ internal enum InspectorVerticalLayoutMetrics {
     static let verticalPadding: CGFloat = SageSpacing.section // 32
     static let sectionSpacing: CGFloat = SageSpacing.section // 32
     static let scrollVerticalChrome: CGFloat = verticalPadding * 2 + sectionSpacing * 3 // 160
+
+    static let sectionHeaderHeight: CGFloat = 18
+    static let sectionHeaderGutter: CGFloat = SageSpacing.gutterSM // 8
+    static let sectionHeaderChrome: CGFloat = sectionHeaderHeight + sectionHeaderGutter // 26
+    static let contentHeightSlack: CGFloat = 2
+
+    static let quoteDefaultLineCount: CGFloat = 3
+    static let quoteCardVerticalPadding: CGFloat = max(36, SageTextStyle.quoteLg.cjkTopOverflowInset * 2)
+    static let quoteMinBodyHeight: CGFloat =
+        SageTextStyle.quoteLg.lineHeight * quoteDefaultLineCount + quoteCardVerticalPadding // 126
+    static let quoteMinSectionHeight: CGFloat = sectionHeaderChrome + quoteMinBodyHeight // 152
+
+    static let noteDefaultLineCount: CGFloat = 3
+    static let noteCardVerticalPadding: CGFloat = 24
+    static let noteMinBodyHeight: CGFloat =
+        SageTextStyle.bodyMd.lineHeight * noteDefaultLineCount + noteCardVerticalPadding // 87
+    static let noteMinSectionHeight: CGFloat = sectionHeaderChrome + noteMinBodyHeight // 113
+
+    static let tagsMinBodyHeight: CGFloat = 26
+    static let tagsMinSectionHeight: CGFloat = sectionHeaderChrome + tagsMinBodyHeight // 52
 }
 
 internal enum InspectorLayoutRegionID: Hashable, Sendable {
@@ -59,6 +84,30 @@ private struct InspectorSourceCardHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         let next = nextValue()
         if next > 0 {
+            value = next
+        }
+    }
+}
+
+private struct InspectorTagsContentHeightMeasurement: Equatable, Sendable {
+    let highlightID: UUID?
+    let epoch: UInt64
+    let height: CGFloat
+}
+
+private struct InspectorTagsContentHeightKey: PreferenceKey {
+    static let defaultValue = InspectorTagsContentHeightMeasurement(
+        highlightID: nil,
+        epoch: 0,
+        height: 0
+    )
+
+    static func reduce(
+        value: inout InspectorTagsContentHeightMeasurement,
+        nextValue: () -> InspectorTagsContentHeightMeasurement
+    ) {
+        let next = nextValue()
+        if next.height > 0 {
             value = next
         }
     }
@@ -113,6 +162,10 @@ public struct HighlightInspectorView: View {
     @State private var pendingBatchDeleteIDs: Set<UUID>?
     @State private var measuredViewportHeight: CGFloat = 0
     @State private var measuredSourceCardHeight: CGFloat = 0
+    @State private var measuredQuoteTextHeight: CGFloat = 0
+    @State private var measuredNoteTextHeight: CGFloat = 0
+    @State private var measuredTagsContentHeight: CGFloat = 0
+    @State private var measurementEpoch: UInt64 = 0
 
     public init(vm: LibraryViewModel) {
         self.vm = vm
@@ -120,32 +173,69 @@ public struct HighlightInspectorView: View {
 
     internal static func resolvedVerticalSectionLayout(
         availableViewportHeight: CGFloat,
-        sourceCardHeight: CGFloat
+        sourceCardHeight: CGFloat,
+        quoteBodyContentHeight: CGFloat = 0,
+        noteBodyContentHeight: CGFloat = 0,
+        tagsBodyContentHeight: CGFloat = 0
     ) -> InspectorVerticalSectionLayout {
-        let sanitizedViewportHeight = (availableViewportHeight.isFinite && availableViewportHeight > 0)
-            ? availableViewportHeight
-            : 0
-        let sanitizedSourceCardHeight = (sourceCardHeight.isFinite && sourceCardHeight > 0)
-            ? sourceCardHeight
-            : 0
+        let sanitizedViewportHeight = sanitizePositiveMetric(availableViewportHeight)
+        let sanitizedSourceCardHeight = sanitizePositiveMetric(sourceCardHeight)
+        let sanitizedQuoteBody = sanitizePositiveMetric(quoteBodyContentHeight)
+        let sanitizedNoteBody = sanitizePositiveMetric(noteBodyContentHeight)
+        let sanitizedTagsBody = sanitizePositiveMetric(tagsBodyContentHeight)
 
         let availableSectionsHeight = max(
             0,
             sanitizedViewportHeight - InspectorVerticalLayoutMetrics.scrollVerticalChrome - sanitizedSourceCardHeight
         )
-        let isCompactWholePageScroll = availableSectionsHeight < InspectorVerticalLayoutMetrics.baseSectionsTotalHeight
-        let effectiveTotal = max(InspectorVerticalLayoutMetrics.baseSectionsTotalHeight, availableSectionsHeight)
-        let quoteHeight = effectiveTotal * (InspectorVerticalLayoutMetrics.quoteWeight / InspectorVerticalLayoutMetrics.totalWeight)
-        let noteHeight = effectiveTotal * (InspectorVerticalLayoutMetrics.noteWeight / InspectorVerticalLayoutMetrics.totalWeight)
-        let tagsHeight = effectiveTotal - quoteHeight - noteHeight
+        let totalCapHeight = max(
+            InspectorVerticalLayoutMetrics.baseSectionsTotalHeight,
+            availableSectionsHeight
+        )
+        let quoteCapHeight = totalCapHeight
+            * (InspectorVerticalLayoutMetrics.quoteWeight / InspectorVerticalLayoutMetrics.totalWeight)
+        let noteCapHeight = totalCapHeight
+            * (InspectorVerticalLayoutMetrics.noteWeight / InspectorVerticalLayoutMetrics.totalWeight)
+        let tagsCapHeight = totalCapHeight - quoteCapHeight - noteCapHeight
+
+        let quoteHeight = min(
+            InspectorVerticalLayoutMetrics.sectionHeaderChrome
+                + max(InspectorVerticalLayoutMetrics.quoteMinBodyHeight, sanitizedQuoteBody),
+            max(InspectorVerticalLayoutMetrics.quoteMinSectionHeight, quoteCapHeight)
+        )
+        let noteHeight = min(
+            InspectorVerticalLayoutMetrics.sectionHeaderChrome
+                + max(InspectorVerticalLayoutMetrics.noteMinBodyHeight, sanitizedNoteBody),
+            max(InspectorVerticalLayoutMetrics.noteMinSectionHeight, noteCapHeight)
+        )
+        let tagsHeight = min(
+            InspectorVerticalLayoutMetrics.sectionHeaderChrome
+                + max(InspectorVerticalLayoutMetrics.tagsMinBodyHeight, sanitizedTagsBody),
+            max(InspectorVerticalLayoutMetrics.tagsMinSectionHeight, tagsCapHeight)
+        )
+
+        let renderedTotal = quoteHeight
+            + noteHeight
+            + tagsHeight
+            + sanitizedSourceCardHeight
+            + InspectorVerticalLayoutMetrics.scrollVerticalChrome
+        let isCompactWholePageScroll = sanitizedViewportHeight <= 0
+            || renderedTotal > sanitizedViewportHeight + 0.5
 
         return InspectorVerticalSectionLayout(
-            totalSectionsHeight: effectiveTotal,
+            totalCapHeight: totalCapHeight,
+            quoteCapHeight: quoteCapHeight,
+            noteCapHeight: noteCapHeight,
+            tagsCapHeight: tagsCapHeight,
             quoteHeight: quoteHeight,
             noteHeight: noteHeight,
             tagsHeight: tagsHeight,
             isCompactWholePageScroll: isCompactWholePageScroll
         )
+    }
+
+    private static func sanitizePositiveMetric(_ value: CGFloat) -> CGFloat {
+        (value.isFinite && value > 0) ? value : 0
     }
 
     public var body: some View {
@@ -323,9 +413,24 @@ public struct HighlightInspectorView: View {
     // MARK: - Detail Inspector
 
     private func detailInspector(_ detail: HighlightDetail) -> some View {
+        let quoteOuterVerticalPadding = max(0, 18 - SageTextStyle.quoteLg.cjkTopOverflowInset) * 2
+        let quoteBodyContentHeight = measuredQuoteTextHeight > 0
+            ? measuredQuoteTextHeight + quoteOuterVerticalPadding + InspectorVerticalLayoutMetrics.contentHeightSlack
+            : 0
+        let noteBodyContentHeight = measuredNoteTextHeight > 0
+            ? measuredNoteTextHeight
+                + InspectorVerticalLayoutMetrics.noteCardVerticalPadding
+                + InspectorVerticalLayoutMetrics.contentHeightSlack
+            : 0
+        let tagsBodyContentHeight = measuredTagsContentHeight > 0
+            ? ceil(measuredTagsContentHeight) + InspectorVerticalLayoutMetrics.contentHeightSlack
+            : 0
         let sectionLayout = Self.resolvedVerticalSectionLayout(
             availableViewportHeight: measuredViewportHeight,
-            sourceCardHeight: measuredSourceCardHeight
+            sourceCardHeight: measuredSourceCardHeight,
+            quoteBodyContentHeight: quoteBodyContentHeight,
+            noteBodyContentHeight: noteBodyContentHeight,
+            tagsBodyContentHeight: tagsBodyContentHeight
         )
 
         return VStack(spacing: 0) {
@@ -338,14 +443,23 @@ public struct HighlightInspectorView: View {
                 .reportWorkspacePaneHeaderFrame(.inspectorDivider)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: SageSpacing.section) {
-                    quoteSection(for: detail, sectionHeight: sectionLayout.quoteHeight)
-                    noteSection(for: detail, sectionHeight: sectionLayout.noteHeight)
-                    tagsSection(for: detail, sectionHeight: sectionLayout.tagsHeight)
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: SageSpacing.section) {
+                        quoteSection(for: detail, sectionHeight: sectionLayout.quoteHeight)
+                        noteSection(for: detail, sectionHeight: sectionLayout.noteHeight)
+                        tagsSection(for: detail, sectionHeight: sectionLayout.tagsHeight)
+                    }
+
+                    Spacer(minLength: SageSpacing.section)
+
                     sourceMetadataCard(for: detail)
                 }
                 .padding(SageSpacing.section)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: measuredViewportHeight > 0 ? measuredViewportHeight : nil,
+                    alignment: .topLeading
+                )
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -367,6 +481,16 @@ public struct HighlightInspectorView: View {
                 guard newHeight.isFinite, newHeight > 0 else { return }
                 if abs(measuredSourceCardHeight - newHeight) > 0.5 {
                     measuredSourceCardHeight = newHeight
+                }
+            }
+            .onPreferenceChange(InspectorTagsContentHeightKey.self) { measurement in
+                guard measurement.highlightID == detail.id,
+                      measurement.epoch == measurementEpoch,
+                      measurement.height.isFinite,
+                      measurement.height > 0 else { return }
+                if measuredTagsContentHeight == 0
+                    || abs(measuredTagsContentHeight - measurement.height) > 0.5 {
+                    measuredTagsContentHeight = measurement.height
                 }
             }
         }
@@ -469,6 +593,7 @@ public struct HighlightInspectorView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
+            .frame(height: InspectorVerticalLayoutMetrics.sectionHeaderHeight)
 
             TextEditor(text: $quoteDraft)
                 .font(SageTypography.font(for: .quoteLg))
@@ -478,6 +603,18 @@ public struct HighlightInspectorView: View {
                 .focused($focusedField, equals: .quote)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .sageTextEditorVerticalInset(verticalInset)
+                .sageTextEditorContentHeightObserver(
+                    resetID: detail.id,
+                    text: quoteDraft
+                ) { newHeight in
+                    guard editingHighlightID == detail.id,
+                          newHeight.isFinite,
+                          newHeight > 0 else { return }
+                    if measuredQuoteTextHeight == 0
+                        || abs(measuredQuoteTextHeight - newHeight) > 0.5 {
+                        measuredQuoteTextHeight = newHeight
+                    }
+                }
                 .padding(.horizontal, 20)
                 .padding(.vertical, max(0, 18 - verticalInset))
                 .background(shape.fill(SageColors.surfaceContainerLowest))
@@ -512,6 +649,7 @@ public struct HighlightInspectorView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
+            .frame(height: InspectorVerticalLayoutMetrics.sectionHeaderHeight)
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $noteDraft)
@@ -521,6 +659,18 @@ public struct HighlightInspectorView: View {
                     .scrollContentBackground(.hidden)
                     .focused($focusedField, equals: .note)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .sageTextEditorContentHeightObserver(
+                        resetID: detail.id,
+                        text: noteDraft
+                    ) { newHeight in
+                        guard editingHighlightID == detail.id,
+                              newHeight.isFinite,
+                              newHeight > 0 else { return }
+                        if measuredNoteTextHeight == 0
+                            || abs(measuredNoteTextHeight - newHeight) > 0.5 {
+                            measuredNoteTextHeight = newHeight
+                        }
+                    }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                     .onChange(of: noteDraft) { _, _ in
@@ -556,6 +706,8 @@ public struct HighlightInspectorView: View {
 
         return VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
             SageSectionHeader(L10n.Inspector.tagsTitle(language: language))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: InspectorVerticalLayoutMetrics.sectionHeaderHeight)
 
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
@@ -646,7 +798,20 @@ public struct HighlightInspectorView: View {
                         .padding(.top, SageSpacing.gutterXS)
                     }
                 }
+                .padding(.vertical, 1)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: InspectorTagsContentHeightKey.self,
+                            value: InspectorTagsContentHeightMeasurement(
+                                highlightID: detail.id,
+                                epoch: measurementEpoch,
+                                height: proxy.size.height
+                            )
+                        )
+                    }
+                )
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1079,6 +1244,10 @@ public struct HighlightInspectorView: View {
     private func loadDrafts(from detail: HighlightDetail?) {
         cancelPendingTasks()
         editingHighlightID = detail?.id
+        measuredQuoteTextHeight = 0
+        measuredNoteTextHeight = 0
+        measuredTagsContentHeight = 0
+        measurementEpoch &+= 1
         quoteDraft = detail?.highlight.quote ?? ""
         noteDraft = detail?.highlight.note ?? ""
         tagNamesDraft = detail?.tags.map(\.name) ?? []
