@@ -1256,7 +1256,9 @@ private struct SageTextEditorContentHeightAnchor<ResetID: Hashable>: NSViewRepre
         private var lastReportedHeight: CGFloat?
         private var onContentHeightChange: @MainActor (CGFloat) -> Void
         private var isFollowUpScheduled = false
+        private var reportGeneration: UInt64 = 0
         private weak var matchedTextView: NSTextView?
+        private var insetObservation: NSKeyValueObservation?
 
         init(
             resetID: ResetID,
@@ -1283,6 +1285,7 @@ private struct SageTextEditorContentHeightAnchor<ResetID: Hashable>: NSViewRepre
             let textChanged = lastText != text
 
             if resetIDChanged {
+                reportGeneration &+= 1
                 lastResetID = resetID
                 lastText = text
                 lastReportedHeight = nil
@@ -1295,6 +1298,11 @@ private struct SageTextEditorContentHeightAnchor<ResetID: Hashable>: NSViewRepre
                 lastText = text
                 measure(anchorView: anchorView, scheduleFollowUp: true, allowStaleText: false)
             } else if lastReportedHeight == nil {
+                measure(anchorView: anchorView, scheduleFollowUp: false, allowStaleText: true)
+            } else if let textView = resolvedTextView(for: anchorView),
+                      let lastMeasuredInsetHeight,
+                      abs(textView.textContainerInset.height - lastMeasuredInsetHeight)
+                        > SageTextEditorContentHeightHelper.changeThreshold {
                 measure(anchorView: anchorView, scheduleFollowUp: false, allowStaleText: true)
             }
         }
@@ -1353,29 +1361,61 @@ private struct SageTextEditorContentHeightAnchor<ResetID: Hashable>: NSViewRepre
         }
 
         private func resolvedTextView(for anchorView: NSView) -> NSTextView? {
-            if let existing = matchedTextView, existing.window === anchorView.window {
+            guard let anchorWindow = anchorView.window else { return nil }
+            if let existing = matchedTextView, existing.window === anchorWindow {
                 return existing
             }
+            insetObservation?.invalidate()
+            insetObservation = nil
+            matchedTextView = nil
             guard let located = SageTextEditorInsetHelper.locateMatchingTextView(for: anchorView) else {
                 return nil
             }
             matchedTextView = located
+            observeInsetChanges(on: located, anchorView: anchorView)
             return located
+        }
+
+        private func observeInsetChanges(on textView: NSTextView, anchorView: NSView) {
+            insetObservation?.invalidate()
+            insetObservation = textView.observe(\.textContainerInset, options: [.new]) {
+                [weak self, weak anchorView] _, _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self,
+                              let anchorView,
+                              let anchorWindow = anchorView.window,
+                              let matchedTextView = self.matchedTextView,
+                              matchedTextView.window === anchorWindow else {
+                            return
+                        }
+                        let currentInsetHeight = matchedTextView.textContainerInset.height
+                        let insetChanged = self.lastMeasuredInsetHeight.map {
+                            abs(currentInsetHeight - $0) > SageTextEditorContentHeightHelper.changeThreshold
+                        } ?? true
+                        guard insetChanged else { return }
+                        self.measure(
+                            anchorView: anchorView,
+                            scheduleFollowUp: false,
+                            allowStaleText: !self.isFollowUpScheduled
+                        )
+                    }
+                }
+            }
         }
 
         @discardableResult
         private func measureIfAvailable(anchorView: NSView, allowStaleText: Bool) -> Bool {
             guard anchorView.window != nil else { return false }
+            let anchorWidth = anchorView.bounds.width
+            guard anchorWidth > 1 else { return false }
             guard let textView = resolvedTextView(for: anchorView) else { return false }
 
             if !allowStaleText && textView.string != lastText {
                 return false
             }
 
-            let anchorWidth = anchorView.bounds.width
-            if anchorWidth > 1 {
-                lastAnchorWidth = anchorWidth
-            }
+            lastAnchorWidth = anchorWidth
             lastMeasuredInsetHeight = textView.textContainerInset.height
 
             let measuredHeight = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
@@ -1388,9 +1428,11 @@ private struct SageTextEditorContentHeightAnchor<ResetID: Hashable>: NSViewRepre
 
             if shouldReport {
                 lastReportedHeight = measuredHeight
+                reportGeneration &+= 1
+                let generation = reportGeneration
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated {
-                        guard let self else { return }
+                        guard let self, self.reportGeneration == generation else { return }
                         self.onContentHeightChange(measuredHeight)
                     }
                 }

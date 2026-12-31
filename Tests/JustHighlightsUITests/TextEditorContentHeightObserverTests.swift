@@ -26,8 +26,19 @@ struct TextEditorContentHeightObserverTests {
                 #expect(textView.layoutManager != nil)
             }
 
+            setStyledText("", on: textView, style: .quoteLg)
+            let hEmpty = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
+            #expect(hEmpty >= 0 && hEmpty.isFinite, "Expected finite non-negative empty height (TK2=\(useTextKit2))")
+
             setStyledText("Single line quote", on: textView, style: .quoteLg)
             let h1 = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
+
+            setStyledText("\n", on: textView, style: .quoteLg)
+            let hSingleNewline = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
+            #expect(
+                hSingleNewline > h1 + 10,
+                "Expected single newline to span 2 lines > 1-line height (h1=\(h1), hSingleNewline=\(hSingleNewline), TK2=\(useTextKit2))"
+            )
 
             setStyledText("Line 1\nLine 2\nLine 3", on: textView, style: .quoteLg)
             let h3 = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
@@ -37,6 +48,7 @@ struct TextEditorContentHeightObserverTests {
             let h8 = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
 
             #expect(h1 > 0, "Expected positive 1-line height (TK2=\(useTextKit2))")
+            #expect(hEmpty <= h1, "Expected empty height (\(hEmpty)) <= 1-line height (\(h1)) (TK2=\(useTextKit2))")
             #expect(h1 < h3, "Expected 1-line (\(h1)) < 3-line (\(h3)) (TK2=\(useTextKit2))")
             #expect(h3 < h8, "Expected 3-line (\(h3)) < 8-line (\(h8)) (TK2=\(useTextKit2))")
 
@@ -54,6 +66,21 @@ struct TextEditorContentHeightObserverTests {
             #expect(
                 abs(h3TrailingNewline - h4) <= 12,
                 "Expected trailing newline height (\(h3TrailingNewline)) to closely match 4-line height (\(h4)) without double-counting (TK2=\(useTextKit2))"
+            )
+
+            // Multiple consecutive trailing newlines grow by another full line without double-counting
+            setStyledText("Line 1\nLine 2\nLine 3\n\n", on: textView, style: .quoteLg)
+            let h3DoubleTrailingNewline = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
+            #expect(
+                h3DoubleTrailingNewline - h3TrailingNewline > 10,
+                "Expected second trailing newline to add > 10pt (single=\(h3TrailingNewline), double=\(h3DoubleTrailingNewline), TK2=\(useTextKit2))"
+            )
+
+            setStyledText("Line 1\nLine 2\nLine 3\nLine 4\nLine 5", on: textView, style: .quoteLg)
+            let h5 = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
+            #expect(
+                abs(h3DoubleTrailingNewline - h5) <= 12,
+                "Expected double trailing newline height (\(h3DoubleTrailingNewline)) to closely match 5-line height (\(h5)) without double-counting (TK2=\(useTextKit2))"
             )
 
             // textContainerInset.height = quoteLg.cjkTopOverflowInset increases height by >= inset * 2 - 1 without mutating inset
@@ -215,6 +242,93 @@ struct TextEditorContentHeightObserverTests {
         #expect(
             abs(updatedHeight - initialHeight) <= 0.5,
             "Expected re-reported height (\(updatedHeight)) to stay within 0.5pt of initial (\(initialHeight))"
+        )
+    }
+
+    @Test("observer tracks post-mount textContainerInset mutations and reverse modifier order")
+    func observerTracksPostMountInsetMutationAndReverseModifierOrder() async throws {
+        let inset = SageTextStyle.quoteLg.cjkTopOverflowInset
+        #expect(inset > 0)
+
+        // Part A: Mutate textContainerInset directly after initial mount (no SwiftUI update or width change)
+        let postMountModel = SingleEditorResetModel(
+            resetID: UUID(),
+            text: "Post-mount inset mutation check"
+        )
+        let postMountWindow = await makeHostedWindow(
+            rootView: SingleEditorResetHostView(model: postMountModel),
+            size: NSSize(width: 500, height: 320)
+        )
+        defer { postMountWindow.close() }
+
+        let initialHeight = try #require(postMountModel.lastReportedHeight)
+        let postMountRoot = try #require(postMountWindow.contentView)
+        let textView = try #require(
+            descendants(of: postMountRoot, matching: NSTextView.self).first,
+            "Expected hosted NSTextView"
+        )
+        #expect(textView.textContainerInset.height == 0)
+
+        textView.textContainerInset = NSSize(width: 0, height: inset)
+        await renderWindow(postMountWindow, duration: 0.12)
+
+        let updatedHeight = try #require(postMountModel.lastReportedHeight)
+        #expect(
+            updatedHeight - initialHeight >= inset * 2 - 1,
+            "Expected post-mount inset mutation (\(inset)) to re-report height increased by >= \(inset * 2 - 1)pt (before=\(initialHeight), after=\(updatedHeight))"
+        )
+        #expect(textView.textContainerInset.height == inset)
+
+        // Part B: Attach observer BEFORE vertical inset modifier; both editors share identical text & style
+        let reverseModel = SiblingEditorsModel(
+            quoteText: "Reverse modifier order check",
+            noteText: "Reverse modifier order check"
+        )
+        let reverseWindow = await makeHostedWindow(
+            rootView: ReverseOrderSiblingEditorsHostView(model: reverseModel, quoteVerticalInset: inset),
+            size: NSSize(width: 560, height: 480)
+        )
+        defer { reverseWindow.close() }
+
+        let reverseQuoteHeight = try #require(reverseModel.quoteHeight)
+        let reverseNoteHeight = try #require(reverseModel.noteHeight)
+        #expect(
+            reverseQuoteHeight - reverseNoteHeight >= inset * 2 - 1,
+            "Expected observer attached before vertical inset to report +\(inset * 2)pt headroom (quote=\(reverseQuoteHeight), note=\(reverseNoteHeight))"
+        )
+    }
+
+    @Test("observer has zero feedback loop when vertical-only frame height changes")
+    func observerHasZeroFeedbackLoopOnVerticalOnlyFrameChanges() async throws {
+        let model = VerticalFeedbackLoopModel(
+            text: "Line 1\nLine 2\nLine 3",
+            frameHeight: 120
+        )
+
+        let window = await makeHostedWindow(
+            rootView: VerticalFeedbackLoopHostView(model: model),
+            size: NSSize(width: 500, height: 520)
+        )
+        defer { window.close() }
+
+        let initialHeight = try #require(model.reportedHeight)
+        #expect(initialHeight > 0)
+
+        // Allow any initial height-driven frame update to settle
+        await renderWindow(window, duration: 0.12)
+        let settledCallCount = model.callCount
+
+        // Apply vertical-only frame height changes while width and textContainerInset remain constant
+        model.frameHeight = 220
+        await renderWindow(window, duration: 0.12)
+        model.frameHeight = 90
+        await renderWindow(window, duration: 0.12)
+        model.frameHeight = 160
+        await renderWindow(window, duration: 0.12)
+
+        #expect(
+            model.callCount == settledCallCount,
+            "Expected zero re-reports on vertical-only frame height changes (settled=\(settledCallCount), after=\(model.callCount))"
         )
     }
 
@@ -392,6 +506,80 @@ private struct SingleEditorResetHostView: View {
                 text: model.text
             ) { height in
                 model.lastReportedHeight = height
+                model.callCount += 1
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+private struct ReverseOrderSiblingEditorsHostView: View {
+    @ObservedObject var model: SiblingEditorsModel
+    let quoteVerticalInset: CGFloat
+
+    var body: some View {
+        VStack(spacing: 24) {
+            TextEditor(text: $model.quoteText)
+                .font(SageTypography.font(for: .quoteLg))
+                .lineSpacing(SageTextStyle.quoteLg.lineSpacing)
+                .scrollContentBackground(.hidden)
+                .frame(maxWidth: .infinity)
+                .frame(height: 140)
+                .sageTextEditorContentHeightObserver(
+                    resetID: model.resetID,
+                    text: model.quoteText
+                ) { height in
+                    model.quoteHeight = height
+                }
+                .sageTextEditorVerticalInset(quoteVerticalInset)
+
+            TextEditor(text: $model.noteText)
+                .font(SageTypography.font(for: .quoteLg))
+                .lineSpacing(SageTextStyle.quoteLg.lineSpacing)
+                .scrollContentBackground(.hidden)
+                .frame(maxWidth: .infinity)
+                .frame(height: 140)
+                .sageTextEditorContentHeightObserver(
+                    resetID: model.resetID,
+                    text: model.noteText
+                ) { height in
+                    model.noteHeight = height
+                }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+@MainActor
+private final class VerticalFeedbackLoopModel: ObservableObject {
+    @Published var resetID = UUID()
+    @Published var text: String
+    @Published var frameHeight: CGFloat
+    @Published var reportedHeight: CGFloat?
+    var callCount: Int = 0
+
+    init(text: String, frameHeight: CGFloat) {
+        self.text = text
+        self.frameHeight = frameHeight
+    }
+}
+
+private struct VerticalFeedbackLoopHostView: View {
+    @ObservedObject var model: VerticalFeedbackLoopModel
+
+    var body: some View {
+        TextEditor(text: $model.text)
+            .font(SageTypography.font(for: .quoteLg))
+            .lineSpacing(SageTextStyle.quoteLg.lineSpacing)
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: .infinity)
+            .frame(height: max(model.frameHeight, model.reportedHeight ?? 60))
+            .sageTextEditorContentHeightObserver(
+                resetID: model.resetID,
+                text: model.text
+            ) { height in
+                model.reportedHeight = height
                 model.callCount += 1
             }
             .padding(20)
