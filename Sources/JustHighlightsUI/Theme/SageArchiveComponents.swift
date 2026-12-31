@@ -1079,3 +1079,343 @@ public extension View {
         background(SageTextEditorVerticalInsetAnchor(verticalInset: inset))
     }
 }
+
+// MARK: - TextEditor Content Height Observer
+
+@MainActor
+internal enum SageTextEditorContentHeightHelper {
+    static let changeThreshold: CGFloat = 0.5
+
+    /// Measures the full natural vertical content height of `textView` in points,
+    /// including `textContainerInset.height * 2`, without mutating any property on `textView`.
+    static func measureContentHeight(of textView: NSTextView) -> CGFloat {
+        let usedHeight: CGFloat
+        if let textLayoutManager = textView.textLayoutManager {
+            usedHeight = measureTextKit2UsedHeight(of: textView, layoutManager: textLayoutManager)
+        } else if let layoutManager = textView.layoutManager,
+                  let textContainer = textView.textContainer {
+            usedHeight = measureTextKit1UsedHeight(
+                layoutManager: layoutManager,
+                textContainer: textContainer
+            )
+        } else {
+            usedHeight = 0
+        }
+
+        return max(0, ceil(usedHeight + textView.textContainerInset.height * 2))
+    }
+
+    private static func measureTextKit2UsedHeight(
+        of textView: NSTextView,
+        layoutManager: NSTextLayoutManager
+    ) -> CGFloat {
+        let documentRange = layoutManager.documentRange
+        layoutManager.ensureLayout(for: documentRange)
+
+        let usageBoundsMaxY = layoutManager.usageBoundsForTextContainer.maxY
+        var trailingFragment: NSTextLayoutFragment?
+        layoutManager.enumerateTextLayoutFragments(
+            from: documentRange.endLocation,
+            options: [.reverse, .ensuresLayout]
+        ) { fragment in
+            trailingFragment = fragment
+            return false
+        }
+
+        let trailingFragmentMaxY = trailingFragment?.layoutFragmentFrame.maxY ?? 0
+        var usedHeight = max(usageBoundsMaxY, trailingFragmentMaxY)
+
+        if hasTrailingLineBreak(textView.string) {
+            let extraLineHeight = trailingEmptyLineHeight(of: textView)
+            let fragmentIncludesEmptyLine = trailingFragment.map(fragmentRepresentsEmptyTrailingLine) ?? false
+            let usageBoundsAlreadyAccountsForExtraLine =
+                trailingFragment != nil
+                && (usageBoundsMaxY - trailingFragmentMaxY) >= extraLineHeight * 0.5
+
+            if !fragmentIncludesEmptyLine && !usageBoundsAlreadyAccountsForExtraLine {
+                usedHeight += extraLineHeight
+            }
+        }
+
+        return usedHeight
+    }
+
+    private static func measureTextKit1UsedHeight(
+        layoutManager: NSLayoutManager,
+        textContainer: NSTextContainer
+    ) -> CGFloat {
+        layoutManager.ensureLayout(for: textContainer)
+        let usedRect = layoutManager.usedRect(for: textContainer)
+        let extraRect = layoutManager.extraLineFragmentRect
+        if extraRect.height > 0 {
+            return max(usedRect.height, extraRect.maxY)
+        }
+        return usedRect.height
+    }
+
+    private static func hasTrailingLineBreak(_ text: String) -> Bool {
+        guard let last = text.unicodeScalars.last else { return false }
+        return last == "\n" || last == "\r" || last == "\u{2028}" || last == "\u{2029}"
+    }
+
+    private static func fragmentRepresentsEmptyTrailingLine(_ fragment: NSTextLayoutFragment) -> Bool {
+        if fragment.rangeInElement.isEmpty && fragment.layoutFragmentFrame.height > 0 {
+            return true
+        }
+        if let lastLine = fragment.textLineFragments.last,
+           lastLine.characterRange.length == 0,
+           lastLine.typographicBounds.height > 0 {
+            return true
+        }
+        return false
+    }
+
+    private static func trailingEmptyLineHeight(of textView: NSTextView) -> CGFloat {
+        let storageAttributes: [NSAttributedString.Key: Any]? = {
+            guard let storage = textView.textStorage, storage.length > 0 else { return nil }
+            return storage.attributes(at: storage.length - 1, effectiveRange: nil)
+        }()
+
+        let font = (textView.typingAttributes[.font] as? NSFont)
+            ?? (storageAttributes?[.font] as? NSFont)
+            ?? textView.font
+            ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+
+        let paragraphStyle = (textView.typingAttributes[.paragraphStyle] as? NSParagraphStyle)
+            ?? (storageAttributes?[.paragraphStyle] as? NSParagraphStyle)
+            ?? textView.defaultParagraphStyle
+
+        let naturalLineHeight = ceil(font.ascender - font.descender + font.leading)
+        let minimumLineHeight = max(0, paragraphStyle?.minimumLineHeight ?? 0)
+        let lineSpacing = max(0, paragraphStyle?.lineSpacing ?? 0)
+        return max(naturalLineHeight, minimumLineHeight) + lineSpacing
+    }
+}
+
+private struct SageTextEditorContentHeightAnchor<ResetID: Hashable>: NSViewRepresentable {
+    let resetID: ResetID
+    let text: String
+    let onContentHeightChange: @MainActor (CGFloat) -> Void
+
+    final class AnchorView: NSView {
+        var onWindowAttached: ((NSView) -> Void)?
+        var onLayoutPass: ((NSView) -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            onWindowAttached?(self)
+        }
+
+        override func layout() {
+            super.layout()
+            guard window != nil else { return }
+            onLayoutPass?(self)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            resetID: resetID,
+            text: text,
+            onContentHeightChange: onContentHeightChange
+        )
+    }
+
+    func makeNSView(context: Context) -> AnchorView {
+        let view = AnchorView(frame: .zero)
+        let coordinator = context.coordinator
+        view.onWindowAttached = { [weak coordinator] anchorView in
+            coordinator?.handleWindowAttached(anchorView: anchorView)
+        }
+        view.onLayoutPass = { [weak coordinator] anchorView in
+            coordinator?.handleLayoutPass(anchorView: anchorView)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: AnchorView, context: Context) {
+        context.coordinator.update(
+            resetID: resetID,
+            text: text,
+            onContentHeightChange: onContentHeightChange,
+            anchorView: nsView
+        )
+    }
+
+    @MainActor
+    final class Coordinator {
+        private var lastResetID: ResetID
+        private var lastText: String
+        private var lastAnchorWidth: CGFloat?
+        private var lastMeasuredInsetHeight: CGFloat?
+        private var lastReportedHeight: CGFloat?
+        private var onContentHeightChange: @MainActor (CGFloat) -> Void
+        private var isFollowUpScheduled = false
+        private weak var matchedTextView: NSTextView?
+
+        init(
+            resetID: ResetID,
+            text: String,
+            onContentHeightChange: @escaping @MainActor (CGFloat) -> Void
+        ) {
+            self.lastResetID = resetID
+            self.lastText = text
+            self.onContentHeightChange = onContentHeightChange
+        }
+
+        func handleWindowAttached(anchorView: NSView) {
+            measure(anchorView: anchorView, scheduleFollowUp: true, allowStaleText: true)
+        }
+
+        func update(
+            resetID: ResetID,
+            text: String,
+            onContentHeightChange: @escaping @MainActor (CGFloat) -> Void,
+            anchorView: NSView
+        ) {
+            self.onContentHeightChange = onContentHeightChange
+            let resetIDChanged = lastResetID != resetID
+            let textChanged = lastText != text
+
+            if resetIDChanged {
+                lastResetID = resetID
+                lastText = text
+                lastReportedHeight = nil
+                measure(
+                    anchorView: anchorView,
+                    scheduleFollowUp: true,
+                    allowStaleText: !textChanged
+                )
+            } else if textChanged {
+                lastText = text
+                measure(anchorView: anchorView, scheduleFollowUp: true, allowStaleText: false)
+            } else if lastReportedHeight == nil {
+                measure(anchorView: anchorView, scheduleFollowUp: false, allowStaleText: true)
+            }
+        }
+
+        func handleLayoutPass(anchorView: NSView) {
+            let currentWidth = anchorView.bounds.width
+            guard currentWidth > 1, anchorView.bounds.height > 1 else { return }
+
+            let widthChanged = lastAnchorWidth.map {
+                abs(currentWidth - $0) > SageTextEditorContentHeightHelper.changeThreshold
+            } ?? true
+            let textView = resolvedTextView(for: anchorView)
+            let insetChanged: Bool
+            if let textView {
+                let currentInsetHeight = textView.textContainerInset.height
+                insetChanged = lastMeasuredInsetHeight.map {
+                    abs(currentInsetHeight - $0) > SageTextEditorContentHeightHelper.changeThreshold
+                } ?? true
+            } else {
+                insetChanged = false
+            }
+
+            guard widthChanged || insetChanged || lastReportedHeight == nil else {
+                return
+            }
+
+            measure(
+                anchorView: anchorView,
+                scheduleFollowUp: widthChanged,
+                allowStaleText: !isFollowUpScheduled
+            )
+        }
+
+        private func measure(
+            anchorView: NSView,
+            scheduleFollowUp: Bool,
+            allowStaleText: Bool
+        ) {
+            let measured = measureIfAvailable(anchorView: anchorView, allowStaleText: allowStaleText)
+            guard scheduleFollowUp || !measured else { return }
+            scheduleFollowUpPass(anchorView: anchorView)
+        }
+
+        private func scheduleFollowUpPass(anchorView: NSView) {
+            guard !isFollowUpScheduled else { return }
+            isFollowUpScheduled = true
+
+            DispatchQueue.main.async { [weak self, weak anchorView] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isFollowUpScheduled = false
+                    guard let anchorView, anchorView.window != nil else { return }
+                    _ = self.measureIfAvailable(anchorView: anchorView, allowStaleText: true)
+                }
+            }
+        }
+
+        private func resolvedTextView(for anchorView: NSView) -> NSTextView? {
+            if let existing = matchedTextView, existing.window === anchorView.window {
+                return existing
+            }
+            guard let located = SageTextEditorInsetHelper.locateMatchingTextView(for: anchorView) else {
+                return nil
+            }
+            matchedTextView = located
+            return located
+        }
+
+        @discardableResult
+        private func measureIfAvailable(anchorView: NSView, allowStaleText: Bool) -> Bool {
+            guard anchorView.window != nil else { return false }
+            guard let textView = resolvedTextView(for: anchorView) else { return false }
+
+            if !allowStaleText && textView.string != lastText {
+                return false
+            }
+
+            let anchorWidth = anchorView.bounds.width
+            if anchorWidth > 1 {
+                lastAnchorWidth = anchorWidth
+            }
+            lastMeasuredInsetHeight = textView.textContainerInset.height
+
+            let measuredHeight = SageTextEditorContentHeightHelper.measureContentHeight(of: textView)
+            let shouldReport: Bool
+            if let lastReportedHeight {
+                shouldReport = abs(measuredHeight - lastReportedHeight) > SageTextEditorContentHeightHelper.changeThreshold
+            } else {
+                shouldReport = true
+            }
+
+            if shouldReport {
+                lastReportedHeight = measuredHeight
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.onContentHeightChange(measuredHeight)
+                    }
+                }
+            }
+
+            return true
+        }
+    }
+}
+
+public extension View {
+    /// Read-only observer that measures the natural vertical content height of this SwiftUI
+    /// `TextEditor`'s backing `NSTextView` (including `textContainerInset.height * 2`) without
+    /// mutating any property on `NSTextView`. Attach before outer padding.
+    func sageTextEditorContentHeightObserver<ResetID: Hashable>(
+        resetID: ResetID,
+        text: String,
+        onContentHeightChange: @escaping @MainActor (CGFloat) -> Void
+    ) -> some View {
+        background(
+            SageTextEditorContentHeightAnchor(
+                resetID: resetID,
+                text: text,
+                onContentHeightChange: onContentHeightChange
+            )
+        )
+    }
+}
