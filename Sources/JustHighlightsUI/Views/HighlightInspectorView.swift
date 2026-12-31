@@ -89,6 +89,11 @@ private struct InspectorSourceCardHeightKey: PreferenceKey {
     }
 }
 
+private struct InspectorTextMeasurementResetID: Hashable, Sendable {
+    let highlightID: UUID
+    let epoch: UInt64
+}
+
 private struct InspectorTagsContentHeightMeasurement: Equatable, Sendable {
     let highlightID: UUID?
     let epoch: UInt64
@@ -484,7 +489,8 @@ public struct HighlightInspectorView: View {
                 }
             }
             .onPreferenceChange(InspectorTagsContentHeightKey.self) { measurement in
-                guard measurement.highlightID == detail.id,
+                guard editingHighlightID == detail.id,
+                      measurement.highlightID == detail.id,
                       measurement.epoch == measurementEpoch,
                       measurement.height.isFinite,
                       measurement.height > 0 else { return }
@@ -604,13 +610,20 @@ public struct HighlightInspectorView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .sageTextEditorVerticalInset(verticalInset)
                 .sageTextEditorContentHeightObserver(
-                    resetID: detail.id,
+                    resetID: InspectorTextMeasurementResetID(
+                        highlightID: detail.id,
+                        epoch: measurementEpoch
+                    ),
                     text: quoteDraft
                 ) { newHeight in
                     guard editingHighlightID == detail.id,
                           newHeight.isFinite,
-                          newHeight > 0 else { return }
-                    if measuredQuoteTextHeight == 0
+                          newHeight >= 0 else { return }
+                    if newHeight == 0 {
+                        if measuredQuoteTextHeight != 0 {
+                            measuredQuoteTextHeight = 0
+                        }
+                    } else if measuredQuoteTextHeight == 0
                         || abs(measuredQuoteTextHeight - newHeight) > 0.5 {
                         measuredQuoteTextHeight = newHeight
                     }
@@ -660,13 +673,20 @@ public struct HighlightInspectorView: View {
                     .focused($focusedField, equals: .note)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .sageTextEditorContentHeightObserver(
-                        resetID: detail.id,
+                        resetID: InspectorTextMeasurementResetID(
+                            highlightID: detail.id,
+                            epoch: measurementEpoch
+                        ),
                         text: noteDraft
                     ) { newHeight in
                         guard editingHighlightID == detail.id,
                               newHeight.isFinite,
-                              newHeight > 0 else { return }
-                        if measuredNoteTextHeight == 0
+                              newHeight >= 0 else { return }
+                        if newHeight == 0 {
+                            if measuredNoteTextHeight != 0 {
+                                measuredNoteTextHeight = 0
+                            }
+                        } else if measuredNoteTextHeight == 0
                             || abs(measuredNoteTextHeight - newHeight) > 0.5 {
                             measuredNoteTextHeight = newHeight
                         }

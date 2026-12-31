@@ -518,6 +518,25 @@ struct ListSplitViewAndInspectorLayoutTests {
             )
         )
 
+        // 3b. Short-content compact boundary (renderedTotal == 152 + 113 + 52 + 108 + 160 == 585)
+        let shortBoundaryFits = HighlightInspectorView.resolvedVerticalSectionLayout(
+            availableViewportHeight: 585,
+            sourceCardHeight: 108
+        )
+        #expect(shortBoundaryFits.isCompactWholePageScroll == false)
+        #expect(shortBoundaryFits.quoteHeight == 152)
+        #expect(shortBoundaryFits.noteHeight == 113)
+        #expect(shortBoundaryFits.tagsHeight == 52)
+
+        let shortBoundaryScrolls = HighlightInspectorView.resolvedVerticalSectionLayout(
+            availableViewportHeight: 584,
+            sourceCardHeight: 108
+        )
+        #expect(shortBoundaryScrolls.isCompactWholePageScroll == true)
+        #expect(shortBoundaryScrolls.quoteHeight == 152)
+        #expect(shortBoundaryScrolls.noteHeight == 113)
+        #expect(shortBoundaryScrolls.tagsHeight == 52)
+
         // 4. Source-card height variants (App 58pt, Web/PDF 108pt, Missing-PDF 175pt)
         let sourceVariants: [(sourceHeight: CGFloat, expectedTotalCapAt786: CGFloat, expectedOverflowBoundary: CGFloat)] = [
             (58, 568, 618),
@@ -675,6 +694,7 @@ struct ListSplitViewAndInspectorLayoutTests {
         // Phase 2: Medium highlight (6-line quote, 5-line note, 3 assigned + 6 suggested tags)
         let mediumQuoteText = (1...6).map { "Medium quote line \($0) with steady vertical growth." }.joined(separator: "\n")
         let mediumNoteText = (1...5).map { "Medium note line \($0) documenting editorial context." }.joined(separator: "\n")
+        let mediumAssignedTags = ["medium-tag-01", "medium-tag-02", "medium-tag-03"]
         let mediumHighlight = try repo.saveCaptured(
             CapturedPayload(
                 quote: mediumQuoteText,
@@ -682,7 +702,16 @@ struct ListSplitViewAndInspectorLayoutTests {
                 capturedAt: Date(timeIntervalSince1970: 1_700_000_100)
             ),
             note: mediumNoteText,
-            tagNames: ["medium-tag-01", "medium-tag-02", "medium-tag-03"]
+            tagNames: mediumAssignedTags
+        )
+        let mediumHighlightPeer = try repo.saveCaptured(
+            CapturedPayload(
+                quote: mediumQuoteText,
+                source: source,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_125)
+            ),
+            note: mediumNoteText,
+            tagNames: mediumAssignedTags
         )
         let mediumSuggestionSeed = try repo.saveCaptured(
             CapturedPayload(
@@ -719,6 +748,63 @@ struct ListSplitViewAndInspectorLayoutTests {
         #expect(
             abs(mediumBottomInset - SageSpacing.section) <= 3,
             "Expected medium sourceMetadataCard bottom inset ≈ \(SageSpacing.section)pt, got \(mediumBottomInset)pt"
+        )
+
+        // Phase 2b: Switch between two distinct highlights with equal medium quote/note/tags heights
+        // Neither quote, note, nor tags may collapse to minimum height due to epoch/resetID deduplication
+        vm.selectedHighlightIDs = [mediumHighlightPeer.id]
+        await relayoutAsync(window, passes: 3)
+
+        let peerQuote = try #require(regionBox.frames[.quoteSection])
+        let peerNote = try #require(regionBox.frames[.noteSection])
+        let peerTags = try #require(regionBox.frames[.tagsSection])
+        let peerSource = try #require(regionBox.frames[.sourceMetadataCard])
+
+        #expect(
+            peerQuote.height > 180 && abs(peerQuote.height - mediumQuote.height) <= 4,
+            "Expected equal-height peer quote ≈ \(mediumQuote.height)pt (> 180pt), got \(peerQuote.height)pt"
+        )
+        #expect(
+            peerNote.height > 135 && abs(peerNote.height - mediumNote.height) <= 4,
+            "Expected equal-height peer note ≈ \(mediumNote.height)pt (> 135pt), got \(peerNote.height)pt"
+        )
+        #expect(
+            peerTags.height > 72 && abs(peerTags.height - mediumTags.height) <= 4,
+            "Expected equal-height peer tags ≈ \(mediumTags.height)pt (> 72pt), got \(peerTags.height)pt"
+        )
+        let peerBottomInset = windowSize.height - peerSource.maxY
+        #expect(
+            abs(peerBottomInset - SageSpacing.section) <= 3,
+            "Expected peer sourceMetadataCard bottom inset ≈ \(SageSpacing.section)pt, got \(peerBottomInset)pt"
+        )
+
+        // Phase 2c: Clear selection (non-nil -> empty -> same highlight) recovers full content-driven heights
+        vm.selectedHighlightIDs = []
+        await relayoutAsync(window, passes: 2)
+        vm.selectedHighlightIDs = [mediumHighlightPeer.id]
+        await relayoutAsync(window, passes: 3)
+
+        let recoveredQuote = try #require(regionBox.frames[.quoteSection])
+        let recoveredNote = try #require(regionBox.frames[.noteSection])
+        let recoveredTags = try #require(regionBox.frames[.tagsSection])
+        let recoveredSource = try #require(regionBox.frames[.sourceMetadataCard])
+
+        #expect(
+            recoveredQuote.height > 180 && abs(recoveredQuote.height - peerQuote.height) <= 4,
+            "Expected recovered quote ≈ \(peerQuote.height)pt after empty selection, got \(recoveredQuote.height)pt"
+        )
+        #expect(
+            recoveredNote.height > 135 && abs(recoveredNote.height - peerNote.height) <= 4,
+            "Expected recovered note ≈ \(peerNote.height)pt after empty selection, got \(recoveredNote.height)pt"
+        )
+        #expect(
+            recoveredTags.height > 72 && abs(recoveredTags.height - peerTags.height) <= 4,
+            "Expected recovered tags ≈ \(peerTags.height)pt after empty selection, got \(recoveredTags.height)pt"
+        )
+        let recoveredBottomInset = windowSize.height - recoveredSource.maxY
+        #expect(
+            abs(recoveredBottomInset - SageSpacing.section) <= 3,
+            "Expected recovered sourceMetadataCard bottom inset ≈ \(SageSpacing.section)pt, got \(recoveredBottomInset)pt"
         )
 
         // Phase 3: Overflowing highlight (40-line quote, 30-line note, 18 assigned + 8 suggested tags)
@@ -819,6 +905,7 @@ struct ListSplitViewAndInspectorLayoutTests {
         // Phase 4: Switch live from overflowing -> short highlight; all 3 sections shrink back to compact min heights
         try repo.deleteHighlights(ids: [
             mediumHighlight.id,
+            mediumHighlightPeer.id,
             mediumSuggestionSeed.id,
             overflowingSuggestionSeed.id,
             overflowingHighlight.id,
@@ -833,16 +920,16 @@ struct ListSplitViewAndInspectorLayoutTests {
         let switchedShortSource = try #require(regionBox.frames[.sourceMetadataCard])
 
         #expect(
-            switchedShortQuote.height < 200,
-            "Expected quote to shrink back < 200pt after switching from overflowing to short, got \(switchedShortQuote.height)pt"
+            abs(switchedShortQuote.height - 152) <= 4,
+            "Expected quote to shrink back ≈ 152pt after switching from overflowing to short, got \(switchedShortQuote.height)pt"
         )
         #expect(
-            switchedShortNote.height < 150,
-            "Expected note to shrink back < 150pt after switching from overflowing to short, got \(switchedShortNote.height)pt"
+            abs(switchedShortNote.height - 113) <= 4,
+            "Expected note to shrink back ≈ 113pt after switching from overflowing to short, got \(switchedShortNote.height)pt"
         )
         #expect(
-            switchedShortTags.height < 80,
-            "Expected tags to shrink back < 80pt after switching from overflowing to short, got \(switchedShortTags.height)pt"
+            abs(switchedShortTags.height - 52) <= 4,
+            "Expected tags to shrink back ≈ 52pt after switching from overflowing to short, got \(switchedShortTags.height)pt"
         )
         let switchedBottomInset = windowSize.height - switchedShortSource.maxY
         #expect(
