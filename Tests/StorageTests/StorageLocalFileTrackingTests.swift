@@ -650,7 +650,7 @@ struct StorageLocalFileTrackingTests {
                 Issue.record("Expected duplicateSourceCanonicalKey error")
             } catch let error as StorageError {
                 #expect(error == .duplicateSourceCanonicalKey("file:\(normalizedB)"))
-                #expect(error.errorDescription == "该本地文件已对应另一个来源，请在左侧使用「合并到其他来源…」整合高亮")
+                #expect(error.errorDescription == "该本地文件已对应另一个来源，请在侧边栏使用「合并到其他来源…」整合摘录")
             } catch {
                 Issue.record("Unexpected error: \(error)")
             }

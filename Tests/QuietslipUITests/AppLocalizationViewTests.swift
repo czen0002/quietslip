@@ -52,7 +52,8 @@ struct AppLocalizationViewTests {
             for: SettingsView(appState: appState),
             language: appState.resolvedLanguage
         )
-        #expect(zhHansStrings.contains("偏好设置"))
+        #expect(zhHansStrings.contains("设置"))
+        #expect(!zhHansStrings.contains("偏好设置"))
         #expect(!zhHansStrings.contains("返回资料库"))
         #expect(!zhHansStrings.contains("Back to Library"))
         #expect(zhHansStrings.contains("通用与外观"))
@@ -98,7 +99,8 @@ struct AppLocalizationViewTests {
             for: SettingsView(appState: appState),
             language: appState.resolvedLanguage
         )
-        #expect(zhHantStrings.contains("偏好設定"))
+        #expect(zhHantStrings.contains("設定"))
+        #expect(!zhHantStrings.contains("偏好設定"))
         #expect(!zhHantStrings.contains("返回資料庫"))
         #expect(!zhHantStrings.contains("Back to Library"))
         #expect(zhHantStrings.contains("一般與外觀"))
@@ -303,12 +305,17 @@ struct AppLocalizationViewTests {
             for: HighlightInspectorView(vm: vm),
             language: languageHolder.language
         )
-        #expect(zhHansStrings.contains("复制正文"))
+        #expect(zhHansStrings.contains("复制原文"))
         #expect(zhHansStrings.contains("前往来源"))
         #expect(zhHansStrings.contains("打开文件"))
-        #expect(zhHansStrings.contains("捕获摘录"))
+        #expect(zhHansStrings.contains("原文"))
+        #expect(zhHansStrings.contains("批注"))
         #expect(zhHansStrings.contains("自动保存"))
+        #expect(!zhHansStrings.contains("复制正文"))
+        #expect(!zhHansStrings.contains("捕获摘录"))
         #expect(!zhHansStrings.contains("Copy Text"))
+        #expect(!zhHansStrings.contains("Copy Quote"))
+        #expect(!zhHansStrings.contains("Captured Passage"))
         #expect(!zhHansStrings.contains("Go to Source"))
         #expect(!zhHansStrings.contains("Reveal in Finder"))
         #expect(!zhHansStrings.contains("Open File"))
@@ -320,13 +327,20 @@ struct AppLocalizationViewTests {
             for: HighlightInspectorView(vm: vm),
             language: languageHolder.language
         )
-        #expect(zhHantStrings.contains("複製內文"))
+        #expect(zhHantStrings.contains("複製原文"))
         #expect(zhHantStrings.contains("前往來源"))
         #expect(zhHantStrings.contains("開啟檔案"))
-        #expect(zhHantStrings.contains("擷取摘錄"))
+        #expect(zhHantStrings.contains("原文"))
+        #expect(zhHantStrings.contains("批註"))
         #expect(zhHantStrings.contains("自動儲存"))
         #expect(!zhHantStrings.contains("复制正文"))
+        #expect(!zhHantStrings.contains("复制原文"))
+        #expect(!zhHantStrings.contains("複製內文"))
+        #expect(!zhHantStrings.contains("捕获摘录"))
+        #expect(!zhHantStrings.contains("擷取摘錄"))
         #expect(!zhHantStrings.contains("Copy Text"))
+        #expect(!zhHantStrings.contains("Copy Quote"))
+        #expect(!zhHantStrings.contains("Captured Passage"))
         #expect(!zhHantStrings.contains("Go to Source"))
 
         // en
@@ -336,14 +350,19 @@ struct AppLocalizationViewTests {
             for: HighlightInspectorView(vm: vm),
             language: languageHolder.language
         )
-        #expect(enStrings.contains("Copy Text"))
+        #expect(enStrings.contains("Copy Quote"))
         #expect(enStrings.contains("Go to Source"))
         #expect(enStrings.contains("Open File"))
-        #expect(enStrings.contains("Captured Passage"))
+        #expect(enStrings.contains("Quote"))
+        #expect(enStrings.contains("Note"))
         #expect(enStrings.contains("Auto-saved"))
+        #expect(!enStrings.contains("Copy Text"))
+        #expect(!enStrings.contains("Captured Passage"))
         #expect(!enStrings.contains("打开文件"))
         #expect(!enStrings.contains("前往来源"))
         #expect(!enStrings.contains("复制正文"))
+        #expect(!enStrings.contains("复制原文"))
+        #expect(!enStrings.contains("捕获摘录"))
 
         // MainWindowContentView.toolbarExportHelpText(for:language:) across all 3 languages
         let summary = try #require(vm.sources.first)

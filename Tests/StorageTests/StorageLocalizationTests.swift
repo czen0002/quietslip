@@ -63,8 +63,8 @@ struct StorageLocalizationTests {
         let en = StorageTestLocalizationLock.withLanguage(.en) {
             StorageError.highlightNotFound(UUID()).errorDescription
         }
-        #expect(zhHans == "找不到指定的高亮记录")
-        #expect(zhHant == "找不到指定的高亮紀錄")
-        #expect(en == "The specified highlight could not be found.")
+        #expect(zhHans == "找不到指定的摘录记录")
+        #expect(zhHant == "找不到指定的摘錄紀錄")
+        #expect(en == "The specified slip could not be found.")
     }
 }
