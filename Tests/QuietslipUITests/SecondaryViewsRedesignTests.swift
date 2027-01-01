@@ -322,8 +322,15 @@ struct SecondaryViewsRedesignTests {
         }
     }
 
-    @Test("AppState.presentOnboarding creates a 576×520 window with SageNSColors.surface background")
-    func presentOnboardingConfigures576x520SageSurfaceWindow() throws {
+    @Test("AppState.presentOnboarding configures 576×520 transparent-titlebar Sage header window across initial open, dismiss/reuse, live language switch, and Light & Dark mode")
+    func presentOnboardingConfigures576x520TransparentTitlebarWindow() throws {
+        let previousLanguage = AppLocalization.activeLanguage
+        let previousShortcutsCode = KeyboardShortcuts.localizationLanguageCode
+        defer {
+            AppLocalization.setActiveLanguage(previousLanguage)
+            KeyboardShortcuts.localizationLanguageCode = previousShortcutsCode
+        }
+
         _ = NSApplication.shared
         let (appState, _, cleanup) = try makeAppState(isAccessibilityTrusted: false)
         defer {
@@ -331,25 +338,304 @@ struct SecondaryViewsRedesignTests {
             cleanup()
         }
 
+        appState.settings.languagePreference = .en
         appState.presentOnboarding()
 
-        let expectedTitle = L10n.Onboarding.windowTitle(language: appState.resolvedLanguage)
+        let expectedEnglishTitle = L10n.Onboarding.windowTitle(language: .en)
         let onboardingWindow = try #require(
-            NSApp.windows.first(where: { $0.title == expectedTitle && $0.isVisible }),
-            "Expected visible onboarding NSWindow titled '\(expectedTitle)'"
+            NSApp.windows.first(where: { $0.title == expectedEnglishTitle && $0.isVisible }),
+            "Expected visible onboarding NSWindow titled '\(expectedEnglishTitle)'"
         )
         defer { onboardingWindow.orderOut(nil) }
 
-        let contentSize = onboardingWindow.contentRect(forFrameRect: onboardingWindow.frame).size
+        let initialContentSize = onboardingWindow.contentRect(forFrameRect: onboardingWindow.frame).size
         #expect(
-            abs(contentSize.width - 576) <= 2,
-            "Expected onboarding NSWindow content width 576pt, got \(contentSize.width)pt"
+            abs(initialContentSize.width - 576) <= 2,
+            "Expected onboarding NSWindow content width 576pt, got \(initialContentSize.width)pt"
         )
         #expect(
-            abs(contentSize.height - 520) <= 2,
-            "Expected onboarding NSWindow content height 520pt, got \(contentSize.height)pt"
+            abs(initialContentSize.height - 520) <= 2,
+            "Expected onboarding NSWindow content height 520pt, got \(initialContentSize.height)pt"
         )
-        #expect(onboardingWindow.backgroundColor == SageNSColors.surface)
+        #expect(onboardingWindow.title == expectedEnglishTitle)
+        #expect(onboardingWindow.titleVisibility == .hidden)
+        #expect(onboardingWindow.titlebarAppearsTransparent == true)
+        #expect(onboardingWindow.titlebarSeparatorStyle == .none)
+        #expect(onboardingWindow.backgroundColor == SageNSColors.surfaceContainerLow)
+        #expect(onboardingWindow.styleMask.contains(.titled))
+        #expect(onboardingWindow.styleMask.contains(.closable))
+        #expect(!onboardingWindow.styleMask.contains(.fullSizeContentView))
+
+        // Pixel-level titlebar vs header color continuity on the real AppState.presentOnboarding() window
+        // in BOTH Light Mode (.aqua) and Dark Mode (.darkAqua).
+        for appearanceName in [NSAppearance.Name.aqua, .darkAqua] {
+            onboardingWindow.appearance = NSAppearance(named: appearanceName)
+            renderWindow(onboardingWindow, duration: 0.1)
+
+            let themeFrame = try #require(
+                onboardingWindow.contentView?.superview,
+                "Expected themeFrame superview for AppState onboarding window in \(appearanceName.rawValue)"
+            )
+            let themeHeight = themeFrame.bounds.height
+            let titlebarPoint = NSPoint(x: 300, y: themeHeight - 14)
+            let headerPoint = NSPoint(x: 300, y: themeHeight - 42)
+
+            let titlebarPixel = try #require(
+                sampleSRGBPixel(in: themeFrame, at: titlebarPoint),
+                "Expected titlebar pixel sample for AppState onboarding window in \(appearanceName.rawValue)"
+            )
+            let headerPixel = try #require(
+                sampleSRGBPixel(in: themeFrame, at: headerPoint),
+                "Expected header pixel sample for AppState onboarding window in \(appearanceName.rawValue)"
+            )
+
+            let maxDiff = max(
+                abs(titlebarPixel.r - headerPixel.r),
+                abs(titlebarPixel.g - headerPixel.g),
+                abs(titlebarPixel.b - headerPixel.b)
+            )
+            #expect(
+                maxDiff <= 0.01,
+                "Expected seamless AppState onboarding titlebar/header color in \(appearanceName.rawValue), got titlebar=(\(titlebarPixel.r), \(titlebarPixel.g), \(titlebarPixel.b)) vs header=(\(headerPixel.r), \(headerPixel.g), \(headerPixel.b)), maxDiff=\(maxDiff)"
+            )
+            if appearanceName == .aqua {
+                #expect(titlebarPixel.r > 0.85, "Expected bright Light Mode onboarding titlebar/header, got r=\(titlebarPixel.r)")
+            } else {
+                #expect(titlebarPixel.r < 0.25, "Expected dark Dark Mode onboarding titlebar/header, got r=\(titlebarPixel.r)")
+            }
+        }
+
+        // Dismiss -> tamper with cached NSWindow chrome -> verify detached observer does not fight it ->
+        // re-open via reuse branch and verify all chrome properties are restored.
+        appState.dismissOnboardingWindow()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        onboardingWindow.titleVisibility = .visible
+        onboardingWindow.titlebarAppearsTransparent = false
+        onboardingWindow.titlebarSeparatorStyle = .automatic
+        onboardingWindow.backgroundColor = .systemRed
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+        #expect(onboardingWindow.titleVisibility == .visible, "Expected detached onboarding observer not to mutate dismissed window")
+        #expect(onboardingWindow.titlebarAppearsTransparent == false, "Expected detached onboarding observer not to mutate dismissed window")
+        #expect(onboardingWindow.titlebarSeparatorStyle == .automatic, "Expected detached onboarding observer not to mutate dismissed window")
+
+        appState.presentOnboarding()
+        renderWindow(onboardingWindow)
+
+        let reusedContentSize = onboardingWindow.contentRect(forFrameRect: onboardingWindow.frame).size
+        #expect(abs(reusedContentSize.width - 576) <= 2)
+        #expect(abs(reusedContentSize.height - 520) <= 2)
+        #expect(onboardingWindow.title == expectedEnglishTitle)
+        #expect(onboardingWindow.titleVisibility == .hidden)
+        #expect(onboardingWindow.titlebarAppearsTransparent == true)
+        #expect(onboardingWindow.titlebarSeparatorStyle == .none)
+        #expect(onboardingWindow.backgroundColor == SageNSColors.surfaceContainerLow)
+
+        // Live language switch while onboarding window is open updates window.title
+        // without disturbing transparent titlebar chrome or hidden title visibility.
+        for (preference, resolved) in [
+            (AppLanguagePreference.zhHans, ResolvedLanguage.zhHans),
+            (AppLanguagePreference.zhHant, ResolvedLanguage.zhHant),
+            (AppLanguagePreference.en, ResolvedLanguage.en)
+        ] {
+            appState.settings.languagePreference = preference
+            renderWindow(onboardingWindow)
+
+            #expect(onboardingWindow.title == L10n.Onboarding.windowTitle(language: resolved))
+            #expect(onboardingWindow.titleVisibility == .hidden)
+            #expect(onboardingWindow.titlebarAppearsTransparent == true)
+            #expect(onboardingWindow.titlebarSeparatorStyle == .none)
+            #expect(onboardingWindow.backgroundColor == SageNSColors.surfaceContainerLow)
+        }
+    }
+
+    @Test("OnboardingView hides redundant titled window titlebar text, auto-restores chrome via KVO, detaches cleanly, and blends titlebar/header in Light & Dark mode")
+    func onboardingViewHidesHostWindowTitlebarAndBlendsHeaderChrome() throws {
+        _ = NSApplication.shared
+        let (appState, _, cleanup) = try makeAppState(isAccessibilityTrusted: false)
+        defer { cleanup() }
+
+        let styleMasks: [(label: String, mask: NSWindow.StyleMask, expectsFullSizeContentView: Bool)] = [
+            ("titled", [.titled, .closable], false),
+            ("fullSizeContentView", [.titled, .closable, .fullSizeContentView], true)
+        ]
+
+        for variant in styleMasks {
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: OnboardingView.windowSize),
+                styleMask: variant.mask,
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.title = L10n.Onboarding.windowTitle(language: .en)
+            defer { window.close() }
+
+            #expect(window.titleVisibility == .visible)
+            #expect(window.titlebarAppearsTransparent == false)
+
+            let hostingController = NSHostingController(
+                rootView: OnboardingView(appState: appState)
+                    .environment(\.appLanguage, .en)
+            )
+            hostingController.sceneBridgingOptions = .all
+            window.contentViewController = hostingController
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            if variant.expectsFullSizeContentView {
+                let titlebarInset = max(0, window.frame.height - window.contentLayoutRect.height)
+                window.setContentSize(
+                    NSSize(
+                        width: OnboardingView.windowSize.width,
+                        height: OnboardingView.windowSize.height + titlebarInset
+                    )
+                )
+            } else {
+                window.setContentSize(OnboardingView.windowSize)
+            }
+            window.orderBack(nil)
+            renderWindow(window)
+
+            #expect(window.titleVisibility == .hidden, "[\(variant.label)] initial titleVisibility")
+            #expect(window.titlebarAppearsTransparent == true, "[\(variant.label)] initial titlebarAppearsTransparent")
+            #expect(window.titlebarSeparatorStyle == .none, "[\(variant.label)] initial titlebarSeparatorStyle")
+            #expect(window.backgroundColor == SageNSColors.surfaceContainerLow, "[\(variant.label)] initial backgroundColor")
+            #expect(window.title == L10n.Onboarding.windowTitle(language: .en), "[\(variant.label)] preserves window title")
+            #expect(
+                window.styleMask.contains(.fullSizeContentView) == variant.expectsFullSizeContentView,
+                "[\(variant.label)] should not mutate fullSizeContentView style mask"
+            )
+            #expect(window.isMovableByWindowBackground == false, "[\(variant.label)] isMovableByWindowBackground")
+
+            // Verify passive observer NSView exists and never intercepts hit-testing or accessibility.
+            let contentView = try #require(window.contentView)
+            let observerView = try #require(
+                descendants(of: contentView, matching: NSView.self).first(where: {
+                    String(describing: type(of: $0)) == "OnboardingWindowObserverNSView"
+                }),
+                "[\(variant.label)] expected passive OnboardingWindowObserverNSView in hosted OnboardingView"
+            )
+            #expect(observerView.hitTest(NSPoint(x: observerView.bounds.midX, y: observerView.bounds.midY)) == nil)
+            #expect(observerView.isAccessibilityElement() == false)
+
+            // Resilience without didBecomeKeyNotification: verify each KVO-observed property
+            // independently triggers automatic restoration.
+            window.titlebarAppearsTransparent = false
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            #expect(
+                window.titlebarAppearsTransparent == true,
+                "[\(variant.label)] expected independent automatic restoration of titlebarAppearsTransparent"
+            )
+
+            window.titleVisibility = .visible
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            #expect(
+                window.titleVisibility == .hidden,
+                "[\(variant.label)] expected independent automatic restoration of titleVisibility"
+            )
+
+            window.titlebarSeparatorStyle = .automatic
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            #expect(
+                window.titlebarSeparatorStyle == .none,
+                "[\(variant.label)] expected independent automatic restoration of titlebarSeparatorStyle"
+            )
+
+            // Combined reset without didBecomeKeyNotification.
+            window.titlebarAppearsTransparent = false
+            window.titleVisibility = .visible
+            window.titlebarSeparatorStyle = .automatic
+
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+
+            #expect(
+                window.titlebarAppearsTransparent == true,
+                "[\(variant.label)] expected automatic restoration of titlebarAppearsTransparent without didBecomeKeyNotification"
+            )
+            #expect(
+                window.titleVisibility == .hidden,
+                "[\(variant.label)] expected automatic restoration of titleVisibility without didBecomeKeyNotification"
+            )
+            #expect(
+                window.titlebarSeparatorStyle == .none,
+                "[\(variant.label)] expected automatic restoration of titlebarSeparatorStyle without didBecomeKeyNotification"
+            )
+            #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
+            #expect(window.title == L10n.Onboarding.windowTitle(language: .en))
+
+            // Pixel-level titlebar vs header color continuity in BOTH Light and Dark mode
+            // for BOTH [.titled, .closable] and [.titled, .closable, .fullSizeContentView].
+            for appearanceName in [NSAppearance.Name.aqua, .darkAqua] {
+                window.appearance = NSAppearance(named: appearanceName)
+                renderWindow(window, duration: 0.1)
+
+                let themeFrame = try #require(
+                    window.contentView?.superview,
+                    "[\(variant.label)] expected themeFrame superview for \(appearanceName.rawValue)"
+                )
+                let themeHeight = themeFrame.bounds.height
+                let titlebarPoint = NSPoint(x: 300, y: themeHeight - 14)
+                let headerPoint = NSPoint(x: 300, y: themeHeight - 42)
+
+                let titlebarPixel = try #require(
+                    sampleSRGBPixel(in: themeFrame, at: titlebarPoint),
+                    "[\(variant.label)] expected titlebar pixel sample in \(appearanceName.rawValue)"
+                )
+                let headerPixel = try #require(
+                    sampleSRGBPixel(in: themeFrame, at: headerPoint),
+                    "[\(variant.label)] expected header pixel sample in \(appearanceName.rawValue)"
+                )
+
+                let maxDiff = max(
+                    abs(titlebarPixel.r - headerPixel.r),
+                    abs(titlebarPixel.g - headerPixel.g),
+                    abs(titlebarPixel.b - headerPixel.b)
+                )
+                #expect(
+                    maxDiff <= 0.01,
+                    "[\(variant.label)] expected seamless titlebar/header color in \(appearanceName.rawValue), got titlebar=(\(titlebarPixel.r), \(titlebarPixel.g), \(titlebarPixel.b)) vs header=(\(headerPixel.r), \(headerPixel.g), \(headerPixel.b)), maxDiff=\(maxDiff)"
+                )
+                if appearanceName == .aqua {
+                    #expect(titlebarPixel.r > 0.85, "[\(variant.label)] expected bright Light Mode titlebar/header, got r=\(titlebarPixel.r)")
+                } else {
+                    #expect(titlebarPixel.r < 0.25, "[\(variant.label)] expected dark Dark Mode titlebar/header, got r=\(titlebarPixel.r)")
+                }
+            }
+
+            // Verify didBecomeKeyNotification remains idempotent and safe.
+            NotificationCenter.default.post(
+                name: NSWindow.didBecomeKeyNotification,
+                object: window
+            )
+            renderWindow(window)
+
+            #expect(window.titleVisibility == .hidden)
+            #expect(window.titlebarAppearsTransparent == true)
+            #expect(window.titlebarSeparatorStyle == .none)
+            #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
+
+            // Verify clean detach when view is removed from window.
+            window.contentViewController = nil
+            window.contentView = nil
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+
+            window.titleVisibility = .visible
+            window.titlebarAppearsTransparent = false
+            window.titlebarSeparatorStyle = .automatic
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+
+            #expect(
+                window.titleVisibility == .visible,
+                "[\(variant.label)] expected detached observer not to re-hide titleVisibility"
+            )
+            #expect(
+                window.titlebarAppearsTransparent == false,
+                "[\(variant.label)] expected detached observer not to re-enable titlebarAppearsTransparent"
+            )
+            #expect(
+                window.titlebarSeparatorStyle == .automatic,
+                "[\(variant.label)] expected detached observer not to re-apply titlebarSeparatorStyle"
+            )
+        }
     }
 
     @Test("OnboardingView language switcher builds native NSMenu with localized titles, checkmarks, popup positioning, and live selection across all languages")

@@ -471,7 +471,7 @@ public final class AppState: ObservableObject {
 
         if let existing = onboardingWindow {
             existing.title = L10n.Onboarding.windowTitle(language: resolvedLanguage)
-            existing.backgroundColor = SageNSColors.surface
+            OnboardingView.configureHostWindow(existing)
             existing.setContentSize(OnboardingView.windowSize)
             existing.contentView = NSHostingView(rootView: onboardingView)
             NSApp.activate(ignoringOtherApps: true)
@@ -489,7 +489,7 @@ public final class AppState: ObservableObject {
             self?.handleOnboardingWindowClosed()
         }
         window.title = L10n.Onboarding.windowTitle(language: resolvedLanguage)
-        window.backgroundColor = SageNSColors.surface
+        OnboardingView.configureHostWindow(window)
         window.isReleasedWhenClosed = false
         window.delegate = windowDelegate
         window.center()

@@ -16,6 +16,7 @@ public struct OnboardingView: View {
     @ObservedObject private var appState: AppState
     @ObservedObject private var settings: AppSettings
     @ObservedObject private var shortcutStore: AppShortcutStore
+    @StateObject private var hostWindowBox = OnboardingHostWindowBox()
     @Environment(\.appLanguage) private var language
     private let onDismiss: (() -> Void)?
 
@@ -58,9 +59,24 @@ public struct OnboardingView: View {
         }
         .frame(width: Self.windowSize.width, height: Self.windowSize.height)
         .background(SageColors.surface)
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .background(
+            OnboardingWindowAccessor { window in
+                hostWindowBox.attach(to: window)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        )
         .onAppear {
             baselineLibraryRevision = appState.libraryRevision
             appState.refreshAccessibilityTrust()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            guard let hostWindow = hostWindowBox.window,
+                  (notification.object as? NSWindow) === hostWindow else {
+                return
+            }
+            hostWindowBox.reapplyWindowChromeIfNeeded()
         }
         .onChange(of: appState.libraryRevision) { _, newRevision in
             if newRevision > baselineLibraryRevision,
@@ -94,8 +110,9 @@ public struct OnboardingView: View {
             languageSwitcherButton
         }
         .padding(.horizontal, SageSpacing.gutterXL)
-        .padding(.vertical, SageSpacing.gutterMD)
-        .background(SageColors.surfaceContainerLow)
+        .padding(.top, SageSpacing.gutterXS)
+        .padding(.bottom, SageSpacing.gutterMD)
+        .background(SageColors.surfaceContainerLow, ignoresSafeAreaEdges: .top)
     }
 
     private var languageSwitcherButton: some View {
@@ -529,6 +546,22 @@ public struct OnboardingView: View {
             .fill(SageColors.outlineVariant)
             .frame(height: SageBorder.hairline)
     }
+
+    @MainActor
+    internal static func configureHostWindow(_ window: NSWindow) {
+        if window.titleVisibility != .hidden {
+            window.titleVisibility = .hidden
+        }
+        if !window.titlebarAppearsTransparent {
+            window.titlebarAppearsTransparent = true
+        }
+        if window.titlebarSeparatorStyle != .none {
+            window.titlebarSeparatorStyle = .none
+        }
+        if window.backgroundColor != SageNSColors.surfaceContainerLow {
+            window.backgroundColor = SageNSColors.surfaceContainerLow
+        }
+    }
 }
 
 private struct SelectableSampleTextView: NSViewRepresentable {
@@ -627,5 +660,125 @@ private struct OnboardingLanguageMenuAnchorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: OnboardingLanguageMenuAnchorNSView, context: Context) {
         anchor.view = nsView
+    }
+}
+
+@MainActor
+private final class OnboardingHostWindowBox: ObservableObject {
+    weak var window: NSWindow?
+    private var observations: [NSKeyValueObservation] = []
+    private var isChromeReapplyScheduled = false
+
+    func attach(to window: NSWindow?) {
+        if let window, window === self.window {
+            reapplyWindowChromeIfNeeded()
+            return
+        }
+
+        observations.removeAll()
+        isChromeReapplyScheduled = false
+        self.window = window
+
+        guard let window else { return }
+
+        observations = [
+            window.observe(\.titleVisibility, options: [.new]) { [weak self] observedWindow, change in
+                guard Self.driftedFromExpected(
+                    changeValue: change.newValue,
+                    readCurrent: { observedWindow.titleVisibility },
+                    expected: .hidden
+                ) else { return }
+                self?.scheduleChromeReapplyFromKVO()
+            },
+            window.observe(\.titlebarAppearsTransparent, options: [.new]) { [weak self] observedWindow, change in
+                guard Self.driftedFromExpected(
+                    changeValue: change.newValue,
+                    readCurrent: { observedWindow.titlebarAppearsTransparent },
+                    expected: true
+                ) else { return }
+                self?.scheduleChromeReapplyFromKVO()
+            },
+            window.observe(\.titlebarSeparatorStyle, options: [.new]) { [weak self] observedWindow, change in
+                guard Self.driftedFromExpected(
+                    changeValue: change.newValue,
+                    readCurrent: { observedWindow.titlebarSeparatorStyle },
+                    expected: NSTitlebarSeparatorStyle.none
+                ) else { return }
+                self?.scheduleChromeReapplyFromKVO()
+            }
+        ]
+
+        reapplyWindowChromeIfNeeded()
+    }
+
+    func reapplyWindowChromeIfNeeded() {
+        guard let window else { return }
+        OnboardingView.configureHostWindow(window)
+    }
+
+    private nonisolated static func driftedFromExpected<Value: Equatable>(
+        changeValue: Value?,
+        readCurrent: @MainActor () -> Value,
+        expected: Value
+    ) -> Bool {
+        if let changeValue {
+            return changeValue != expected
+        }
+        guard Thread.isMainThread else {
+            return true
+        }
+        return MainActor.assumeIsolated {
+            readCurrent() != expected
+        }
+    }
+
+    private nonisolated func scheduleChromeReapplyFromKVO() {
+        if Thread.isMainThread {
+            let shouldSchedule = MainActor.assumeIsolated { () -> Bool in
+                guard !self.isChromeReapplyScheduled else { return false }
+                self.isChromeReapplyScheduled = true
+                return true
+            }
+            guard shouldSchedule else { return }
+        }
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isChromeReapplyScheduled = false
+                self.reapplyWindowChromeIfNeeded()
+            }
+        }
+    }
+}
+
+private struct OnboardingWindowAccessor: NSViewRepresentable {
+    let onResolve: @MainActor (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> OnboardingWindowObserverNSView {
+        let view = OnboardingWindowObserverNSView()
+        view.onWindowChange = onResolve
+        return view
+    }
+
+    func updateNSView(_ nsView: OnboardingWindowObserverNSView, context: Context) {
+        nsView.onWindowChange = onResolve
+        onResolve(nsView.window)
+    }
+}
+
+internal final class OnboardingWindowObserverNSView: NSView {
+    var onWindowChange: (@MainActor (NSWindow?) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindowChange?(window)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        false
     }
 }
