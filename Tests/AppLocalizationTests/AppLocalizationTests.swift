@@ -93,6 +93,11 @@ struct AppLocalizationTests {
 
     @Test("L10n spot checks confirmed terminology, pluralization, and withLanguage restore semantics")
     func l10nSpotChecksConfirmedTerminologyAndPluralization() {
+        // App
+        #expect(L10n.App.displayName(language: .en) == "Quietslip")
+        #expect(L10n.App.displayName(language: .zhHans) == "静摘")
+        #expect(L10n.App.displayName(language: .zhHant) == "靜摘")
+
         // MainWindow
         #expect(L10n.MainWindow.exportButton(language: .zhHans) == "导出 Markdown")
         #expect(L10n.MainWindow.exportButton(language: .zhHant) == "匯出 Markdown")
@@ -202,8 +207,8 @@ struct AppLocalizationTests {
         #expect(L10n.Settings.revealInFinder(language: .en) == "Reveal in Finder")
 
         // Onboarding
-        #expect(L10n.Onboarding.windowTitle(language: .zhHans) == "欢迎使用 Quietslip")
-        #expect(L10n.Onboarding.windowTitle(language: .zhHant) == "歡迎使用 Quietslip")
+        #expect(L10n.Onboarding.windowTitle(language: .zhHans) == "欢迎使用静摘")
+        #expect(L10n.Onboarding.windowTitle(language: .zhHant) == "歡迎使用靜摘")
         #expect(L10n.Onboarding.windowTitle(language: .en) == "Welcome to Quietslip")
 
         #expect(L10n.Onboarding.stepAccessibility(language: .zhHans) == "1. 辅助功能权限")

@@ -1,4 +1,5 @@
 /* 应用与通用操作 */
+"app.display_name" = "静摘";
 "app.open_main_window" = "打开主窗口";
 "app.menu.toggle_sidebar" = "切换侧边栏";
 "app.menu.toggle_board_mode" = "切换聚焦看板";
@@ -71,7 +72,7 @@
 "shortcut_recorder.alert.record_again" = "重新录制";
 
 /* 首次引导 */
-"onboarding.window_title" = "欢迎使用 Quietslip";
+"onboarding.window_title" = "欢迎使用静摘";
 "onboarding.subtitle" = "两步完成配置，在任意应用中无感保存高亮与批注。";
 "onboarding.step.accessibility" = "1. 辅助功能权限";
 "onboarding.step.shortcuts_and_practice" = "2. 快捷键确认与试抓";

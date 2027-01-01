@@ -1,4 +1,5 @@
 /* App & Common Actions */
+"app.display_name" = "Quietslip";
 "app.open_main_window" = "Open Main Window";
 "app.menu.toggle_sidebar" = "Toggle Sidebar";
 "app.menu.toggle_board_mode" = "Toggle Focus Board";

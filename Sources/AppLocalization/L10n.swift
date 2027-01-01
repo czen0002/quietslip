@@ -12,6 +12,10 @@ public enum L10n {
     // MARK: - App & Common Actions
 
     public enum App {
+        public static func displayName(language: ResolvedLanguage? = nil) -> String {
+            AppLocalization.string("app.display_name", language: language)
+        }
+
         public static func openMainWindow(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("app.open_main_window", language: language)
         }
