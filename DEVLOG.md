@@ -1184,3 +1184,26 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-onboarding-header-language`，分支 `fix/onboarding-header-language`）完成 TDD 实现与双独立 Subagent 闭环审查（独立 Reviewer 一次 `APPROVED`，0 Critical / 0 Important），快进合入 `main`（`88d76d7`）并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**428 / 428 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 35、`CaptureCoordinatorTests` 46、`QuietslipUITests` 246、`AppLocalizationTests` 26），覆盖全部 48 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并完成签名与资源校验。
+
+
+---
+
+## 设置窗口头部精简与标题栏深浅色/失焦融色修复记录（2027-01-02）
+
+### 修复：移除设置窗口多余副标题与系统标题栏文字，并修复失焦与暗黑模式下标题栏不透明问题（`2a32117`、`86c0d5b`、`99b1d0a`、`651428f`、`e42d18a`）
+
+* **问题现象与根因定位**：
+  * **头部副标题多余**：`SettingsView.headerSection` 在主标题（`设置` / `Settings` / `設定`）下方额外渲染了 `L10n.Settings.headerSubtitle`（`Quietslip · 设置` / `Quietslip · Settings` / `Quietslip · 設定`），与主标题及窗口上下文重复。
+  * **系统标题栏文字冗余**：SwiftUI `Settings` 场景默认显示窗口标题（红黄绿三键右侧的「Quietslip 设置」），与下方 `SettingsView` 自带的 `[⚙️] 设置` 头部重复。
+  * **失焦变不透明且暗黑模式未融色**：通过实测 SwiftUI `Settings` 窗口与 KVO 调用栈定位到，SwiftUI 内置的 `BarAppearanceBridge.updateWindowToolbarAppearance(...)` 在应用失焦切换至其他应用或切换亮/暗外观时，会主动将 `window.titlebarAppearsTransparent` 重置回 `false`（并可能重置 `titleVisibility` / `titlebarSeparatorStyle`）；同时 `Settings` 窗口默认启用 `.fullSizeContentView`，此前 `headerSection` 未向上延伸至顶部安全区。
+* **核心实现**：
+  * **头部精简与死键清理（`2a32117`）**：在 `Sources/QuietslipUI/Views/SettingsView.swift` 移除 `headerSubtitle` 文本及多余 `VStack`（保持 `600×580` 窗口尺寸与 `32×32` 齿轮图标居中对齐，保留快捷键分组说明）；同步移除 `Sources/AppLocalization/L10n.swift` 中的 `L10n.Settings.headerSubtitle` 与三语 `Localizable.strings` 的 `settings.header.subtitle` 键。
+  * **隐藏标题栏文字与深浅色/失焦融色（`86c0d5b`、`99b1d0a`、`651428f`）**：
+    * 在 `SettingsView` 根容器声明 `.toolbarBackground(.hidden, for: .windowToolbar)`，让 SwiftUI `BarAppearanceBridge` 自身保持标题栏透明无分隔线；
+    * 将 `headerSection` 上边距收紧为 `SageSpacing.gutterXS`（`4pt`，下边距保持 `16pt`），背景改为 `.background(SageColors.surfaceContainerLow, ignoresSafeAreaEdges: .top)`，在亮/暗模式下无缝铺满顶部安全区；
+    * 升级 `SettingsHostWindowBox`，对宿主 `NSWindow` 的 `titleVisibility`、`titlebarAppearsTransparent`、`titlebarSeparatorStyle` 挂载 KVO 监听（兼容 ObjC 枚举 `change.newValue == nil` 兜底，通过 `RunLoop.main.perform(inModes: [.common])` 合并重设避免 KVO 重入，并在 `attach(to: nil)` 时完整清理观察者与调度标志），同时保留 `window.title` 供系统窗口菜单与辅助功能识别。
+  * **回归测试（`SecondaryViewsRedesignTests.swift`、`AppLocalizationTests.swift`）**：覆盖三语无副标题断言、`.titled` 与 `.fullSizeContentView` 两种宿主窗口的逐项及批量失焦 KVO 自动恢复校验，以及亮/暗模式下 `NSThemeFrame` 标题栏与头部 sRGB 像素一致性校验。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-settings-header-subtitle`，分支 `fix/settings-header-subtitle`）完成三轮 TDD 实现与独立 Reviewer 审查复核（终审 `APPROVED`，0 Critical / 0 Important / 0 Minor），经真机实测浅色、暗黑与切至其他应用失焦状态均通过后合入 `main`（`e42d18a`）并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**429 / 429 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 247、`AppLocalizationTests` 26），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
