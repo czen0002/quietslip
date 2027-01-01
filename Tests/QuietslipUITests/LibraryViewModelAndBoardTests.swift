@@ -71,7 +71,7 @@ struct LibraryViewModelAndBoardTests {
         AppLocalization.withLanguage(.zhHans) {
             vm.mergeDrag(targetID: a.id, droppedID: other.id, undoManager: undoManager)
         }
-        #expect(vm.bannerNotice == "仅支持合并同一来源的高亮")
+        #expect(vm.bannerNotice == "仅支持合并同一来源的摘录")
         #expect(vm.highlights.count == 3)
 
         vm.mergeDrag(targetID: a.id, droppedID: b.id, undoManager: undoManager)
@@ -326,7 +326,7 @@ struct LibraryViewModelAndBoardTests {
         AppLocalization.withLanguage(.zhHans) {
             vm.mergeSelected(undoManager: undoManager)
         }
-        #expect(vm.bannerNotice == "仅支持合并同一来源的高亮")
+        #expect(vm.bannerNotice == "仅支持合并同一来源的摘录")
         #expect(vm.highlights.count == 2)
         #expect(undoManager.canUndo == false)
     }
@@ -581,7 +581,7 @@ struct LibraryViewModelAndBoardTests {
         AppLocalization.withLanguage(.zhHans) {
             vm.updateHighlight(id: UUID(), quote: "Deleted", note: "", tagNames: [], ignoreNotFound: false)
         }
-        #expect(vm.bannerNotice == "保存高亮失败：找不到指定的高亮记录")
+        #expect(vm.bannerNotice == "保存摘录失败：找不到指定的摘录记录")
     }
 
     @Test("deleteHighlights removes cross-source selection, refreshes state, and fires onMutation once")
@@ -668,7 +668,7 @@ struct LibraryViewModelAndBoardTests {
         }
 
         #expect(mutationCount == 0)
-        #expect(vm.bannerNotice?.hasPrefix("删除高亮失败：") == true)
+        #expect(vm.bannerNotice?.hasPrefix("删除摘录失败：") == true)
         #expect(vm.selectedHighlightIDs == [h1.id, h2.id])
         #expect(vm.highlights.count == 2)
     }
@@ -802,7 +802,7 @@ struct LibraryViewModelAndBoardTests {
         #expect(failingVM.isInspectorVisible == false)
         #expect(failingVM.selectedHighlightIDs == [existing.id])
         #expect(failingVM.scrollRequest == nil)
-        #expect(failingVM.bannerNotice?.hasPrefix("定位高亮失败：") == true)
+        #expect(failingVM.bannerNotice?.hasPrefix("定位摘录失败：") == true)
     }
 
     @Test("Review Focus #4: reload pruning, mergeSources, and deleteSources preserve annotationScope == .annotated")

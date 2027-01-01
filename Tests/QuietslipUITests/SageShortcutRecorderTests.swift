@@ -372,7 +372,7 @@ struct SageShortcutRecorderTests {
             }
         }
         #expect(AppShortcutAction.toggleSidebar.localizedTitle(language: .en) == "Toggle Sidebar")
-        #expect(AppShortcutAction.toggleBoardMode.localizedTitle(language: .zhHans) == "切换聚焦看板")
+        #expect(AppShortcutAction.toggleBoardMode.localizedTitle(language: .zhHans) == "切换看板视图")
     }
 
     @Test("Modal alert resign-key re-entrancy preserves pause while cancelling and cleanly releases on useAnyway")

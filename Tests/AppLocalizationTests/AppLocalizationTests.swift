@@ -111,17 +111,17 @@ struct AppLocalizationTests {
         #expect(L10n.MainWindow.listMode(language: .zhHans) == "列表视图")
         #expect(L10n.MainWindow.listMode(language: .zhHant) == "列表檢視")
 
-        #expect(L10n.MainWindow.searchPlaceholder(language: .en) == "Search quotes, #tags…")
+        #expect(L10n.MainWindow.searchPlaceholder(language: .en) == "Search slips, #tags…")
         #expect(L10n.MainWindow.searchPlaceholder(language: .zhHans) == "搜索摘录、#标签…")
         #expect(L10n.MainWindow.searchPlaceholder(language: .zhHant) == "搜尋摘錄、#標籤…")
 
-        #expect(L10n.MainWindow.highlightCount(1, language: .zhHans) == "1 条高亮")
-        #expect(L10n.MainWindow.highlightCount(1, language: .zhHant) == "1 則高亮")
-        #expect(L10n.MainWindow.highlightCount(1, language: .en) == "1 highlight")
-        #expect(L10n.MainWindow.highlightCount(0, language: .en) == "0 highlights")
-        #expect(L10n.MainWindow.highlightCount(3, language: .zhHans) == "3 条高亮")
-        #expect(L10n.MainWindow.highlightCount(3, language: .zhHant) == "3 則高亮")
-        #expect(L10n.MainWindow.highlightCount(3, language: .en) == "3 highlights")
+        #expect(L10n.MainWindow.highlightCount(1, language: .zhHans) == "1 条摘录")
+        #expect(L10n.MainWindow.highlightCount(1, language: .zhHant) == "1 則摘錄")
+        #expect(L10n.MainWindow.highlightCount(1, language: .en) == "1 slip")
+        #expect(L10n.MainWindow.highlightCount(0, language: .en) == "0 slips")
+        #expect(L10n.MainWindow.highlightCount(3, language: .zhHans) == "3 条摘录")
+        #expect(L10n.MainWindow.highlightCount(3, language: .zhHant) == "3 則摘錄")
+        #expect(L10n.MainWindow.highlightCount(3, language: .en) == "3 slips")
 
         // Sidebar
         #expect(L10n.Sidebar.sourcesSection(language: .zhHans) == "来源")
@@ -132,22 +132,22 @@ struct AppLocalizationTests {
         #expect(L10n.Sidebar.tagsSection(language: .zhHant) == "標籤")
         #expect(L10n.Sidebar.tagsSection(language: .en) == "TAGS")
 
-        #expect(L10n.Sidebar.allHighlights(language: .zhHans) == "全部高亮")
-        #expect(L10n.Sidebar.allHighlights(language: .zhHant) == "全部高亮")
-        #expect(L10n.Sidebar.allHighlights(language: .en) == "All Highlights")
+        #expect(L10n.Sidebar.allHighlights(language: .zhHans) == "全部摘录")
+        #expect(L10n.Sidebar.allHighlights(language: .zhHant) == "全部摘錄")
+        #expect(L10n.Sidebar.allHighlights(language: .en) == "All Slips")
 
         #expect(L10n.Sidebar.annotated(language: .zhHans) == "已批注")
         #expect(L10n.Sidebar.annotated(language: .zhHant) == "已批註")
-        #expect(L10n.Sidebar.annotated(language: .en) == "Annotated")
+        #expect(L10n.Sidebar.annotated(language: .en) == "Noted")
 
         #expect(L10n.Sidebar.unannotated(language: .zhHans) == "未批注")
         #expect(L10n.Sidebar.unannotated(language: .zhHant) == "未批註")
-        #expect(L10n.Sidebar.unannotated(language: .en) == "Unannotated")
+        #expect(L10n.Sidebar.unannotated(language: .en) == "Unnoted")
 
         // Inspector
-        #expect(L10n.Inspector.copyText(language: .zhHans) == "复制正文")
-        #expect(L10n.Inspector.copyText(language: .zhHant) == "複製內文")
-        #expect(L10n.Inspector.copyText(language: .en) == "Copy Text")
+        #expect(L10n.Inspector.copyText(language: .zhHans) == "复制原文")
+        #expect(L10n.Inspector.copyText(language: .zhHant) == "複製原文")
+        #expect(L10n.Inspector.copyText(language: .en) == "Copy Quote")
 
         #expect(L10n.Inspector.copied(language: .zhHans) == "已复制")
         #expect(L10n.Inspector.copied(language: .zhHant) == "已複製")
@@ -157,13 +157,13 @@ struct AppLocalizationTests {
         #expect(L10n.Inspector.goToSource(language: .zhHant) == "前往來源")
         #expect(L10n.Inspector.goToSource(language: .en) == "Go to Source")
 
-        #expect(L10n.Inspector.quoteTitle(language: .zhHans) == "捕获摘录")
-        #expect(L10n.Inspector.quoteTitle(language: .zhHant) == "擷取摘錄")
-        #expect(L10n.Inspector.quoteTitle(language: .en) == "Captured Passage")
+        #expect(L10n.Inspector.quoteTitle(language: .zhHans) == "原文")
+        #expect(L10n.Inspector.quoteTitle(language: .zhHant) == "原文")
+        #expect(L10n.Inspector.quoteTitle(language: .en) == "Quote")
 
         #expect(L10n.Inspector.noteTitle(language: .zhHans) == "批注")
         #expect(L10n.Inspector.noteTitle(language: .zhHant) == "批註")
-        #expect(L10n.Inspector.noteTitle(language: .en) == "Annotation")
+        #expect(L10n.Inspector.noteTitle(language: .en) == "Note")
 
         #expect(L10n.Inspector.tagsTitle(language: .zhHans) == "标签")
         #expect(L10n.Inspector.tagsTitle(language: .zhHant) == "標籤")
@@ -215,8 +215,8 @@ struct AppLocalizationTests {
         #expect(L10n.Onboarding.stepAccessibility(language: .zhHant) == "1. 輔助使用權限")
         #expect(L10n.Onboarding.stepAccessibility(language: .en) == "1. Accessibility")
 
-        #expect(L10n.Onboarding.stepShortcutsAndPractice(language: .zhHans) == "2. 快捷键确认与试抓")
-        #expect(L10n.Onboarding.stepShortcutsAndPractice(language: .zhHant) == "2. 快速鍵確認與試抓")
+        #expect(L10n.Onboarding.stepShortcutsAndPractice(language: .zhHans) == "2. 快捷键与捕获体验")
+        #expect(L10n.Onboarding.stepShortcutsAndPractice(language: .zhHant) == "2. 快速鍵與擷取體驗")
         #expect(L10n.Onboarding.stepShortcutsAndPractice(language: .en) == "2. Shortcuts & Practice")
 
         #expect(L10n.Onboarding.finishButton(language: .zhHans) == "完成并开始使用")
@@ -226,35 +226,35 @@ struct AppLocalizationTests {
         // Multi-argument positional formatters & pluralization
         #expect(
             L10n.Sidebar.mergeSingleSubtitle(sourceTitle: "Book A", highlightCount: 1, language: .en)
-                == "Move 1 highlight from \"Book A\" into the target source and delete the original source."
+                == "Move 1 slip from \"Book A\" into the target source and delete the original source."
         )
         #expect(
             L10n.Sidebar.mergeSingleSubtitle(sourceTitle: "Book A", highlightCount: 4, language: .en)
-                == "Move 4 highlights from \"Book A\" into the target source and delete the original source."
+                == "Move 4 slips from \"Book A\" into the target source and delete the original source."
         )
         #expect(
             L10n.Sidebar.mergeSingleSubtitle(sourceTitle: "Book A", highlightCount: 4, language: .zhHans)
-                == "将「Book A」中的 4 条高亮迁移到目标来源，并删除原来源。"
+                == "将「Book A」中的 4 条摘录迁移到目标来源，并删除原来源。"
         )
         #expect(
             L10n.Sidebar.mergeSingleSubtitle(sourceTitle: "Book A", highlightCount: 4, language: .zhHant)
-                == "將「Book A」中的 4 則高亮遷移到目標來源，並刪除原來源。"
+                == "將「Book A」中的 4 則摘錄遷移到目標來源，並刪除原來源。"
         )
         #expect(
             L10n.Sidebar.mergeMultipleSubtitleSelected(movingSourceCount: 1, movingHighlightCount: 1, language: .en)
-                == "Choose a target source to keep. 1 highlight from the other 1 source will be moved into it, and the original source will be deleted."
+                == "Choose a target source to keep. 1 slip from the other 1 source will be moved into it, and the original source will be deleted."
         )
         #expect(
             L10n.Sidebar.mergeMultipleSubtitleSelected(movingSourceCount: 2, movingHighlightCount: 5, language: .en)
-                == "Choose a target source to keep. 5 highlights from the other 2 sources will be moved into it, and the original sources will be deleted."
+                == "Choose a target source to keep. 5 slips from the other 2 sources will be moved into it, and the original sources will be deleted."
         )
         #expect(
             L10n.Sidebar.deleteSingleSourceMessage(sourceTitle: "Paper", highlightCount: 1, language: .en)
-                == "Are you sure you want to delete \"Paper\" and its 1 highlight? This action cannot be undone."
+                == "Are you sure you want to delete \"Paper\" and its 1 slip? This action cannot be undone."
         )
         #expect(
             L10n.Sidebar.deleteMultipleSourcesMessage(sourceCount: 3, highlightCount: 2, language: .zhHant)
-                == "確定要刪除所選的 3 個來源及其包含的 2 則高亮嗎？此動作無法復原。"
+                == "確定要刪除所選的 3 個來源及其包含的 2 則摘錄嗎？此動作無法復原。"
         )
 
         // Unknown key fallback returns key itself
@@ -284,9 +284,9 @@ struct AppLocalizationTests {
         #expect(L10n.MenuBar.accessibilityGranted(language: .zhHans) == "已就绪")
         #expect(L10n.MenuBar.accessibilityGranted(language: .zhHant) == "已就緒")
 
-        #expect(L10n.MenuBar.openMainWindow(language: .en) == "Open Library")
-        #expect(L10n.MenuBar.openMainWindow(language: .zhHans) == "打开资料库")
-        #expect(L10n.MenuBar.openMainWindow(language: .zhHant) == "開啟資料庫")
+        #expect(L10n.MenuBar.openMainWindow(language: .en) == "Open Main Window")
+        #expect(L10n.MenuBar.openMainWindow(language: .zhHans) == "打开主窗口")
+        #expect(L10n.MenuBar.openMainWindow(language: .zhHant) == "開啟主視窗")
 
         #expect(L10n.QuickNote.windowTitle(language: .en) == "Quick Note")
         #expect(L10n.QuickNote.windowTitle(language: .zhHans) == "快捷批注")
@@ -309,7 +309,7 @@ struct AppLocalizationTests {
         #expect(L10n.App.toggleSidebar(language: .zhHans) == "切换侧边栏")
         #expect(L10n.App.toggleSidebar(language: .zhHant) == "切換側邊欄")
 
-        #expect(L10n.App.searchHighlights(language: .en) == "Search Highlights…")
+        #expect(L10n.App.searchHighlights(language: .en) == "Search Slips…")
         #expect(L10n.App.searchHighlights(language: .zhHans) == "搜索摘录…")
         #expect(L10n.App.searchHighlights(language: .zhHant) == "搜尋摘錄…")
 
@@ -333,10 +333,10 @@ struct AppLocalizationTests {
         #expect(L10n.Sidebar.sourceActionsHelp(language: .zhHans) == "来源操作")
         #expect(L10n.Sidebar.sourceActionsHelp(language: .zhHant) == "來源操作")
 
-        #expect(L10n.Sidebar.renameSubtitle(1, language: .en) == "Updates the display title across all 1 highlight from this source.")
-        #expect(L10n.Sidebar.renameSubtitle(8, language: .en) == "Updates the display title across all 8 highlights from this source.")
-        #expect(L10n.Sidebar.renameSubtitle(8, language: .zhHans) == "将同步更新该来源下全部 8 条高亮的显示标题。")
-        #expect(L10n.Sidebar.renameSubtitle(8, language: .zhHant) == "將同步更新此來源下全部 8 則高亮的顯示標題。")
+        #expect(L10n.Sidebar.renameSubtitle(1, language: .en) == "Updates the display title across all 1 slip from this source.")
+        #expect(L10n.Sidebar.renameSubtitle(8, language: .en) == "Updates the display title across all 8 slips from this source.")
+        #expect(L10n.Sidebar.renameSubtitle(8, language: .zhHans) == "将同步更新该来源下全部 8 条摘录的显示标题。")
+        #expect(L10n.Sidebar.renameSubtitle(8, language: .zhHant) == "將同步更新此來源下全部 8 則摘錄的顯示標題。")
 
         // New MainWindow collapsed filter keys
         #expect(L10n.MainWindow.collapsedAllSources(language: .en) == "All Sources")
@@ -361,14 +361,14 @@ struct AppLocalizationTests {
         #expect(L10n.Inspector.addTagButton(language: .zhHant) == "新增標籤")
 
         // New Board keys
-        #expect(L10n.Board.cardCount(1, language: .en) == "1 card")
-        #expect(L10n.Board.cardCount(3, language: .en) == "3 cards")
-        #expect(L10n.Board.cardCount(3, language: .zhHans) == "3 张卡片")
-        #expect(L10n.Board.cardCount(3, language: .zhHant) == "3 張卡片")
+        #expect(L10n.Board.cardCount(1, language: .en) == "1 slip")
+        #expect(L10n.Board.cardCount(3, language: .en) == "3 slips")
+        #expect(L10n.Board.cardCount(3, language: .zhHans) == "3 条摘录")
+        #expect(L10n.Board.cardCount(3, language: .zhHant) == "3 則摘錄")
 
-        #expect(L10n.Board.dragHintShort(language: .en) == "Drag same-source cards to merge · Double-click to quick edit")
-        #expect(L10n.Board.dragHintShort(language: .zhHans) == "拖拽同来源卡片合并 · 双击快速编辑")
-        #expect(L10n.Board.dragHintShort(language: .zhHant) == "拖曳同來源卡片合併 · 連按兩下快速編輯")
+        #expect(L10n.Board.dragHintShort(language: .en) == "Drag same-source slips to merge · Double-click to quick edit")
+        #expect(L10n.Board.dragHintShort(language: .zhHans) == "拖拽同来源摘录合并 · 双击快速编辑")
+        #expect(L10n.Board.dragHintShort(language: .zhHant) == "拖曳同來源摘錄合併 · 連按兩下快速編輯")
 
         #expect(L10n.Board.undoBadge(language: .en) == "Undo ⌘Z")
         #expect(L10n.Board.undoBadge(language: .zhHans) == "撤销 ⌘Z")
@@ -388,9 +388,9 @@ struct AppLocalizationTests {
         #expect(L10n.QuickEdit.saveChanges(language: .zhHant) == "儲存變更")
 
         // New Toast & QuickNote keys
-        #expect(L10n.Toast.savedTitle(language: .en) == "Highlight Saved")
-        #expect(L10n.Toast.savedTitle(language: .zhHans) == "高亮已保存")
-        #expect(L10n.Toast.savedTitle(language: .zhHant) == "高亮已儲存")
+        #expect(L10n.Toast.savedTitle(language: .en) == "Slip Saved")
+        #expect(L10n.Toast.savedTitle(language: .zhHans) == "摘录已保存")
+        #expect(L10n.Toast.savedTitle(language: .zhHant) == "摘錄已儲存")
 
         #expect(L10n.Toast.noticeReveal(language: .en) == "Reveal")
         #expect(L10n.Toast.noticeReveal(language: .zhHans) == "查看")
@@ -410,12 +410,12 @@ struct AppLocalizationTests {
 
         // New Settings keys
         #expect(L10n.Settings.headerTitle(language: .en) == "Settings")
-        #expect(L10n.Settings.headerTitle(language: .zhHans) == "偏好设置")
-        #expect(L10n.Settings.headerTitle(language: .zhHant) == "偏好設定")
+        #expect(L10n.Settings.headerTitle(language: .zhHans) == "设置")
+        #expect(L10n.Settings.headerTitle(language: .zhHant) == "設定")
 
-        #expect(L10n.Settings.headerSubtitle(language: .en) == "Quietslip · Preferences")
-        #expect(L10n.Settings.headerSubtitle(language: .zhHans) == "Quietslip · 偏好设置")
-        #expect(L10n.Settings.headerSubtitle(language: .zhHant) == "Quietslip · 偏好設定")
+        #expect(L10n.Settings.headerSubtitle(language: .en) == "Quietslip · Settings")
+        #expect(L10n.Settings.headerSubtitle(language: .zhHans) == "Quietslip · 设置")
+        #expect(L10n.Settings.headerSubtitle(language: .zhHant) == "Quietslip · 設定")
 
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .en) == "Automatically unwrap hard line breaks and hyphenation from PDFs")
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .zhHans) == "自动合并 PDF 中的硬换行与断词连字符")
@@ -451,21 +451,21 @@ struct AppLocalizationTests {
         #expect(L10n.MainWindow.removeFilterAccessibility("#AI", language: .zhHans) == "移除筛选 #AI")
         #expect(L10n.MainWindow.removeFilterAccessibility("#AI", language: .zhHant) == "移除篩選 #AI")
 
-        #expect(L10n.HighlightList.emptyFilteredTitle(language: .en) == "No Matching Highlights")
-        #expect(L10n.HighlightList.emptyFilteredTitle(language: .zhHans) == "没有符合筛选条件的高亮")
-        #expect(L10n.HighlightList.emptyFilteredTitle(language: .zhHant) == "沒有符合篩選條件的高亮")
+        #expect(L10n.HighlightList.emptyFilteredTitle(language: .en) == "No Matching Slips")
+        #expect(L10n.HighlightList.emptyFilteredTitle(language: .zhHans) == "没有符合筛选条件的摘录")
+        #expect(L10n.HighlightList.emptyFilteredTitle(language: .zhHant) == "沒有符合篩選條件的摘錄")
 
         #expect(
             L10n.HighlightList.emptyFilteredDescription(language: .en)
-                == "Try removing a source, tag, or annotation filter to see more highlights."
+                == "Try removing a source, tag, or note filter to see more slips."
         )
         #expect(
             L10n.HighlightList.emptyFilteredDescription(language: .zhHans)
-                == "尝试移除部分来源、标签或批注筛选条件以查看更多高亮。"
+                == "尝试移除部分来源、标签或批注筛选条件以查看更多摘录。"
         )
         #expect(
             L10n.HighlightList.emptyFilteredDescription(language: .zhHant)
-                == "請嘗試移除部分來源、標籤或批註篩選條件以檢視更多高亮。"
+                == "請嘗試移除部分來源、標籤或批註篩選條件以檢視更多摘錄。"
         )
 
         #expect(L10n.HighlightList.clearFiltersButton(language: .en) == "Clear Filters")
@@ -476,9 +476,9 @@ struct AppLocalizationTests {
     @Test("Customizable shortcut settings and conflict warning strings resolve accurately across all languages")
     func customizableShortcutSettingsAndConflictStrings() {
         // App.toggleBoardMode
-        #expect(L10n.App.toggleBoardMode(language: .en) == "Toggle Focus Board")
-        #expect(L10n.App.toggleBoardMode(language: .zhHans) == "切换聚焦看板")
-        #expect(L10n.App.toggleBoardMode(language: .zhHant) == "切換聚焦看板")
+        #expect(L10n.App.toggleBoardMode(language: .en) == "Toggle Board View")
+        #expect(L10n.App.toggleBoardMode(language: .zhHans) == "切换看板视图")
+        #expect(L10n.App.toggleBoardMode(language: .zhHant) == "切換看板檢視")
 
         // Settings shortcut section, reset, groups, and action labels/descriptions
         #expect(L10n.Settings.shortcutsSection(language: .en) == "Shortcuts")
@@ -799,13 +799,13 @@ struct AppLocalizationTests {
         #expect(L10n.Sidebar.toggleShowHelp(shortcut: nil, language: .zhHans) == "显示侧边栏")
         #expect(L10n.Sidebar.toggleShowHelp(shortcut: nil, language: .zhHant) == "顯示側邊欄")
 
-        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .en) == "Return to List Mode")
-        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHans) == "返回列表模式")
-        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHant) == "返回列表模式")
+        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .en) == "Return to List View")
+        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHans) == "返回列表视图")
+        #expect(L10n.Board.returnToListButton(shortcut: nil, language: .zhHant) == "返回列表檢視")
 
-        #expect(L10n.QuickNote.saveAndViewHelp(language: .en) == "Save and view this highlight in the main window")
-        #expect(L10n.QuickNote.saveAndViewHelp(language: .zhHans) == "保存并在主窗口查看该高亮")
-        #expect(L10n.QuickNote.saveAndViewHelp(language: .zhHant) == "儲存並在主視窗檢視此高亮")
+        #expect(L10n.QuickNote.saveAndViewHelp(language: .en) == "Save and view this slip in the main window")
+        #expect(L10n.QuickNote.saveAndViewHelp(language: .zhHans) == "保存并在主窗口查看该摘录")
+        #expect(L10n.QuickNote.saveAndViewHelp(language: .zhHant) == "儲存並在主視窗檢視此摘錄")
     }
 
     @Test("Removed shortcut hint keys do not exist in any localization table")
@@ -862,6 +862,180 @@ struct AppLocalizationTests {
                 )
             }
         }
+    }
+
+    @Test("All localization tables comply with GLOSSARY.md terminology rules")
+    func allLocalizationTablesComplyWithGlossary() throws {
+        let en = try #require(AppLocalization.stringsTable(for: .en), "Missing en.lproj/Localizable.strings")
+        let zhHans = try #require(AppLocalization.stringsTable(for: .zhHans), "Missing zh-Hans.lproj/Localizable.strings")
+        let zhHant = try #require(AppLocalization.stringsTable(for: .zhHant), "Missing zh-Hant.lproj/Localizable.strings")
+
+        // MARK: English forbidden terms
+        let enForbiddenSubstrings = [
+            "highlight",
+            "annotation",
+            "annotated",
+            "unannotated",
+            "focus board",
+            "captured passage",
+            "preferences",
+            "open library",
+            "list mode",
+            "copy text",
+            "view in library",
+            "in library",
+            "silent save",
+            "capture with a note"
+        ]
+        let enCardWordRegex = try NSRegularExpression(pattern: #"\bcards?\b"#, options: [.caseInsensitive])
+
+        for (key, value) in en.sorted(by: { $0.key < $1.key }) {
+            for forbidden in enForbiddenSubstrings {
+                #expect(
+                    !value.localizedCaseInsensitiveContains(forbidden),
+                    "Forbidden English term '\(forbidden)' in en.lproj key '\(key)': \(value)"
+                )
+            }
+            let fullRange = NSRange(value.startIndex..<value.endIndex, in: value)
+            #expect(
+                enCardWordRegex.firstMatch(in: value, range: fullRange) == nil,
+                "Forbidden standalone word 'card'/'cards' in en.lproj key '\(key)': \(value)"
+            )
+        }
+
+        // MARK: English canonical checks
+        #expect(en["main_window.search.placeholder"] == "Search slips, #tags…")
+        #expect(en["inspector.section.quote"] == "Quote")
+        #expect(en["inspector.section.note"] == "Note")
+        #expect(en["inspector.action.copy_text"] == "Copy Quote")
+        #expect(en["highlight_list.menu.copy_text"] == "Copy Quote")
+        #expect(en["menubar.recent.click_to_copy"] == "Click to copy quote")
+        #expect(en["sidebar.all_highlights"] == "All Slips")
+        #expect(en["sidebar.annotated"] == "Noted")
+        #expect(en["sidebar.unannotated"] == "Unnoted")
+        #expect(en["menubar.action.open_main_window"] == "Open Main Window")
+        #expect(en["settings.shortcut.quick_save_and_view"] == "Save & View in Main Window")
+        #expect(en["settings.header.subtitle"] == "Quietslip · Settings")
+        #expect(en["app.menu.toggle_board_mode"] == "Toggle Board View")
+        #expect(en["board.card_count_one"] == "%d slip")
+        #expect(en["board.card_count_other"] == "%d slips")
+        #expect(en["board.empty.return_to_list"] == "Return to List View")
+        #expect(en["toast.saved.title"] == "Slip Saved")
+        #expect(en["settings.shortcut.quick_save"] == "Quick Save")
+        #expect(en["settings.shortcut.capture_with_note"] == "Capture with Note")
+
+        // MARK: zh-Hans forbidden terms
+        let zhHansForbiddenSubstrings = [
+            "高亮",
+            "聚焦看板",
+            "偏好设置",
+            "捕获摘录",
+            "试抓",
+            "抓取",
+            "正文",
+            "卡片",
+            "列表模式",
+            "右侧详情栏",
+            "资料库边栏",
+            "资料库主窗口",
+            "打开资料库",
+            "在资料库查看",
+            "来源分组",
+            "文档来源",
+            "静默保存",
+            "捕获并添加批注",
+            "Toast",
+            "笔记"
+        ]
+
+        for (key, value) in zhHans.sorted(by: { $0.key < $1.key }) {
+            for forbidden in zhHansForbiddenSubstrings {
+                #expect(
+                    !value.localizedCaseInsensitiveContains(forbidden),
+                    "Forbidden zh-Hans term '\(forbidden)' in zh-Hans.lproj key '\(key)': \(value)"
+                )
+            }
+        }
+
+        // MARK: zh-Hans canonical checks
+        #expect(zhHans["app.display_name"] == "静摘")
+        #expect(zhHans["onboarding.window_title"] == "欢迎使用静摘")
+        #expect(zhHans["menubar.action.quit"] == "退出 Quietslip")
+        #expect(zhHans["settings.header.title"] == "设置")
+        #expect(zhHans["settings.header.subtitle"] == "Quietslip · 设置")
+        #expect(zhHans["menubar.action.settings"] == "设置")
+        #expect(zhHans["sidebar.section.library"] == "资料库")
+        #expect(zhHans["settings.storage.path_label"] == "SQLite 资料库路径")
+        #expect(zhHans["menubar.action.open_main_window"] == "打开主窗口")
+        #expect(zhHans["settings.shortcut.quick_save_and_view"] == "保存并在主窗口查看")
+        #expect(zhHans["inspector.section.quote"] == "原文")
+        #expect(zhHans["inspector.action.copy_text"] == "复制原文")
+        #expect(zhHans["highlight_list.menu.copy_text"] == "复制原文")
+        #expect(zhHans["menubar.recent.click_to_copy"] == "点击复制原文")
+        #expect(zhHans["main_window.inspector.hide_help"] == "隐藏详情栏")
+        #expect(zhHans["main_window.inspector.show_help"] == "显示详情栏")
+        #expect(zhHans["board.card_count_one"] == "%d 条摘录")
+        #expect(zhHans["board.card_count_other"] == "%d 条摘录")
+        #expect(zhHans["board.empty.return_to_list"] == "返回列表视图")
+        #expect(zhHans["onboarding.shortcuts.quick_save_description"]?.contains("轻提示") == true)
+        #expect(zhHans["onboarding.practice.captured_badge"] == "捕获成功")
+
+        // MARK: zh-Hant forbidden terms
+        let zhHantForbiddenSubstrings = [
+            "高亮",
+            "聚焦看板",
+            "偏好設定",
+            "擷取摘錄",
+            "試抓",
+            "抓取",
+            "內文",
+            "卡片",
+            "列表模式",
+            "右側詳情欄",
+            "資料庫邊欄",
+            "資料庫主視窗",
+            "開啟資料庫",
+            "在資料庫檢視",
+            "來源分組",
+            "文件來源",
+            "靜默儲存",
+            "擷取並新增批註",
+            "Toast",
+            "通知",
+            "筆記"
+        ]
+
+        for (key, value) in zhHant.sorted(by: { $0.key < $1.key }) {
+            for forbidden in zhHantForbiddenSubstrings {
+                #expect(
+                    !value.localizedCaseInsensitiveContains(forbidden),
+                    "Forbidden zh-Hant term '\(forbidden)' in zh-Hant.lproj key '\(key)': \(value)"
+                )
+            }
+        }
+
+        // MARK: zh-Hant canonical checks
+        #expect(zhHant["app.display_name"] == "靜摘")
+        #expect(zhHant["onboarding.window_title"] == "歡迎使用靜摘")
+        #expect(zhHant["menubar.action.quit"] == "結束 Quietslip")
+        #expect(zhHant["settings.header.title"] == "設定")
+        #expect(zhHant["settings.header.subtitle"] == "Quietslip · 設定")
+        #expect(zhHant["menubar.action.settings"] == "設定")
+        #expect(zhHant["sidebar.section.library"] == "資料庫")
+        #expect(zhHant["settings.storage.path_label"] == "SQLite 資料庫路徑")
+        #expect(zhHant["menubar.action.open_main_window"] == "開啟主視窗")
+        #expect(zhHant["settings.shortcut.quick_save_and_view"] == "儲存並在主視窗檢視")
+        #expect(zhHant["inspector.section.quote"] == "原文")
+        #expect(zhHant["inspector.action.copy_text"] == "複製原文")
+        #expect(zhHant["highlight_list.menu.copy_text"] == "複製原文")
+        #expect(zhHant["menubar.recent.click_to_copy"] == "點擊複製原文")
+        #expect(zhHant["main_window.inspector.hide_help"] == "隱藏詳情欄")
+        #expect(zhHant["main_window.inspector.show_help"] == "顯示詳情欄")
+        #expect(zhHant["board.card_count_one"] == "%d 則摘錄")
+        #expect(zhHant["board.card_count_other"] == "%d 則摘錄")
+        #expect(zhHant["board.empty.return_to_list"] == "返回列表檢視")
+        #expect(zhHant["onboarding.shortcuts.quick_save_description"]?.contains("輕提示") == true)
+        #expect(zhHant["onboarding.practice.captured_badge"] == "擷取成功")
     }
 
     // MARK: - Helpers

@@ -2,8 +2,8 @@
 "app.display_name" = "Quietslip";
 "app.open_main_window" = "Open Main Window";
 "app.menu.toggle_sidebar" = "Toggle Sidebar";
-"app.menu.toggle_board_mode" = "Toggle Focus Board";
-"app.menu.search_highlights" = "Search Highlights…";
+"app.menu.toggle_board_mode" = "Toggle Board View";
+"app.menu.search_highlights" = "Search Slips…";
 "app.language.follow_system" = "Follow System";
 "app.action.cancel" = "Cancel";
 "app.action.save" = "Save";
@@ -13,7 +13,7 @@
 
 /* Settings */
 "settings.header.title" = "Settings";
-"settings.header.subtitle" = "Quietslip · Preferences";
+"settings.header.subtitle" = "Quietslip · Settings";
 "settings.section.global_shortcuts" = "Global Shortcuts";
 "settings.shortcut.quick_save" = "Quick Save";
 "settings.shortcut.capture_with_note" = "Capture with Note";
@@ -26,17 +26,17 @@
 "settings.shortcuts.group.panel_title" = "Floating Panels & Sheets";
 "settings.shortcuts.group.panel_subtitle" = "Works in Quick Note and Quick Edit";
 "settings.shortcut.open_main_window" = "Open Main Window";
-"settings.shortcut.open_main_window_description" = "Bring the Quietslip library window to front";
+"settings.shortcut.open_main_window_description" = "Bring the Quietslip main window to front";
 "settings.shortcut.toggle_sidebar" = "Toggle Sidebar";
-"settings.shortcut.toggle_sidebar_description" = "Show or hide the left library sidebar";
-"settings.shortcut.toggle_board_mode" = "Toggle Focus Board";
-"settings.shortcut.toggle_board_mode_description" = "Switch between List View and Focus Board mode";
-"settings.shortcut.focus_search" = "Search Highlights";
+"settings.shortcut.toggle_sidebar_description" = "Show or hide the sidebar";
+"settings.shortcut.toggle_board_mode" = "Toggle Board View";
+"settings.shortcut.toggle_board_mode_description" = "Switch between List View and Board View";
+"settings.shortcut.focus_search" = "Search Slips";
 "settings.shortcut.focus_search_description" = "Focus the search bar in the main window";
 "settings.shortcut.quick_save_note" = "Save Note / Changes";
 "settings.shortcut.quick_save_note_description" = "Save and close the Quick Note panel or Quick Edit sheet";
-"settings.shortcut.quick_save_and_view" = "Save & View in Library";
-"settings.shortcut.quick_save_and_view_description" = "Save in Quick Note and jump to the highlight in the main window";
+"settings.shortcut.quick_save_and_view" = "Save & View in Main Window";
+"settings.shortcut.quick_save_and_view_description" = "Save in Quick Note and jump to the slip in the main window";
 "settings.section.general_and_appearance" = "General & Appearance";
 "settings.language.label" = "Language";
 "settings.language.restart_hint" = "In-app UI updated. Restart to also apply to system menus and file dialogs.";
@@ -73,7 +73,7 @@
 
 /* Onboarding */
 "onboarding.window_title" = "Welcome to Quietslip";
-"onboarding.subtitle" = "Set up in two steps to capture highlights and notes seamlessly from any app.";
+"onboarding.subtitle" = "Set up in two steps to capture slips and notes seamlessly from any app.";
 "onboarding.step.accessibility" = "1. Accessibility";
 "onboarding.step.shortcuts_and_practice" = "2. Shortcuts & Practice";
 "onboarding.accessibility.title" = "Grant Accessibility Permission (Required)";
@@ -91,10 +91,10 @@
 "onboarding.shortcuts.capture_with_note_description" = "Open a quick-note panel to add notes and tags before saving";
 "onboarding.practice.prompt" = "Sample text (select any text below and press a shortcut to try)";
 "onboarding.practice.captured_badge" = "Captured!";
-"onboarding.practice.sample_passage" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (%1$@) or Capture with Note (%2$@) to try seamless highlight capture!";
-"onboarding.practice.sample_passage_quick_save_only" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (%@) to try seamless highlight capture!";
-"onboarding.practice.sample_passage_capture_with_note_only" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Capture with Note (%@) to try seamless highlight capture!";
-"onboarding.practice.sample_passage_no_shortcuts" = "The real value of reading isn't how many passages you highlight, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nConfigure a Quick Save or Capture with Note shortcut above, then select any sentence here to try seamless highlight capture!";
+"onboarding.practice.sample_passage" = "The real value of reading isn't how many passages you save, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (%1$@) or Capture with Note (%2$@) to try seamless slip capture!";
+"onboarding.practice.sample_passage_quick_save_only" = "The real value of reading isn't how many passages you save, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Quick Save (%@) to try seamless slip capture!";
+"onboarding.practice.sample_passage_capture_with_note_only" = "The real value of reading isn't how many passages you save, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nSelect any sentence here and press Capture with Note (%@) to try seamless slip capture!";
+"onboarding.practice.sample_passage_no_shortcuts" = "The real value of reading isn't how many passages you save, but turning scattered insights from web pages, papers, and books into your own connected knowledge.\nConfigure a Quick Save or Capture with Note shortcut above, then select any sentence here to try seamless slip capture!";
 "onboarding.button.back" = "Back";
 "onboarding.button.next" = "Next";
 "onboarding.button.finish" = "Finish & Get Started";
@@ -104,29 +104,29 @@
 "menubar.accessibility.granted" = "Ready";
 "menubar.accessibility.not_granted" = "Accessibility Needed";
 "menubar.accessibility.not_granted_help" = "Click to open setup guide";
-"menubar.recent.title" = "Recent Highlights";
-"menubar.recent.click_to_copy" = "Click to copy text";
-"menubar.recent.empty" = "No highlights yet. Configure a Quick Save shortcut in Settings to capture.";
-"menubar.recent.empty_with_shortcut" = "No highlights yet. Select text and press %@ to capture.";
+"menubar.recent.title" = "Recent Slips";
+"menubar.recent.click_to_copy" = "Click to copy quote";
+"menubar.recent.empty" = "No slips yet. Configure a Quick Save shortcut in Settings to capture.";
+"menubar.recent.empty_with_shortcut" = "No slips yet. Select text and press %@ to capture.";
 "menubar.copied" = "Copied";
-"menubar.action.open_main_window" = "Open Library";
+"menubar.action.open_main_window" = "Open Main Window";
 "menubar.action.settings" = "Settings";
 "menubar.action.quit" = "Quit Quietslip";
 
 /* Main Window */
-"main_window.highlight_count_one" = "%d highlight";
-"main_window.highlight_count_other" = "%d highlights";
+"main_window.highlight_count_one" = "%d slip";
+"main_window.highlight_count_other" = "%d slips";
 "main_window.view_mode.list" = "List View";
 "main_window.view_mode.board" = "Board View";
-"main_window.view_mode.toggle_help" = "Switch between List and Focus Board mode";
-"main_window.view_mode.toggle_help_with_shortcut" = "Switch between List and Focus Board mode (%@)";
+"main_window.view_mode.toggle_help" = "Switch between List View and Board View";
+"main_window.view_mode.toggle_help_with_shortcut" = "Switch between List View and Board View (%@)";
 "main_window.export.button" = "Export Markdown";
 "main_window.export.help.single" = "Export current source as Markdown";
 "main_window.export.help.multiple" = "Export selected sources as Markdown";
 "main_window.export.help.all" = "Export all sources as Markdown";
 "main_window.inspector.hide_help" = "Hide Inspector";
 "main_window.inspector.show_help" = "Show Inspector";
-"main_window.search.placeholder" = "Search quotes, #tags…";
+"main_window.search.placeholder" = "Search slips, #tags…";
 "main_window.header.source_fallback" = "Source";
 "main_window.header.tag_fallback" = "Tag";
 "main_window.header.selected_sources_one" = "%d Selected Source";
@@ -147,9 +147,9 @@
 "sidebar.toggle.show_help" = "Show Sidebar";
 "sidebar.toggle.show_help_with_shortcut" = "Show Sidebar (%@)";
 "sidebar.source_actions.help" = "Source Actions";
-"sidebar.all_highlights" = "All Highlights";
-"sidebar.annotated" = "Annotated";
-"sidebar.unannotated" = "Unannotated";
+"sidebar.all_highlights" = "All Slips";
+"sidebar.annotated" = "Noted";
+"sidebar.unannotated" = "Unnoted";
 "sidebar.section.sources" = "SOURCES";
 "sidebar.section.tags" = "TAGS";
 "sidebar.empty.sources" = "No sources yet";
@@ -162,74 +162,74 @@
 "sidebar.menu.export_selected_markdown" = "Export Selected Sources as Markdown";
 "sidebar.menu.delete_selected_sources" = "Delete Selected Sources";
 "sidebar.rename.title" = "Rename Source";
-"sidebar.rename.subtitle_one" = "Updates the display title across all %d highlight from this source.";
-"sidebar.rename.subtitle_other" = "Updates the display title across all %d highlights from this source.";
+"sidebar.rename.subtitle_one" = "Updates the display title across all %d slip from this source.";
+"sidebar.rename.subtitle_other" = "Updates the display title across all %d slips from this source.";
 "sidebar.rename.placeholder" = "Source title";
 "sidebar.merge_single.title" = "Merge into Another Source";
-"sidebar.merge_single.subtitle_one" = "Move %2$d highlight from \"%1$@\" into the target source and delete the original source.";
-"sidebar.merge_single.subtitle_other" = "Move %2$d highlights from \"%1$@\" into the target source and delete the original source.";
-"sidebar.merge.candidate_count_one" = "%d highlight";
-"sidebar.merge.candidate_count_other" = "%d highlights";
+"sidebar.merge_single.subtitle_one" = "Move %2$d slip from \"%1$@\" into the target source and delete the original source.";
+"sidebar.merge_single.subtitle_other" = "Move %2$d slips from \"%1$@\" into the target source and delete the original source.";
+"sidebar.merge.candidate_count_one" = "%d slip";
+"sidebar.merge.candidate_count_other" = "%d slips";
 "sidebar.merge_multiple.title" = "Merge Selected Sources";
-"sidebar.merge_multiple.subtitle_unselected" = "Choose a target source to keep. Highlights from the other sources will be moved into it, and the original sources will be deleted.";
-"sidebar.merge_multiple.subtitle_s1_h1" = "Choose a target source to keep. %2$d highlight from the other %1$d source will be moved into it, and the original source will be deleted.";
-"sidebar.merge_multiple.subtitle_s1_hother" = "Choose a target source to keep. %2$d highlights from the other %1$d source will be moved into it, and the original source will be deleted.";
-"sidebar.merge_multiple.subtitle_sother_h1" = "Choose a target source to keep. %2$d highlight from the other %1$d sources will be moved into it, and the original sources will be deleted.";
-"sidebar.merge_multiple.subtitle_sother_hother" = "Choose a target source to keep. %2$d highlights from the other %1$d sources will be moved into it, and the original sources will be deleted.";
+"sidebar.merge_multiple.subtitle_unselected" = "Choose a target source to keep. Slips from the other sources will be moved into it, and the original sources will be deleted.";
+"sidebar.merge_multiple.subtitle_s1_h1" = "Choose a target source to keep. %2$d slip from the other %1$d source will be moved into it, and the original source will be deleted.";
+"sidebar.merge_multiple.subtitle_s1_hother" = "Choose a target source to keep. %2$d slips from the other %1$d source will be moved into it, and the original source will be deleted.";
+"sidebar.merge_multiple.subtitle_sother_h1" = "Choose a target source to keep. %2$d slip from the other %1$d sources will be moved into it, and the original sources will be deleted.";
+"sidebar.merge_multiple.subtitle_sother_hother" = "Choose a target source to keep. %2$d slips from the other %1$d sources will be moved into it, and the original sources will be deleted.";
 "sidebar.delete_source.title" = "Delete Source";
 "sidebar.delete_sources.title" = "Delete Selected Sources";
-"sidebar.delete_source.message_one" = "Are you sure you want to delete \"%1$@\" and its %2$d highlight? This action cannot be undone.";
-"sidebar.delete_source.message_other" = "Are you sure you want to delete \"%1$@\" and its %2$d highlights? This action cannot be undone.";
-"sidebar.delete_sources.message_one" = "Are you sure you want to delete the %1$d selected sources and their %2$d highlight? This action cannot be undone.";
-"sidebar.delete_sources.message_other" = "Are you sure you want to delete the %1$d selected sources and their %2$d highlights? This action cannot be undone.";
+"sidebar.delete_source.message_one" = "Are you sure you want to delete \"%1$@\" and its %2$d slip? This action cannot be undone.";
+"sidebar.delete_source.message_other" = "Are you sure you want to delete \"%1$@\" and its %2$d slips? This action cannot be undone.";
+"sidebar.delete_sources.message_one" = "Are you sure you want to delete the %1$d selected sources and their %2$d slip? This action cannot be undone.";
+"sidebar.delete_sources.message_other" = "Are you sure you want to delete the %1$d selected sources and their %2$d slips? This action cannot be undone.";
 
-/* Highlight List */
-"highlight_list.menu.merge_selected" = "Merge Selected Highlights";
-"highlight_list.menu.copy_text" = "Copy Text";
-"highlight_list.menu.delete_highlight" = "Delete Highlight";
-"highlight_list.menu.delete_selected" = "Delete Selected Highlights";
-"highlight_list.delete_single.message" = "Are you sure you want to delete this highlight? This action cannot be undone.";
-"highlight_list.delete_multiple.message_one" = "Are you sure you want to delete the %d selected highlight? This action cannot be undone.";
-"highlight_list.delete_multiple.message_other" = "Are you sure you want to delete the %d selected highlights? This action cannot be undone.";
-"highlight_list.empty.search_title" = "No Matching Highlights";
-"highlight_list.empty.title" = "No Highlights Yet";
+/* Slip List */
+"highlight_list.menu.merge_selected" = "Merge Selected Slips";
+"highlight_list.menu.copy_text" = "Copy Quote";
+"highlight_list.menu.delete_highlight" = "Delete Slip";
+"highlight_list.menu.delete_selected" = "Delete Selected Slips";
+"highlight_list.delete_single.message" = "Are you sure you want to delete this slip? This action cannot be undone.";
+"highlight_list.delete_multiple.message_one" = "Are you sure you want to delete the %d selected slip? This action cannot be undone.";
+"highlight_list.delete_multiple.message_other" = "Are you sure you want to delete the %d selected slips? This action cannot be undone.";
+"highlight_list.empty.search_title" = "No Matching Slips";
+"highlight_list.empty.title" = "No Slips Yet";
 "highlight_list.empty.search_description" = "Try a different search query or switch to another filter.";
-"highlight_list.empty.description" = "Select text in any app and press %1$@ to quick save, or %2$@ to capture with a note.";
-"highlight_list.empty.description_quick_save_only" = "Select text in any app and press %@ to quick save.";
-"highlight_list.empty.description_capture_with_note_only" = "Select text in any app and press %@ to capture with a note.";
-"highlight_list.empty.description_no_shortcuts" = "Configure a global capture shortcut in Settings, then select text in any app to save highlights.";
+"highlight_list.empty.description" = "Select text in any app and press %1$@ for Quick Save, or %2$@ for Capture with Note.";
+"highlight_list.empty.description_quick_save_only" = "Select text in any app and press %@ for Quick Save.";
+"highlight_list.empty.description_capture_with_note_only" = "Select text in any app and press %@ for Capture with Note.";
+"highlight_list.empty.description_no_shortcuts" = "Configure a global capture shortcut in Settings, then select text in any app to save slips.";
 "highlight_list.empty.clear_search" = "Clear Search";
-"highlight_list.empty.filtered_title" = "No Matching Highlights";
-"highlight_list.empty.filtered_description" = "Try removing a source, tag, or annotation filter to see more highlights.";
+"highlight_list.empty.filtered_title" = "No Matching Slips";
+"highlight_list.empty.filtered_description" = "Try removing a source, tag, or note filter to see more slips.";
 "highlight_list.empty.clear_filters" = "Clear Filters";
 
-/* Board */
-"board.card_count_one" = "%d card";
-"board.card_count_other" = "%d cards";
-"board.hint" = "Drag cards from the same source to merge · Double-click to quick edit · ⌘Z to undo";
-"board.drag_hint_short" = "Drag same-source cards to merge · Double-click to quick edit";
+/* Board View */
+"board.card_count_one" = "%d slip";
+"board.card_count_other" = "%d slips";
+"board.hint" = "Drag slips from the same source to merge · Double-click to quick edit · ⌘Z to undo";
+"board.drag_hint_short" = "Drag same-source slips to merge · Double-click to quick edit";
 "board.undo_badge" = "Undo ⌘Z";
 "board.menu.quick_edit" = "Quick Edit";
 "board.drop_badge" = "Drop to Merge";
-"board.empty.title" = "No Highlights in This View";
-"board.empty.search_description" = "Try a different search query, or return to List mode to switch sources or tags.";
-"board.empty.return_to_list" = "Return to List Mode";
-"board.empty.return_to_list_with_shortcut" = "Return to List Mode (%@)";
+"board.empty.title" = "No Slips in This View";
+"board.empty.search_description" = "Try a different search query, or return to List View to switch sources or tags.";
+"board.empty.return_to_list" = "Return to List View";
+"board.empty.return_to_list_with_shortcut" = "Return to List View (%@)";
 
 /* Inspector */
-"inspector.empty.title" = "No Highlight Selected";
-"inspector.empty.description" = "Select a highlight in the list to view and edit its text, note, tags, and source info.";
-"inspector.multi.selected_count_one" = "%d Highlight Selected";
-"inspector.multi.selected_count_other" = "%d Highlights Selected";
-"inspector.multi.merge_description" = "Selected highlights are from the same source and can be merged in capture order (⌘Z to undo).";
-"inspector.action.copy_text" = "Copy Text";
+"inspector.empty.title" = "No Slip Selected";
+"inspector.empty.description" = "Select a slip in the list to view and edit its quote, note, tags, and source info.";
+"inspector.multi.selected_count_one" = "%d Slip Selected";
+"inspector.multi.selected_count_other" = "%d Slips Selected";
+"inspector.multi.merge_description" = "Selected slips are from the same source and can be merged in capture order (⌘Z to undo).";
+"inspector.action.copy_text" = "Copy Quote";
 "inspector.action.copied" = "Copied";
 "inspector.action.go_to_source" = "Go to Source";
-"inspector.action.go_to_source_help" = "Jump to this highlight's source";
-"inspector.action.delete_help" = "Delete Highlight";
+"inspector.action.go_to_source_help" = "Jump to this slip's source";
+"inspector.action.delete_help" = "Delete Slip";
 "inspector.action.delete_accessibility_label" = "Delete";
-"inspector.section.quote" = "Captured Passage";
-"inspector.section.note" = "Annotation";
+"inspector.section.quote" = "Quote";
+"inspector.section.note" = "Note";
 "inspector.note.auto_saved" = "Auto-saved";
 "inspector.note.placeholder" = "Add a note…";
 "inspector.section.tags" = "Tags";
@@ -247,10 +247,10 @@
 "inspector.source.link_file" = "Link File…";
 "inspector.source.open_file" = "Open File";
 "inspector.source.file_path_placeholder" = "Local file path";
-"inspector.source.file_missing_description" = "The original file was moved or deleted. Existing highlights are unaffected—click \"Relocate…\" to link a new path.";
+"inspector.source.file_missing_description" = "The original file was moved or deleted. Existing slips are unaffected—click \"Relocate…\" to link a new path.";
 
 /* Quick Edit Sheet */
-"quick_edit.title" = "Quick Edit Highlight";
+"quick_edit.title" = "Quick Edit Slip";
 "quick_edit.note.optional" = "Optional";
 "quick_edit.tags.placeholder" = "Add tag (Return or comma to confirm)…";
 "quick_edit.tags.suggested_label" = "Suggested:";
@@ -265,19 +265,19 @@
 "quick_note.note_placeholder" = "Add a note…";
 "quick_note.tags_placeholder" = "Add tag…";
 "quick_note.action.save_and_view" = "Save & View";
-"quick_note.action.save_and_view_help" = "Save and view this highlight in the main window";
+"quick_note.action.save_and_view_help" = "Save and view this slip in the main window";
 
-/* Toast Panel */
-"toast.saved.title" = "Highlight Saved";
+/* Toast */
+"toast.saved.title" = "Slip Saved";
 "toast.notice.reveal" = "Reveal";
-"toast.saved.open_help" = "Click to view this highlight in the main window";
+"toast.saved.open_help" = "Click to view this slip in the main window";
 "toast.saved.undo" = "Undo";
 "toast.saved.add_note" = "Add Note";
 
 /* Notices & Errors */
 "notice.empty_selection" = "No selected text detected";
-"notice.duplicate_skipped" = "Highlight already saved";
-"notice.different_sources_merge_rejected" = "Only highlights from the same source can be merged";
+"notice.duplicate_skipped" = "Slip already saved";
+"notice.different_sources_merge_rejected" = "Only slips from the same source can be merged";
 "notice.database_fallback_in_memory" = "Failed to open local database; running in temporary in-memory mode: %@";
 "notice.missing_local_file" = "Local file not found. It may have been moved or deleted. Click \"Relocate…\" to update the path.";
 "notice.relocated_local_file" = "Local file path updated";
@@ -290,10 +290,10 @@
 "notice.no_sources_to_export" = "No sources available to export";
 "notice.cannot_open_exported_file" = "Unable to open exported file: file does not exist";
 "notice.cannot_open_exported_folder" = "Unable to open exported folder: folder does not exist";
-"notice.error.load_highlights" = "Failed to load highlights: %@";
-"notice.error.focus_highlight" = "Failed to locate highlight: %@";
-"notice.error.save_highlight" = "Failed to save highlight: %@";
-"notice.error.delete_highlight" = "Failed to delete highlight: %@";
+"notice.error.load_highlights" = "Failed to load slips: %@";
+"notice.error.focus_highlight" = "Failed to locate slip: %@";
+"notice.error.save_highlight" = "Failed to save slip: %@";
+"notice.error.delete_highlight" = "Failed to delete slip: %@";
 "notice.error.rename_source" = "Failed to rename source: %@";
 "notice.error.update_source_metadata" = "Failed to update source info: %@";
 "notice.error.open_local_file" = "Failed to open local file: %@";
@@ -302,7 +302,7 @@
 "notice.error.merge_sources" = "Failed to merge sources: %@";
 "notice.error.delete_sources" = "Failed to delete source: %@";
 "notice.error.export_failed" = "Export failed: %@";
-"notice.error.merge_highlights" = "Failed to merge highlights: %@";
+"notice.error.merge_highlights" = "Failed to merge slips: %@";
 "notice.error.undo_merge" = "Failed to undo merge: %@";
 
 /* Save / Open Panels */
@@ -319,16 +319,16 @@
 "panels.choose_pdf.prompt" = "Choose";
 
 /* Storage Errors */
-"storage_error.highlight_not_found" = "The specified highlight could not be found.";
+"storage_error.highlight_not_found" = "The specified slip could not be found.";
 "storage_error.source_not_found" = "The specified source could not be found.";
 "storage_error.invalid_uuid" = "Invalid identifier: %@";
 "storage_error.invalid_source_kind" = "Invalid source type: %@";
-"storage_error.duplicate_source_canonical_key" = "This local file is already linked to another source. Use \"Merge into Another Source…\" in the sidebar to combine highlights.";
+"storage_error.duplicate_source_canonical_key" = "This local file is already linked to another source. Use \"Merge into Another Source…\" in the sidebar to combine slips.";
 "storage_error.invalid_local_file_path" = "The selected local file does not exist or cannot be accessed.";
 "storage_error.not_implemented" = "Feature not implemented: %@";
 
 /* Undo */
-"undo.merge_highlights" = "Merge Highlights";
+"undo.merge_highlights" = "Merge Slips";
 
 /* Capture */
 "capture.unknown_app" = "Unknown App";

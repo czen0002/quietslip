@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 struct PDFFileTrackingUITests {
     private static let missingFileNotice = "本地文件不存在，可能已被移动或删除，请点击「重新定位…」更新路径。"
     private static let relocatedSuccessNotice = "已更新本地文件路径"
-    private static let duplicateCanonicalKeyNotice = "该本地文件已对应另一个来源，请在左侧使用「合并到其他来源…」整合高亮"
+    private static let duplicateCanonicalKeyNotice = "该本地文件已对应另一个来源，请在侧边栏使用「合并到其他来源…」整合摘录"
     private static let invalidLocalFileNotice = "所选本地文件不存在或无法访问"
 
     private func makeTemporaryDirectory() throws -> URL {
