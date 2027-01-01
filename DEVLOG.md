@@ -1059,3 +1059,33 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/github-workflows`，分支 `feat/github-workflows`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `APPROVED`，0 Critical / 0 Important），全任务完成后经独立最终全局审查 `Ready to merge: Yes`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑 `./scripts/test-release-workflow.sh`：**8 / 8 全部通过**；复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**407 / 407 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 232、`AppLocalizationTests` 19），覆盖全部 46 个测试套件。
   * 完成本地端到端 `./scripts/package-release.sh --tag v1.21.1` 真机完整 Release 编译与打包实测，`.dmg`、`.zip` 与 `SHA256SUMS.txt` 全部生成并通过校验。
+
+
+---
+
+## 品牌更名与全链路切换为 Quietslip（静摘）记录（2027-01-01）
+
+### 变更：将应用由 `JustHighlights`（`com.justhighlights.app`）完整更名为 `Quietslip`（`io.github.czen0002.quietslip`），系统内始终保持英文名，中文文档与宣传配称「静摘」（`9c502ef`、`dad4c8f`、`860f25a`、`db3a60c`）
+
+* **背景与目标**：
+  * 结合独立公证分发（官网 / GitHub Releases / Homebrew Cask）定位与撞名调研结果，在公开发布前将应用更名为零竞品冲突、贴合“静默无感捕获 + 卡片摘录”定位的 **Quietslip（静摘）**，并采用反向 GitHub 命名空间 `io.github.czen0002.quietslip` 作为永久 Bundle ID；同时不保留历史 `JustHighlights` 本地目录迁移逻辑，并保持过往 `DEVLOG.md` 与历史 `docs/superpowers/` 文档原貌不变。
+* **核心实现**：
+  * **Task 1 — SwiftPM 包、模块、存储路径与运行时标识符更名（`9c502ef`）**：
+    * `Package.swift` 包名改为 `Quietslip`，产物与目标对应更名为 `QuietslipUI`、`QuietslipApp`、`QuietslipUITests`，并通过 `git mv` 迁移 `Sources/QuietslipUI`、`Sources/QuietslipApp/QuietslipApp.swift` 与 `Tests/QuietslipUITests`（保留完整 git 历史）；
+    * `Sources/Storage/DatabaseManager.swift` 默认 SQLite 路径切换为 `~/Library/Application Support/Quietslip/library.sqlite`（无旧目录迁移）；
+    * 全面更新 `AppSettings`（`quietslip.settings.*`）、`AppShortcuts`（`quietslip.shortcuts.*` 与临时套件 `io.github.czen0002.quietslip.shortcuts.ephemeral.*`）、`Notification.Name`（`quietslipFlushPendingEdits` / `quietslipToggleSidebar` / `quietslipToggleBoardMode` / `quietslipFocusSearch`）、`MainWindowView` 坐标空间与 `MenuBarView` / `SidebarView` 品牌标题及 35 个测试文件。
+  * **Task 2 — App Bundle 身份与三语本地化切换（`dad4c8f`）**：
+    * `AppSupport/Info.plist` 更新 `CFBundleDisplayName` / `CFBundleName` 为 `Quietslip`、`CFBundleExecutable` 为 `QuietslipApp`、`CFBundleIdentifier` 为 `io.github.czen0002.quietslip`；
+    * 更新 `AppSupport/Localizations/{en,zh-Hans,zh-Hant}.lproj/InfoPlist.strings` 与 `Sources/AppLocalization/Resources/{en,zh-Hans,zh-Hant}.lproj/Localizable.strings` 全部应用名引用为 `Quietslip`，且在 `BundlePackagingTests.swift` 中显式断言 `InfoPlist.strings` 不含 `CFBundleDisplayName`/`CFBundleName` 覆写以锁死系统下始终显示英文 `Quietslip`，并在 `AppLocalizationTests.swift` 新增全表防回归校验测试。
+  * **Task 3 — 构建/打包/发布脚本、GitHub Workflows 与 `README.md` 更新（`860f25a`）**：
+    * 同步更新 `scripts/bundle-app.sh`、`scripts/generate-app-icon.sh`、`scripts/package-release.sh`、`scripts/test-release-workflow.sh`、`.github/workflows/ci.yml`、`.github/workflows/release.yml` 至 `Quietslip.app`、`QuietslipApp`、`Quietslip_AppLocalization.bundle`、`Quietslip_QuietslipUI.bundle`、`Quietslip-<tag>-macos-arm64.{dmg,zip}` 与 `xattr -cr /Applications/Quietslip.app`；
+    * `README.md` 标题更新为 `# Quietslip（静摘）`，同步更新数据库路径、本地 `Quietslip Dev` 自签名证书说明及验收命令。
+  * **最终全局审查修复波 — 杜绝增量/CI 缓存旧 `.bundle` 泄漏（`db3a60c`）**：
+    * 最终审查发现 `scripts/bundle-app.sh` 此前使用 `"${BIN_DIR}"/*.bundle` 通配符拷贝会把增量或 CI 缓存 `.build` 目录中残留的约 1.5 MB 旧 `JustHighlights_*.bundle` 一并打进 `Quietslip.app`；
+    * 将 `scripts/bundle-app.sh` 改为显式 4 项白名单（`Quietslip_AppLocalization.bundle`、`Quietslip_QuietslipUI.bundle`、`KeyboardShortcuts_KeyboardShortcuts.bundle`、`GRDB_GRDB.bundle`），在 `.github/workflows/{ci,release}.yml` 的 `.build` 缓存 `key` 与 `restore-keys` 均纳入 `hashFiles('Package.swift')`，同步补齐 `BundlePackagingTests.swift`、`scripts/test-release-workflow.sh` 回归断言，并将 `scripts/generate-app-icon.sh` 临时探测文件名更新为 `.quietslip-write-probe-$$`。
+  * **沉淀文档（`docs/superpowers/`）**：
+    * 设计规格：`docs/superpowers/specs/2027-01-01-rename-to-quietslip-design.md`（`ddabedd`）；实现计划：`docs/superpowers/plans/2027-01-01-rename-to-quietslip.md`（`ddabedd`）。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/rename-quietslip`，分支 `feat/rename-quietslip`）逐 Task（Task 1 → Task 2 → Task 3）完成实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `Approved`），全分支最终独立审查检出并修复 1 项打包/缓存资源泄漏问题（`db3a60c`），经独立聚焦复核 `Approved (Ready to merge)` 后快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**408 / 408 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 232、`AppLocalizationTests` 20），覆盖全部 46 个测试套件。
+  * `main` 主目录复跑 `./scripts/test-release-workflow.sh`：**8 / 8 全部通过**；复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict`，确认 `Contents/Resources/` 仅含 4 个白名单 `.bundle` 且零旧 `JustHighlights_*.bundle` 残留。
