@@ -13,7 +13,6 @@
 
 /* 设置 */
 "settings.header.title" = "设置";
-"settings.header.subtitle" = "Quietslip · 设置";
 "settings.section.global_shortcuts" = "全局快捷键";
 "settings.shortcut.quick_save" = "静默快存";
 "settings.shortcut.capture_with_note" = "捕获并批注";

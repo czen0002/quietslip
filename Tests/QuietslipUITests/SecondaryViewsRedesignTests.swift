@@ -350,9 +350,11 @@ struct SecondaryViewsRedesignTests {
             )
 
             let rendered = collectSwiftUITextStrings(for: settingsView, language: lang)
-            // Custom Stitch header (no redundant Back to Library button)
+            // Custom Stitch header (no redundant subtitle or Back to Library button)
             #expect(rendered.contains(L10n.Settings.headerTitle(language: lang)))
-            #expect(rendered.contains(L10n.Settings.headerSubtitle(language: lang)))
+            #expect(!rendered.contains("Quietslip · Settings"))
+            #expect(!rendered.contains("Quietslip · 设置"))
+            #expect(!rendered.contains("Quietslip · 設定"))
             #expect(!rendered.contains("Back to Library"))
             #expect(!rendered.contains("返回资料库"))
             #expect(!rendered.contains("返回資料庫"))

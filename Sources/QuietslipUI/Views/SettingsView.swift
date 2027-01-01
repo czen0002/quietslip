@@ -77,12 +77,8 @@ public struct SettingsView: View {
             }
             .frame(width: 32, height: 32)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.Settings.headerTitle(language: language))
-                    .sageText(.titleLg, color: SageColors.onSurface)
-                Text(L10n.Settings.headerSubtitle(language: language))
-                    .sageText(.labelSm, color: SageColors.onSurfaceVariant)
-            }
+            Text(L10n.Settings.headerTitle(language: language))
+                .sageText(.titleLg, color: SageColors.onSurface)
 
             Spacer(minLength: 0)
         }
