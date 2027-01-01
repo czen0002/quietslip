@@ -1140,3 +1140,28 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-draggable-quick-panels`，分支 `fix/draggable-quick-panels`）完成 TDD 实现与双独立 Subagent 闭环审查（首轮 Reviewer 检出主窗口关闭未联动解绑、`.cancelAction` 与 IME 守卫冲突及 `hidesOnDeactivate` 3 项重要问题与测试缺口，回原 Implementer 修复补测后复核 `APPROVE`，0 Critical / 0 Important / 0 Minor），经本机真机实测通过后快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**425 / 425 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 245、`AppLocalizationTests` 24），覆盖全部 48 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
+
+
+---
+
+## 应用领域词汇表建立与全量文案统一记录（2027-01-01）
+
+### 变更：建立根目录 `GLOSSARY.md` 并统一三语文案、系统权限说明、测试断言与 `README.md`（`06b150d`、`3b4304e`、`1ad7972`、`cfeda6a`、`9a26f64`）
+
+* **背景与目标**：
+  * 更名为 **Quietslip（静摘）** 后，应用内存在多处术语漂移（如整条记录混用「高亮 / 摘录 / 卡片」与 `Highlight / Quote / Card`，引用原文混用「正文 / 內文 / 捕获摘录 / `Captured Passage` / `Text`」，用户评论在英文混用 `Note / Annotation`，窗口与集合混用「主窗口 / 资料库」，视图模式混用「看板视图 / 聚焦看板 / 列表模式」，设置混用「偏好设置 / 设置 / `Preferences` / `Settings`」，引导文案中夹杂英文 `Toast` 及「试抓 / 抓取」等）；
+  * 通过领域建模先确立唯一权威词汇表 `GLOSSARY.md`，并在严格不改动内部 Swift 类型名（如 `Highlight`、`L10n` 方法与 key）及 SQLite 表结构的前提下，统一全部用户可见文案、权限描述、文档与测试断言。
+* **核心实现**：
+  * **领域词汇表与计划文档（`06b150d`）**：
+    * 新增根目录 `GLOSSARY.md`（17 项核心与界面术语规范：`Slip / 摘录 / 摘錄`、`Quote / 原文`、`Note / 批注 / 批註`、`Noted & Unnoted / 已批注 & 未批注`、`Source / 来源 / 來源`、`Tag / 标签 / 標籤`、`Capture / 捕获 / 擷取`、`Quick Save / 静默快存`、`Capture with Note / 捕获并批注`、`Quietslip` 品牌展示分层规则、`Library / 资料库` 与 `Main Window / 主窗口` 职责分工、`List View / 列表视图` & `Board View / 看板视图`、`Sidebar / 侧边栏` & `Inspector / 详情栏`、`Settings / 设置 / 設定`、`Toast / 轻提示 / 輕提示`）及实现计划 `docs/superpowers/plans/2027-01-01-unify-glossary.md`。
+  * **Task 1 — 三语 `Localizable.strings` 全量统一与自动化合规守护测试（`3b4304e`）**：
+    * 同步更新 `Sources/AppLocalization/Resources/{en,zh-Hans,zh-Hant}.lproj/Localizable.strings` 全部 299 个 key，保持 key 集合与 `printf`/位置占位符 100% 一致，简体统一使用量词 `条`、繁体统一使用量词 `則`；
+    * 在 `Tests/AppLocalizationTests/AppLocalizationTests.swift` 更新文案抽查断言并新增零豁免全表守护测试 `allLocalizationTablesComplyWithGlossary()`，自动拦截旧术语回流。
+  * **Task 2 — 下游测试断言对齐（`1ad7972`）**：
+    * 同步更新 `Tests/StorageTests/`（`StorageLocalizationTests`、`StorageSearchTests`、`StorageLocalFileTrackingTests`）与 `Tests/QuietslipUITests/`（`AppLocalizationViewTests`、`LibraryViewModelAndBoardTests`、`PDFFileTrackingUITests`、`SageShortcutRecorderTests`）共 7 个测试文件的预期文案，并在 `AppLocalizationViewTests` 补齐旧术语反向断言。
+  * **Task 3 — 系统权限文案、`README.md` 与应用打包对齐（`cfeda6a`）**：
+    * 统一 `AppSupport/Info.plist` 与 `AppSupport/Localizations/{en,zh-Hans,zh-Hant}.lproj/InfoPlist.strings` 中的 `NSAppleEventsUsageDescription`（`reading slips` / `阅读摘录` / `閱讀摘錄`），保持 `CFBundleDisplayName` / `CFBundleName` 为 `Quietslip` 不变，同步更新 `BundlePackagingTests.swift` 与 `README.md`。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/unify-glossary`，分支 `feat/unify-glossary`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `Approved`），并通过独立高能力模型全分支端到端最终审查（`Ready to merge`，0 Critical / 0 Important），无冲突合入 `main`（`9a26f64`）并清理临时 worktree 与分支。
+  * `main` 主目录合入后复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**426 / 426 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 245、`AppLocalizationTests` 25），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
