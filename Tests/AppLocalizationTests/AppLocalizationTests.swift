@@ -202,9 +202,9 @@ struct AppLocalizationTests {
         #expect(L10n.Settings.revealInFinder(language: .en) == "Reveal in Finder")
 
         // Onboarding
-        #expect(L10n.Onboarding.windowTitle(language: .zhHans) == "欢迎使用 JustHighlights")
-        #expect(L10n.Onboarding.windowTitle(language: .zhHant) == "歡迎使用 JustHighlights")
-        #expect(L10n.Onboarding.windowTitle(language: .en) == "Welcome to JustHighlights")
+        #expect(L10n.Onboarding.windowTitle(language: .zhHans) == "欢迎使用 Quietslip")
+        #expect(L10n.Onboarding.windowTitle(language: .zhHant) == "歡迎使用 Quietslip")
+        #expect(L10n.Onboarding.windowTitle(language: .en) == "Welcome to Quietslip")
 
         #expect(L10n.Onboarding.stepAccessibility(language: .zhHans) == "1. 辅助功能权限")
         #expect(L10n.Onboarding.stepAccessibility(language: .zhHant) == "1. 輔助使用權限")
@@ -408,15 +408,15 @@ struct AppLocalizationTests {
         #expect(L10n.Settings.headerTitle(language: .zhHans) == "偏好设置")
         #expect(L10n.Settings.headerTitle(language: .zhHant) == "偏好設定")
 
-        #expect(L10n.Settings.headerSubtitle(language: .en) == "JustHighlights · Preferences")
-        #expect(L10n.Settings.headerSubtitle(language: .zhHans) == "JustHighlights · 偏好设置")
-        #expect(L10n.Settings.headerSubtitle(language: .zhHant) == "JustHighlights · 偏好設定")
+        #expect(L10n.Settings.headerSubtitle(language: .en) == "Quietslip · Preferences")
+        #expect(L10n.Settings.headerSubtitle(language: .zhHans) == "Quietslip · 偏好设置")
+        #expect(L10n.Settings.headerSubtitle(language: .zhHant) == "Quietslip · 偏好設定")
 
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .en) == "Automatically unwrap hard line breaks and hyphenation from PDFs")
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .zhHans) == "自动合并 PDF 中的硬换行与断词连字符")
         #expect(L10n.Settings.cleanPDFLineBreaksDescription(language: .zhHant) == "自動合併 PDF 中的硬換行與斷詞連字號")
 
-        #expect(L10n.Settings.showDockIconDescription(language: .en) == "Keep JustHighlights visible in the macOS Dock and Cmd+Tab switcher")
+        #expect(L10n.Settings.showDockIconDescription(language: .en) == "Keep Quietslip visible in the macOS Dock and Cmd+Tab switcher")
         #expect(L10n.Settings.showDockIconDescription(language: .zhHans) == "在 macOS 程序坞与 Command+Tab 切换器中显示图标")
         #expect(L10n.Settings.showDockIconDescription(language: .zhHant) == "在 macOS Dock 與 Command+Tab 切換器中顯示圖示")
 
@@ -575,9 +575,9 @@ struct AppLocalizationTests {
             assertCleanLocalizedString(appAlert, context: "alertAppConflictTitle [\(language.rawValue)]")
             #expect(appAlert.contains("Quick Save"))
 
-            let menuAlert = L10n.ShortcutRecorder.alertMenuConflictTitle("Hide JustHighlights", language: language)
+            let menuAlert = L10n.ShortcutRecorder.alertMenuConflictTitle("Hide Quietslip", language: language)
             assertCleanLocalizedString(menuAlert, context: "alertMenuConflictTitle [\(language.rawValue)]")
-            #expect(menuAlert.contains("Hide JustHighlights"))
+            #expect(menuAlert.contains("Hide Quietslip"))
         }
 
         #expect(
@@ -837,6 +837,26 @@ struct AppLocalizationTests {
         #expect(L10n.Panels.chooseLocalFileTitle(language: .en) == "Choose Local File")
         #expect(L10n.Panels.chooseLocalFileTitle(language: .zhHans) == "选择本地文件")
         #expect(L10n.Panels.chooseLocalFileTitle(language: .zhHant) == "選擇本機檔案")
+    }
+
+    @Test("All localization tables use Quietslip brand copy with no legacy JustHighlights strings")
+    func localizationTablesUseQuietslipBrandCopy() throws {
+        #expect(L10n.MenuBar.quit(language: .en) == "Quit Quietslip")
+        #expect(L10n.MenuBar.quit(language: .zhHans) == "退出 Quietslip")
+        #expect(L10n.MenuBar.quit(language: .zhHant) == "結束 Quietslip")
+
+        for language in ResolvedLanguage.allCases {
+            let table = try #require(
+                AppLocalization.stringsTable(for: language),
+                "Missing Localizable.strings for \(language.rawValue)"
+            )
+            for (key, value) in table {
+                #expect(
+                    !value.localizedCaseInsensitiveContains("JustHighlights"),
+                    "Legacy brand name found in \(language.rawValue).lproj/Localizable.strings for key '\(key)': \(value)"
+                )
+            }
+        }
     }
 
     // MARK: - Helpers

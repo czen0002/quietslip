@@ -10,7 +10,7 @@ struct BundlePackagingTests {
             .deletingLastPathComponent() // repo root
     }
 
-    @Test("AppSupport/Info.plist declares en, zh-Hans, and zh-Hant in CFBundleLocalizations")
+    @Test("AppSupport/Info.plist declares Quietslip bundle identity and all three CFBundleLocalizations")
     func infoPlistDeclaresAllThreeCFBundleLocalizations() throws {
         let infoPlistURL = Self.repositoryRoot
             .appendingPathComponent("AppSupport", isDirectory: true)
@@ -23,6 +23,18 @@ struct BundlePackagingTests {
         )
         let plist = try #require(plistObject as? [String: Any])
 
+        let displayName = try #require(plist["CFBundleDisplayName"] as? String)
+        #expect(displayName == "Quietslip")
+
+        let bundleName = try #require(plist["CFBundleName"] as? String)
+        #expect(bundleName == "Quietslip")
+
+        let executable = try #require(plist["CFBundleExecutable"] as? String)
+        #expect(executable == "QuietslipApp")
+
+        let bundleIdentifier = try #require(plist["CFBundleIdentifier"] as? String)
+        #expect(bundleIdentifier == "io.github.czen0002.quietslip")
+
         let localizations = try #require(plist["CFBundleLocalizations"] as? [String])
         #expect(localizations == ["en", "zh-Hans", "zh-Hant"])
 
@@ -30,23 +42,23 @@ struct BundlePackagingTests {
         #expect(developmentRegion == "en")
 
         let fallbackUsageDescription = try #require(plist["NSAppleEventsUsageDescription"] as? String)
-        #expect(!fallbackUsageDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        #expect(fallbackUsageDescription == "Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读高亮。")
     }
 
-    @Test("InfoPlist.strings exist and define exact NSAppleEventsUsageDescription for all three languages")
+    @Test("InfoPlist.strings exist, use Quietslip in NSAppleEventsUsageDescription, and never override display name")
     func infoPlistStringsExistAndDefineAppleEventsUsageDescriptionForAllLanguages() throws {
         let expectedDescriptions: [(code: String, description: String)] = [
             (
                 "en",
-                "JustHighlights needs to read the URL and title of your active browser tab to automatically organize your reading highlights."
+                "Quietslip needs to read the URL and title of your active browser tab to automatically organize your reading highlights."
             ),
             (
                 "zh-Hans",
-                "JustHighlights 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读高亮。"
+                "Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读高亮。"
             ),
             (
                 "zh-Hant",
-                "JustHighlights 需要讀取瀏覽器目前分頁的網址與標題，以便自動歸類你的閱讀高亮。"
+                "Quietslip 需要讀取瀏覽器目前分頁的網址與標題，以便自動歸類你的閱讀高亮。"
             )
         ]
 
@@ -73,6 +85,14 @@ struct BundlePackagingTests {
                 "Missing NSAppleEventsUsageDescription in \(entry.code).lproj/InfoPlist.strings"
             )
             #expect(actualDescription == entry.description)
+            #expect(
+                dictionary["CFBundleDisplayName"] == nil,
+                "\(entry.code).lproj/InfoPlist.strings must not override CFBundleDisplayName"
+            )
+            #expect(
+                dictionary["CFBundleName"] == nil,
+                "\(entry.code).lproj/InfoPlist.strings must not override CFBundleName"
+            )
         }
     }
 

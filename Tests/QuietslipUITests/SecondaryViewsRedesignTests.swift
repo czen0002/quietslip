@@ -63,7 +63,7 @@ struct SecondaryViewsRedesignTests {
 
             let rendered = collectSwiftUITextStrings(for: menuBarView, language: lang)
             #expect(rendered.contains("Quietslip"))
-            #expect(!rendered.contains("just-highlights"))
+            #expect(!rendered.contains("quietslip"))
             #expect(rendered.contains(L10n.MenuBar.accessibilityGranted(language: lang)))
             #expect(rendered.contains(L10n.MenuBar.recentHighlightsTitle(language: lang)))
             #expect(rendered.contains(L10n.MenuBar.clickToCopyHint(language: lang)))
@@ -128,7 +128,7 @@ struct SecondaryViewsRedesignTests {
             #expect(step1Strings.contains(L10n.Onboarding.openSystemSettingsButton(language: lang)))
             #expect(step1Strings.contains(L10n.Onboarding.automationTip(language: lang)))
             #expect(step1Strings.contains(L10n.Onboarding.nextButton(language: lang)))
-            #expect(!step1Strings.contains("just-highlights"))
+            #expect(!step1Strings.contains("quietslip"))
         }
 
         // Hosted Step 1 -> Step 2 transition across ALL 3 languages:
@@ -356,7 +356,7 @@ struct SecondaryViewsRedesignTests {
             #expect(!rendered.contains("Back to Library"))
             #expect(!rendered.contains("返回资料库"))
             #expect(!rendered.contains("返回資料庫"))
-            #expect(!rendered.contains("just-highlights"))
+            #expect(!rendered.contains("quietslip"))
 
             // 4 grouped sections
             #expect(rendered.contains(L10n.Settings.shortcutsSection(language: lang)))

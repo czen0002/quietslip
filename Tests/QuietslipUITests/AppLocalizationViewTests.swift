@@ -157,7 +157,7 @@ struct AppLocalizationViewTests {
             for: OnboardingView(appState: appState),
             language: appState.resolvedLanguage
         )
-        #expect(zhHansStrings.contains("欢迎使用 JustHighlights"))
+        #expect(zhHansStrings.contains("欢迎使用 Quietslip"))
         #expect(zhHansStrings.contains("下一步"))
         #expect(zhHansStrings.contains("前往系统设置"))
         #expect(zhHansStrings.contains("跟随系统"))
@@ -218,7 +218,7 @@ struct AppLocalizationViewTests {
             for: OnboardingView(appState: appState),
             language: appState.resolvedLanguage
         )
-        #expect(enStrings.contains("Welcome to JustHighlights"))
+        #expect(enStrings.contains("Welcome to Quietslip"))
         #expect(enStrings.contains("Next"))
         #expect(enStrings.contains("Open System Settings"))
         #expect(enStrings.contains("English"))
@@ -250,7 +250,7 @@ struct AppLocalizationViewTests {
             for: OnboardingView(appState: appState),
             language: appState.resolvedLanguage
         )
-        #expect(zhHantStrings.contains("歡迎使用 JustHighlights"))
+        #expect(zhHantStrings.contains("歡迎使用 Quietslip"))
         #expect(zhHantStrings.contains("開啟系統設定"))
         #expect(zhHantStrings.contains("繁體中文"))
         #expect(!zhHantStrings.contains("Next"))

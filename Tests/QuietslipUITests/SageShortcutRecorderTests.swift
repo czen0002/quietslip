@@ -135,7 +135,7 @@ struct SageShortcutRecorderTests {
         let detector = ShortcutConflictDetector(
             systemShortcutsProvider: { [cmdSpace] },
             mainMenuEntriesProvider: {
-                [MainMenuShortcutEntry(title: "Quit JustHighlights", combo: cmdQ, managedAction: nil)]
+                [MainMenuShortcutEntry(title: "Quit Quietslip", combo: cmdQ, managedAction: nil)]
             }
         )
         let store = AppShortcutStore.makeEphemeralDefault(conflictDetector: detector)
@@ -171,7 +171,7 @@ struct SageShortcutRecorderTests {
         // 2. Reserved menu conflict: Cmd+Q
         let cmdQEvent = try makeKeyEvent(keyCode: kVK_ANSI_Q, modifiers: [.command], characters: "q", window: window)
         _ = recorder.handleKeyEvent(cmdQEvent)
-        #expect(presentedAlerts.last == .menuConflict("Quit JustHighlights"))
+        #expect(presentedAlerts.last == .menuConflict("Quit Quietslip"))
         #expect(store.combo(for: .toggleSidebar) == ShortcutKeyCombo(key: .one, modifiers: [.command]))
         #expect(recorder.isRecording == true)
 
@@ -193,7 +193,7 @@ struct SageShortcutRecorderTests {
         #expect(store.conflicts[.toggleSidebar] == [.systemShortcut])
         #expect(presentedAlerts == [
             .appConflict(.toggleBoardMode),
-            .menuConflict("Quit JustHighlights"),
+            .menuConflict("Quit Quietslip"),
             .systemConflict,
             .systemConflict
         ])
@@ -573,7 +573,7 @@ struct SageShortcutRecorderTests {
             L10n.ShortcutRecorder.alertRecordAgainButton(language: .en)
         ])
 
-        let menuAlert = recorder.makeNativeAlert(for: .menuConflict("Quit JustHighlights"))
+        let menuAlert = recorder.makeNativeAlert(for: .menuConflict("Quit Quietslip"))
         #expect(menuAlert.buttons.map(\.title) == [
             L10n.ShortcutRecorder.alertRecordAgainButton(language: .en)
         ])

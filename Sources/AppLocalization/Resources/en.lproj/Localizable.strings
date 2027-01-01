@@ -12,7 +12,7 @@
 
 /* Settings */
 "settings.header.title" = "Settings";
-"settings.header.subtitle" = "JustHighlights · Preferences";
+"settings.header.subtitle" = "Quietslip · Preferences";
 "settings.section.global_shortcuts" = "Global Shortcuts";
 "settings.shortcut.quick_save" = "Quick Save";
 "settings.shortcut.capture_with_note" = "Capture with Note";
@@ -21,11 +21,11 @@
 "settings.shortcuts.group.global_title" = "Global Shortcuts";
 "settings.shortcuts.group.global_subtitle" = "Trigger from any app with selected text";
 "settings.shortcuts.group.window_title" = "Main Window & Navigation";
-"settings.shortcuts.group.window_subtitle" = "Works while JustHighlights is active";
+"settings.shortcuts.group.window_subtitle" = "Works while Quietslip is active";
 "settings.shortcuts.group.panel_title" = "Floating Panels & Sheets";
 "settings.shortcuts.group.panel_subtitle" = "Works in Quick Note and Quick Edit";
 "settings.shortcut.open_main_window" = "Open Main Window";
-"settings.shortcut.open_main_window_description" = "Bring the JustHighlights library window to front";
+"settings.shortcut.open_main_window_description" = "Bring the Quietslip library window to front";
 "settings.shortcut.toggle_sidebar" = "Toggle Sidebar";
 "settings.shortcut.toggle_sidebar_description" = "Show or hide the left library sidebar";
 "settings.shortcut.toggle_board_mode" = "Toggle Focus Board";
@@ -43,12 +43,12 @@
 "settings.toggle.clean_pdf_line_breaks" = "Smart PDF Line-Break Cleanup";
 "settings.toggle.clean_pdf_line_breaks_description" = "Automatically unwrap hard line breaks and hyphenation from PDFs";
 "settings.toggle.show_dock_icon" = "Show Dock Icon";
-"settings.toggle.show_dock_icon_description" = "Keep JustHighlights visible in the macOS Dock and Cmd+Tab switcher";
+"settings.toggle.show_dock_icon_description" = "Keep Quietslip visible in the macOS Dock and Cmd+Tab switcher";
 "settings.section.accessibility" = "Accessibility Permission";
 "settings.accessibility.granted" = "Granted";
 "settings.accessibility.not_granted" = "Not Granted";
 "settings.accessibility.granted_description" = "Global text capture and source detection are ready.";
-"settings.accessibility.not_granted_description" = "Please enable Accessibility permission for JustHighlights in System Settings.";
+"settings.accessibility.not_granted_description" = "Please enable Accessibility permission for Quietslip in System Settings.";
 "settings.accessibility.open_system_settings" = "Open System Settings";
 "settings.accessibility.open_setup_guide" = "Open Setup Guide";
 "settings.accessibility.setup_guide_prompt" = "Need to review the two-step permission walkthrough?";
@@ -66,21 +66,21 @@
 "shortcut_recorder.alert.app_conflict_title" = "This shortcut is already used by \"%@\".";
 "shortcut_recorder.alert.menu_conflict_title" = "This shortcut is already used by the menu item \"%@\".";
 "shortcut_recorder.alert.system_conflict_title" = "This shortcut conflicts with a macOS system shortcut.";
-"shortcut_recorder.alert.system_conflict_message" = "macOS may intercept this key combination before JustHighlights receives it. You can still use it anyway or record a different shortcut.";
+"shortcut_recorder.alert.system_conflict_message" = "macOS may intercept this key combination before Quietslip receives it. You can still use it anyway or record a different shortcut.";
 "shortcut_recorder.alert.use_anyway" = "Use Anyway";
 "shortcut_recorder.alert.record_again" = "Record Again";
 
 /* Onboarding */
-"onboarding.window_title" = "Welcome to JustHighlights";
+"onboarding.window_title" = "Welcome to Quietslip";
 "onboarding.subtitle" = "Set up in two steps to capture highlights and notes seamlessly from any app.";
 "onboarding.step.accessibility" = "1. Accessibility";
 "onboarding.step.shortcuts_and_practice" = "2. Shortcuts & Practice";
 "onboarding.accessibility.title" = "Grant Accessibility Permission (Required)";
-"onboarding.accessibility.description" = "JustHighlights needs Accessibility permission to read your selected text and detect its source. Everything stays local on your Mac and is never uploaded.";
+"onboarding.accessibility.description" = "Quietslip needs Accessibility permission to read your selected text and detect its source. Everything stays local on your Mac and is never uploaded.";
 "onboarding.accessibility.granted_title" = "Accessibility Permission Granted";
 "onboarding.accessibility.granted_description" = "Verification passed. Continue to the next step to test shortcut capture.";
 "onboarding.accessibility.not_granted_title" = "Current Status: Not Granted";
-"onboarding.accessibility.not_granted_description" = "Enable JustHighlights in System Settings. This status refreshes automatically within 1 second.";
+"onboarding.accessibility.not_granted_description" = "Enable Quietslip in System Settings. This status refreshes automatically within 1 second.";
 "onboarding.accessibility.open_system_settings" = "Open System Settings";
 "onboarding.accessibility.automation_tip" = "Tip: When capturing from a browser, macOS will ask for Automation permission on first use to read the page URL—no upfront setup needed.";
 "onboarding.shortcuts.title" = "Confirm Shortcuts & Try Capturing";
@@ -110,7 +110,7 @@
 "menubar.copied" = "Copied";
 "menubar.action.open_main_window" = "Open Library";
 "menubar.action.settings" = "Settings";
-"menubar.action.quit" = "Quit JustHighlights";
+"menubar.action.quit" = "Quit Quietslip";
 
 /* Main Window */
 "main_window.highlight_count_one" = "%d highlight";

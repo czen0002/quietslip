@@ -12,7 +12,7 @@
 
 /* 偏好設定 */
 "settings.header.title" = "偏好設定";
-"settings.header.subtitle" = "JustHighlights · 偏好設定";
+"settings.header.subtitle" = "Quietslip · 偏好設定";
 "settings.section.global_shortcuts" = "全域快速鍵";
 "settings.shortcut.quick_save" = "靜默快存";
 "settings.shortcut.capture_with_note" = "擷取並批註";
@@ -21,11 +21,11 @@
 "settings.shortcuts.group.global_title" = "全域快速鍵";
 "settings.shortcuts.group.global_subtitle" = "在任意應用程式中選取文字後即可觸發";
 "settings.shortcuts.group.window_title" = "主視窗與導覽";
-"settings.shortcuts.group.window_subtitle" = "在 JustHighlights 處於使用中狀態時生效";
+"settings.shortcuts.group.window_subtitle" = "在 Quietslip 處於使用中狀態時生效";
 "settings.shortcuts.group.panel_title" = "快速浮窗與彈窗";
 "settings.shortcuts.group.panel_subtitle" = "在快速批註浮窗與快速編輯彈窗中生效";
 "settings.shortcut.open_main_window" = "開啟主視窗";
-"settings.shortcut.open_main_window_description" = "喚出並聚焦 JustHighlights 資料庫主視窗";
+"settings.shortcut.open_main_window_description" = "喚出並聚焦 Quietslip 資料庫主視窗";
 "settings.shortcut.toggle_sidebar" = "切換側邊欄";
 "settings.shortcut.toggle_sidebar_description" = "顯示或隱藏左側資料庫邊欄";
 "settings.shortcut.toggle_board_mode" = "切換聚焦看板";
@@ -48,7 +48,7 @@
 "settings.accessibility.granted" = "已授權";
 "settings.accessibility.not_granted" = "未授權";
 "settings.accessibility.granted_description" = "全域文字擷取與來源辨識已就緒。";
-"settings.accessibility.not_granted_description" = "請在系統設定中啟用 JustHighlights 的輔助使用權限。";
+"settings.accessibility.not_granted_description" = "請在系統設定中啟用 Quietslip 的輔助使用權限。";
 "settings.accessibility.open_system_settings" = "開啟系統設定";
 "settings.accessibility.open_setup_guide" = "開啟設定引導";
 "settings.accessibility.setup_guide_prompt" = "需要重新檢視兩步驟權限設定引導嗎？";
@@ -66,21 +66,21 @@
 "shortcut_recorder.alert.app_conflict_title" = "此快速鍵已被「%@」使用。";
 "shortcut_recorder.alert.menu_conflict_title" = "此快速鍵已被選單項目「%@」使用。";
 "shortcut_recorder.alert.system_conflict_title" = "此快速鍵與 macOS 系統快速鍵衝突。";
-"shortcut_recorder.alert.system_conflict_message" = "macOS 可能會優先攔截此組合鍵，導致 JustHighlights 無法收到按鍵。您仍可選擇繼續使用，或重新錄製其他快速鍵。";
+"shortcut_recorder.alert.system_conflict_message" = "macOS 可能會優先攔截此組合鍵，導致 Quietslip 無法收到按鍵。您仍可選擇繼續使用，或重新錄製其他快速鍵。";
 "shortcut_recorder.alert.use_anyway" = "仍要使用";
 "shortcut_recorder.alert.record_again" = "重新錄製";
 
 /* 首次引導 */
-"onboarding.window_title" = "歡迎使用 JustHighlights";
+"onboarding.window_title" = "歡迎使用 Quietslip";
 "onboarding.subtitle" = "兩步驟完成設定，在任意應用程式中無感儲存高亮與批註。";
 "onboarding.step.accessibility" = "1. 輔助使用權限";
 "onboarding.step.shortcuts_and_practice" = "2. 快速鍵確認與試抓";
 "onboarding.accessibility.title" = "授予輔助使用權限（必要）";
-"onboarding.accessibility.description" = "JustHighlights 需要輔助使用權限以讀取目前應用程式的選取文字與文件來源。本應用程式純本機執行，絕不上傳任何文字資料。";
+"onboarding.accessibility.description" = "Quietslip 需要輔助使用權限以讀取目前應用程式的選取文字與文件來源。本應用程式純本機執行，絕不上傳任何文字資料。";
 "onboarding.accessibility.granted_title" = "已授權輔助使用權限";
 "onboarding.accessibility.granted_description" = "偵測已通過，可繼續下一步測試快速鍵擷取。";
 "onboarding.accessibility.not_granted_title" = "目前狀態：未授權";
-"onboarding.accessibility.not_granted_description" = "請在系統設定中啟用 JustHighlights，授權後此處會在 1 秒內自動更新。";
+"onboarding.accessibility.not_granted_description" = "請在系統設定中啟用 Quietslip，授權後此處會在 1 秒內自動更新。";
 "onboarding.accessibility.open_system_settings" = "開啟系統設定";
 "onboarding.accessibility.automation_tip" = "提示：從瀏覽器擷取網頁 URL 時，macOS 會在首次擷取時按需詢問自動化權限，無需在此提前設定。";
 "onboarding.shortcuts.title" = "確認全域快速鍵並立即試抓";
@@ -110,7 +110,7 @@
 "menubar.copied" = "已複製";
 "menubar.action.open_main_window" = "開啟資料庫";
 "menubar.action.settings" = "偏好設定";
-"menubar.action.quit" = "結束 JustHighlights";
+"menubar.action.quit" = "結束 Quietslip";
 
 /* 主視窗 */
 "main_window.highlight_count_one" = "%d 則高亮";

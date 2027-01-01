@@ -418,7 +418,7 @@ struct AppShortcutsTests {
             systemShortcutsProvider: { [cmdSpace, bareF12] },
             mainMenuEntriesProvider: {
                 [
-                    MainMenuShortcutEntry(title: "Quit JustHighlights", combo: cmdQ, managedAction: nil),
+                    MainMenuShortcutEntry(title: "Quit Quietslip", combo: cmdQ, managedAction: nil),
                     MainMenuShortcutEntry(title: "Settings…", combo: cmdComma, managedAction: nil),
                     MainMenuShortcutEntry(title: "Toggle Sidebar", combo: cmd1, managedAction: .toggleSidebar),
                     MainMenuShortcutEntry(title: "Toggle Board Mode", combo: cmd2, managedAction: .toggleBoardMode)
@@ -442,7 +442,7 @@ struct AppShortcutsTests {
         #expect(store.validate(cmd1, for: .toggleSidebar) == .valid)
 
         // ⌘Q and ⌘, -> blocked by .reservedMenuItem
-        #expect(store.validate(cmdQ, for: .toggleSidebar) == .blocked(.reservedMenuItem(title: "Quit JustHighlights")))
+        #expect(store.validate(cmdQ, for: .toggleSidebar) == .blocked(.reservedMenuItem(title: "Quit Quietslip")))
         #expect(store.validate(cmdComma, for: .captureSilent) == .blocked(.reservedMenuItem(title: "Settings…")))
 
         // ⌘Space -> .systemWarning
@@ -495,7 +495,7 @@ struct AppShortcutsTests {
         let rootMenu = NSMenu(title: "Main")
         let appSubmenuItem = NSMenuItem(title: "App", action: nil, keyEquivalent: "")
         let appSubmenu = NSMenu(title: "App")
-        let quitItem = NSMenuItem(title: "退出 JustHighlights", action: nil, keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 Quietslip", action: nil, keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = [.command]
         let sidebarItem = NSMenuItem(title: "Toggle Sidebar", action: nil, keyEquivalent: "1")
         sidebarItem.keyEquivalentModifierMask = [.command]
@@ -518,7 +518,7 @@ struct AppShortcutsTests {
         rootMenu.addItem(hiddenParentItem)
 
         let entries = ShortcutConflictDetector.mainMenuEntries(in: rootMenu)
-        #expect(entries.contains(MainMenuShortcutEntry(title: "退出 JustHighlights", combo: cmdQ, managedAction: nil)))
+        #expect(entries.contains(MainMenuShortcutEntry(title: "退出 Quietslip", combo: cmdQ, managedAction: nil)))
         #expect(entries.contains(MainMenuShortcutEntry(title: "Toggle Sidebar", combo: cmd1, managedAction: .toggleSidebar)))
         #expect(entries.contains(MainMenuShortcutEntry(
             title: "Redo",
@@ -563,7 +563,7 @@ struct AppShortcutsTests {
         let mergedEntries = ShortcutConflictDetector.mergedMainMenuEntries(from: rootMenu)
         let mergedQuitEntries = mergedEntries.filter { $0.combo == cmdQ }
         #expect(mergedQuitEntries.count == 1)
-        #expect(mergedQuitEntries.first?.title == "退出 JustHighlights")
+        #expect(mergedQuitEntries.first?.title == "退出 Quietslip")
         let optCmdH = ShortcutKeyCombo(key: .h, modifiers: [.option, .command])
         #expect(mergedEntries.contains { $0.combo == optCmdH && $0.managedAction == nil })
     }

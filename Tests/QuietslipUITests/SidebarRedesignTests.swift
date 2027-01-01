@@ -538,7 +538,7 @@ struct SidebarRedesignTests {
                 .union(collectSwiftUITextStrings(for: sidebar.scrollBodyContent, language: lang))
 
             #expect(renderedStrings.contains("Quietslip"))
-            #expect(!renderedStrings.contains("just-highlights"))
+            #expect(!renderedStrings.contains("quietslip"))
             #expect(renderedStrings.contains(L10n.Sidebar.librarySection(language: lang)))
             #expect(renderedStrings.contains(L10n.Sidebar.sourcesSection(language: lang)))
             #expect(renderedStrings.contains(L10n.Sidebar.tagsSection(language: lang)))

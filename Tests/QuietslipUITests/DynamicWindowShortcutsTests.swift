@@ -150,7 +150,7 @@ struct DynamicWindowShortcutsTests {
             // Reserved menu items remain blocked
             #expect(
                 detector.validate(cmdQ, for: .toggleSidebar, currentBindings: defaultBindings)
-                    == .blocked(.reservedMenuItem(title: "Quit JustHighlights"))
+                    == .blocked(.reservedMenuItem(title: "Quit Quietslip"))
             )
             #expect(
                 detector.validate(cmdW, for: .toggleBoardMode, currentBindings: defaultBindings)
@@ -234,7 +234,7 @@ struct DynamicWindowShortcutsTests {
             // Reserved menu items remain blocked
             #expect(
                 store.validate(cmdQ, for: .toggleSidebar)
-                    == .blocked(.reservedMenuItem(title: "Quit JustHighlights"))
+                    == .blocked(.reservedMenuItem(title: "Quit Quietslip"))
             )
             #expect(
                 store.validate(cmdW, for: .toggleBoardMode)
@@ -599,8 +599,8 @@ struct DynamicWindowShortcutsTests {
         let mainMenu = NSMenu(title: "MainMenu")
 
         let appMenuItem = NSMenuItem()
-        let appSubmenu = NSMenu(title: "JustHighlights")
-        let quitItem = NSMenuItem(title: "Quit JustHighlights", action: nil, keyEquivalent: "q")
+        let appSubmenu = NSMenu(title: "Quietslip")
+        let quitItem = NSMenuItem(title: "Quit Quietslip", action: nil, keyEquivalent: "q")
         quitItem.keyEquivalentModifierMask = [.command]
         appSubmenu.addItem(quitItem)
         appMenuItem.submenu = appSubmenu

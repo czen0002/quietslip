@@ -97,7 +97,7 @@ struct ShortcutsSettingsAndOnboardingTests {
         let detector = ShortcutConflictDetector(
             systemShortcutsProvider: { mockSystemShortcuts.shortcuts },
             mainMenuEntriesProvider: {
-                [MainMenuShortcutEntry(title: "Quit JustHighlights", combo: cmdQ, managedAction: nil)]
+                [MainMenuShortcutEntry(title: "Quit Quietslip", combo: cmdQ, managedAction: nil)]
             }
         )
         let store = AppShortcutStore.makeEphemeralDefault(conflictDetector: detector)
@@ -135,7 +135,7 @@ struct ShortcutsSettingsAndOnboardingTests {
         store.set(cmdSpace, for: .toggleBoardMode)
         store.set(cmdQ, for: .focusSearch)
         #expect(store.conflicts[.toggleSidebar]?.contains(.appShortcut(.toggleBoardMode)) == true)
-        #expect(store.conflicts[.focusSearch]?.contains(.reservedMenuItem(title: "Quit JustHighlights")) == true)
+        #expect(store.conflicts[.focusSearch]?.contains(.reservedMenuItem(title: "Quit Quietslip")) == true)
 
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
             let rendered = collectSwiftUITextStrings(
@@ -152,7 +152,7 @@ struct ShortcutsSettingsAndOnboardingTests {
             )
             #expect(
                 rendered.contains(
-                    L10n.ShortcutRecorder.conflictMenuInline("Quit JustHighlights", language: lang)
+                    L10n.ShortcutRecorder.conflictMenuInline("Quit Quietslip", language: lang)
                 )
             )
         }
@@ -195,7 +195,7 @@ struct ShortcutsSettingsAndOnboardingTests {
                 language: lang
             )
             #expect(!resetRendered.contains(L10n.ShortcutRecorder.conflictSystemInline(language: lang)))
-            #expect(!resetRendered.contains(L10n.ShortcutRecorder.conflictMenuInline("Quit JustHighlights", language: lang)))
+            #expect(!resetRendered.contains(L10n.ShortcutRecorder.conflictMenuInline("Quit Quietslip", language: lang)))
         }
 
         // Live conflict refresh on NSWindow.didBecomeKeyNotification for the Settings window
