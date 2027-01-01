@@ -956,7 +956,7 @@ public final class AppShortcutStore: ObservableObject {
             mainMenuEntriesProvider: { [] }
         )
     ) -> AppShortcutStore {
-        let suiteName = "com.justhighlights.shortcuts.ephemeral.\(UUID().uuidString)"
+        let suiteName = "io.github.czen0002.quietslip.shortcuts.ephemeral.\(UUID().uuidString)"
         let isolatedDefaults = UserDefaults(suiteName: suiteName) ?? UserDefaults()
         return AppShortcutStore(
             defaults: isolatedDefaults,
@@ -1047,7 +1047,7 @@ public final class AppShortcutStore: ObservableObject {
     }
 
     private static func defaultsKey(for action: AppShortcutAction) -> String {
-        "justhighlights.shortcuts.\(action.rawValue)"
+        "quietslip.shortcuts.\(action.rawValue)"
     }
 
     private static func loadNonGlobalCombo(

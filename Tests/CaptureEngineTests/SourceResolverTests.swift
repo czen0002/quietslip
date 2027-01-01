@@ -727,9 +727,9 @@ struct SourceResolverTests {
         try FileManager.default.createDirectory(at: fixtureDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: fixtureDir) }
 
-        let pdfURL = fixtureDir.appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).pdf")
-        let mdURL = fixtureDir.appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).md")
-        let logURL = fixtureDir.appendingPathComponent("JustHighlightsTest-\(UUID().uuidString).log")
+        let pdfURL = fixtureDir.appendingPathComponent("QuietslipTest-\(UUID().uuidString).pdf")
+        let mdURL = fixtureDir.appendingPathComponent("QuietslipTest-\(UUID().uuidString).md")
+        let logURL = fixtureDir.appendingPathComponent("QuietslipTest-\(UUID().uuidString).log")
         try Data("%PDF-1.4\n".utf8).write(to: pdfURL)
         try Data("# Heading\n".utf8).write(to: mdURL)
         try Data("debug\n".utf8).write(to: logURL)
@@ -950,7 +950,7 @@ struct SourceResolverTests {
     @Test("LiveAccessibilityClient.validateDocumentPath rejects directories and allows regular files")
     func validateDocumentPathRejectsDirectoriesAndAllowsFiles() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("JustHighlightsDirCheck-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QuietslipDirCheck-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 

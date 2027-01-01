@@ -23,7 +23,7 @@ private let testSwiftSettings: [SwiftSetting] = useCLTTestingPluginFallback
     : []
 
 let package = Package(
-    name: "JustHighlights",
+    name: "Quietslip",
     defaultLocalization: "en",
     platforms: [
         .macOS(.v14)
@@ -50,12 +50,12 @@ let package = Package(
             targets: ["CaptureCoordinator"]
         ),
         .library(
-            name: "JustHighlightsUI",
-            targets: ["JustHighlightsUI"]
+            name: "QuietslipUI",
+            targets: ["QuietslipUI"]
         ),
         .executable(
-            name: "JustHighlightsApp",
-            targets: ["JustHighlightsApp"]
+            name: "QuietslipApp",
+            targets: ["QuietslipApp"]
         )
     ],
     dependencies: [
@@ -134,7 +134,7 @@ let package = Package(
             swiftSettings: testSwiftSettings
         ),
         .target(
-            name: "JustHighlightsUI",
+            name: "QuietslipUI",
             dependencies: [
                 "AppLocalization",
                 "CoreModel",
@@ -148,9 +148,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "JustHighlightsUITests",
+            name: "QuietslipUITests",
             dependencies: [
-                "JustHighlightsUI",
+                "QuietslipUI",
                 "AppLocalization",
                 "CoreModel",
                 "Storage",
@@ -160,9 +160,9 @@ let package = Package(
             swiftSettings: testSwiftSettings
         ),
         .executableTarget(
-            name: "JustHighlightsApp",
+            name: "QuietslipApp",
             dependencies: [
-                "JustHighlightsUI",
+                "QuietslipUI",
                 "AppLocalization",
                 "CoreModel",
                 "Storage",

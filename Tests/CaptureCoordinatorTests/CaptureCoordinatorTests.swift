@@ -1003,7 +1003,7 @@ struct CaptureCoordinatorTests {
 struct AppSettingsTests {
     @Test("AppSettings exposes exact defaults and persists changes across instances")
     func defaultsAndPersistence() throws {
-        let suiteName = "com.justhighlights.tests.appsettings.\(UUID().uuidString)"
+        let suiteName = "io.github.czen0002.quietslip.tests.appsettings.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer {
             defaults.removePersistentDomain(forName: suiteName)
@@ -1026,7 +1026,7 @@ struct AppSettingsTests {
 
     @Test("AppSettings publishes objectWillChange only when values actually change")
     func observableObjectChangeNotifications() throws {
-        let suiteName = "com.justhighlights.tests.appsettings.notify.\(UUID().uuidString)"
+        let suiteName = "io.github.czen0002.quietslip.tests.appsettings.notify.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer {
             defaults.removePersistentDomain(forName: suiteName)

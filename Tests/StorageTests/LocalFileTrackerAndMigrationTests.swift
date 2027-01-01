@@ -8,7 +8,7 @@ import Testing
 struct LocalFileTrackerAndMigrationTests {
     private func makeTemporaryDirectory() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("JustHighlights-Task1-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Quietslip-Task1-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

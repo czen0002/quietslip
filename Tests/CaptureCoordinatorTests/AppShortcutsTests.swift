@@ -9,7 +9,7 @@ import Testing
 @Suite("AppShortcuts & Conflict Detection", .serialized)
 struct AppShortcutsTests {
     private static func makeIsolatedDefaults(prefix: String) throws -> (defaults: UserDefaults, suiteName: String) {
-        let suiteName = "com.justhighlights.tests.shortcuts.\(prefix).\(UUID().uuidString)"
+        let suiteName = "io.github.czen0002.quietslip.tests.shortcuts.\(prefix).\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         return (defaults, suiteName)
     }
@@ -328,19 +328,19 @@ struct AppShortcutsTests {
 
         // Three-state persistence: disabled sentinel survives reload (does NOT revert to ⌘1)
         store.set(nil, for: .toggleSidebar)
-        #expect(defaults.string(forKey: "justhighlights.shortcuts.toggleSidebar") == "disabled")
+        #expect(defaults.string(forKey: "quietslip.shortcuts.toggleSidebar") == "disabled")
 
         let customBoard = ShortcutKeyCombo(key: .b, modifiers: [.command, .shift])
         store.set(customBoard, for: .toggleBoardMode)
 
         // Corrupt data under focusSearch falls back gracefully to ⌘F
-        defaults.set(Data("not-valid-json".utf8), forKey: "justhighlights.shortcuts.focusSearch")
+        defaults.set(Data("not-valid-json".utf8), forKey: "quietslip.shortcuts.focusSearch")
         // Corrupt string under openMainWindow also falls back gracefully to ⌘0
-        defaults.set("corrupt-string", forKey: "justhighlights.shortcuts.openMainWindow")
+        defaults.set("corrupt-string", forKey: "quietslip.shortcuts.openMainWindow")
         // UTF-8 JSON string encoding under quickSave decodes cleanly
         let customQuickSave = ShortcutKeyCombo(key: .s, modifiers: [.command, .option])
         let customQuickSaveJSONString = try #require(String(data: try JSONEncoder().encode(customQuickSave), encoding: .utf8))
-        defaults.set(customQuickSaveJSONString, forKey: "justhighlights.shortcuts.quickSave")
+        defaults.set(customQuickSaveJSONString, forKey: "quietslip.shortcuts.quickSave")
 
         let reloaded = AppShortcutStore(
             defaults: defaults,
@@ -360,19 +360,19 @@ struct AppShortcutsTests {
 
         corruptDefaults.set(
             Data("{\"carbonKeyCode\":-1,\"carbonModifiers\":\(cmdKey)}".utf8),
-            forKey: "justhighlights.shortcuts.openMainWindow"
+            forKey: "quietslip.shortcuts.openMainWindow"
         )
         corruptDefaults.set(
             "{\"carbonKeyCode\":99999,\"carbonModifiers\":\(cmdKey)}",
-            forKey: "justhighlights.shortcuts.toggleSidebar"
+            forKey: "quietslip.shortcuts.toggleSidebar"
         )
         corruptDefaults.set(
             try JSONEncoder().encode(ShortcutKeyCombo(key: .a, modifiers: [])),
-            forKey: "justhighlights.shortcuts.toggleBoardMode"
+            forKey: "quietslip.shortcuts.toggleBoardMode"
         )
         corruptDefaults.set(
             try JSONEncoder().encode(ShortcutKeyCombo(key: .keypad0, modifiers: [.command])),
-            forKey: "justhighlights.shortcuts.focusSearch"
+            forKey: "quietslip.shortcuts.focusSearch"
         )
 
         let hardenedStore = AppShortcutStore(

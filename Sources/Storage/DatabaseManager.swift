@@ -17,7 +17,7 @@ public final class DatabaseManager: Sendable {
             create: false
         )
         return appSupport
-            .appendingPathComponent("JustHighlights", isDirectory: true)
+            .appendingPathComponent("Quietslip", isDirectory: true)
             .appendingPathComponent("library.sqlite", isDirectory: false)
     }
 

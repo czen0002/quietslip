@@ -8,10 +8,10 @@ public protocol CaptureSettingsProviding: Sendable {
 
 public final class AppSettings: ObservableObject, CaptureSettingsProviding, @unchecked Sendable {
     private enum Keys {
-        static let cleanPDFLineBreaks = "justhighlights.settings.cleanPDFLineBreaks"
-        static let showDockIcon = "justhighlights.settings.showDockIcon"
-        static let hasCompletedOnboarding = "justhighlights.settings.hasCompletedOnboarding"
-        static let languagePreference = "justhighlights.settings.languagePreference"
+        static let cleanPDFLineBreaks = "quietslip.settings.cleanPDFLineBreaks"
+        static let showDockIcon = "quietslip.settings.showDockIcon"
+        static let hasCompletedOnboarding = "quietslip.settings.hasCompletedOnboarding"
+        static let languagePreference = "quietslip.settings.languagePreference"
         static let appleLanguages = "AppleLanguages"
     }
 

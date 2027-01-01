@@ -263,7 +263,7 @@ struct StorageCRUDTests {
     @Test("On-disk database creates parent directory, enables WAL and foreign keys, and persists data")
     func onDiskDatabaseSetup() throws {
         let baseDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("JustHighlightsTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("QuietslipTests-\(UUID().uuidString)", isDirectory: true)
         let dbURL = baseDir
             .appendingPathComponent("nested", isDirectory: true)
             .appendingPathComponent("library.sqlite")
@@ -309,7 +309,7 @@ struct StorageCRUDTests {
     @Test("Empty counts, default database URL, and not-found errors behave deterministically")
     func emptyCountsDefaultPathAndErrors() throws {
         let defaultURL = try DatabaseManager.defaultDatabaseURL()
-        #expect(defaultURL.path(percentEncoded: false).hasSuffix("/Library/Application Support/JustHighlights/library.sqlite"))
+        #expect(defaultURL.path(percentEncoded: false).hasSuffix("/Library/Application Support/Quietslip/library.sqlite"))
 
         let db = try DatabaseManager.openInMemory()
         let repo = SQLiteHighlightRepository(dbWriter: db.dbWriter)

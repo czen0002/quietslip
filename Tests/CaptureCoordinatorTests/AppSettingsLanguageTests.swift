@@ -8,7 +8,7 @@ import Testing
 @Suite("AppSettings & KeyboardShortcuts Localization", .serialized)
 struct AppSettingsLanguageTests {
     private static func makeIsolatedDefaults(prefix: String) throws -> (defaults: UserDefaults, suiteName: String) {
-        let suiteName = "com.justhighlights.tests.\(prefix).\(UUID().uuidString)"
+        let suiteName = "io.github.czen0002.quietslip.tests.\(prefix).\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         return (defaults, suiteName)
     }
@@ -24,7 +24,7 @@ struct AppSettingsLanguageTests {
         )
         #expect(first.languagePreference == .system)
 
-        defaults.set("invalid-lang-code", forKey: "justhighlights.settings.languagePreference")
+        defaults.set("invalid-lang-code", forKey: "quietslip.settings.languagePreference")
         #expect(first.languagePreference == .system)
 
         first.languagePreference = .zhHant
@@ -174,7 +174,7 @@ struct AppSettingsLanguageTests {
     func keyboardShortcutsRuntimeLocalizationOverride() {
         defer { KeyboardShortcuts.localizationLanguageCode = nil }
 
-        let testName = KeyboardShortcuts.Name("justhighlights_test_l10n_\(UUID().uuidString)")
+        let testName = KeyboardShortcuts.Name("quietslip_test_l10n_\(UUID().uuidString)")
         let spaceShortcut = KeyboardShortcuts.Shortcut(.space, modifiers: [.command])
 
         KeyboardShortcuts.localizationLanguageCode = "en"

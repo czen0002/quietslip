@@ -90,7 +90,7 @@ private final class StubLocalFileTracker: LocalFileTracking, Sendable {
 struct StorageLocalFileTrackingTests {
     private func makeTemporaryDirectory() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("JustHighlights-Task2-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Quietslip-Task2-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
