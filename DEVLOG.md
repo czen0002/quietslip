@@ -1207,3 +1207,24 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-settings-header-subtitle`，分支 `fix/settings-header-subtitle`）完成三轮 TDD 实现与独立 Reviewer 审查复核（终审 `APPROVED`，0 Critical / 0 Important / 0 Minor），经真机实测浅色、暗黑与切至其他应用失焦状态均通过后合入 `main`（`e42d18a`）并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**429 / 429 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 247、`AppLocalizationTests` 26），覆盖全部 48 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
+
+
+---
+
+## 欢迎窗口标题栏去重与浅/深色透明融色修复记录（2027-01-02）
+
+### 修复：隐藏欢迎窗口系统标题栏多余标题并将标题栏改为随浅/深色主题无缝透明融色（`eeb1c96`）
+
+* **问题现象与根因定位**：
+  * **标题栏文字重复**：`AppState.presentOnboarding()` 创建及复用 `onboardingWindow` 时保留了系统默认的 `titleVisibility = .visible`，在红灯关闭按钮右侧重复显示「欢迎使用静摘 / Welcome to Quietslip / 歡迎使用靜摘」，与下方 `OnboardingView.headerSection` 主标题重复。
+  * **标题栏未透明且深浅色存在色差**：`onboardingWindow` 此前未启用 `titlebarAppearsTransparent = true` 与 `titlebarSeparatorStyle = .none`，且 `backgroundColor` 设为 `SageNSColors.surface`（浅色 `#F9FAF6` / 深色 `#111412`），与顶部 `headerSection` 使用的 `SageColors.surfaceContainerLow`（浅色 `#F3F4F0` / 深色 `#1A1C1A`）不一致，导致标题栏区域与头部在浅色和深色模式下均出现明显色差。
+* **核心实现**：
+  * **窗口与头部统一配置（`Sources/QuietslipUI/Views/OnboardingView.swift`、`Sources/QuietslipUI/AppState.swift`）**：
+    * 新增 `@MainActor internal static func configureHostWindow(_ window: NSWindow)`，幂等设置 `titleVisibility = .hidden`、`titlebarAppearsTransparent = true`、`titlebarSeparatorStyle = .none` 与自适应 `backgroundColor = SageNSColors.surfaceContainerLow`（保留 `window.title` 供系统窗口菜单与辅助功能识别），并在 `AppState.presentOnboarding()` 的首次创建与复用分支统一调用；
+    * 在 `OnboardingView` 声明 `.toolbarBackground(.hidden, for: .windowToolbar)`，将 `headerSection` 顶部内边距收紧为 `SageSpacing.gutterXS`（下边距保持 `SageSpacing.gutterMD`），背景改为 `.background(SageColors.surfaceContainerLow, ignoresSafeAreaEdges: .top)`；
+    * 挂载被动不拦截点击与辅助功能的 `OnboardingWindowAccessor` / `OnboardingHostWindowBox`（`hitTest -> nil`、`isAccessibilityElement -> false`），对 `titleVisibility`、`titlebarAppearsTransparent`、`titlebarSeparatorStyle` 建立 KVO 防漂移自动恢复与 `didBecomeKeyNotification` 幂等校准，窗口移除时完整清理观察者。
+  * **回归测试（`Tests/QuietslipUITests/SecondaryViewsRedesignTests.swift`）**：覆盖 `AppState.presentOnboarding()` 首开/复用/三语切换、直挂 `[.titled, .closable]` 与 `[.titled, .closable, .fullSizeContentView]` 两种宿主窗口的逐项与组合 KVO 防漂移及解绑校验，以及浅色（`.aqua`）与深色（`.darkAqua`）模式下 `NSThemeFrame` 标题栏与头部像素连续性校验（`maxDiff <= 0.01`）。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-onboarding-transparent-titlebar`，分支 `fix/onboarding-transparent-titlebar`）完成 TDD 实现与独立 Reviewer 闭环审查（一次 `APPROVED`，0 Critical / 0 Important），经真机实测浅色与深色模式均通过后快进合入 `main`（`eeb1c96`）并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**430 / 430 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 35、`CaptureCoordinatorTests` 46、`QuietslipUITests` 248、`AppLocalizationTests` 26），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并完成签名与资源校验。
