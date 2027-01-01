@@ -104,8 +104,8 @@ struct BundlePackagingTests {
         let contents = try String(contentsOf: scriptURL, encoding: .utf8)
 
         #expect(contents.contains("AppSupport/Localizations"))
-        #expect(contents.contains("JustHighlights_AppLocalization.bundle"))
-        #expect(contents.contains("JustHighlights_JustHighlightsUI.bundle"))
+        #expect(contents.contains("Quietslip_AppLocalization.bundle"))
+        #expect(contents.contains("Quietslip_QuietslipUI.bundle"))
         #expect(contents.contains("InfoPlist.strings"))
         #expect(contents.contains("zh-Hans"))
         #expect(contents.contains("zh-Hant"))

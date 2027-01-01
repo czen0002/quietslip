@@ -72,8 +72,8 @@ jobs:
 
           TAG="${GITHUB_REF_NAME}"
           OUTPUT_DIR="build/release"
-          DMG_PATH="${OUTPUT_DIR}/JustHighlights-${TAG}-macos-arm64.dmg"
-          ZIP_PATH="${OUTPUT_DIR}/JustHighlights-${TAG}-macos-arm64.zip"
+          DMG_PATH="${OUTPUT_DIR}/Quietslip-${TAG}-macos-arm64.dmg"
+          ZIP_PATH="${OUTPUT_DIR}/Quietslip-${TAG}-macos-arm64.zip"
           CHECKSUMS_PATH="${OUTPUT_DIR}/SHA256SUMS.txt"
           NOTES_FILE="${OUTPUT_DIR}/release-notes-header.md"
 
@@ -93,11 +93,11 @@ jobs:
           ## Installation
 
           1. Download the `.dmg` (recommended) or `.zip` archive from the assets below.
-          2. Open the `.dmg` and drag `JustHighlights.app` into `Applications` (or extract the `.zip` and move `JustHighlights.app` into `/Applications`).
+          2. Open the `.dmg` and drag `Quietslip.app` into `Applications` (or extract the `.zip` and move `Quietslip.app` into `/Applications`).
           3. Because this release is Ad-hoc signed (not Apple-notarized), clear the Gatekeeper quarantine attribute before first launch:
 
              ```bash
-             xattr -cr /Applications/JustHighlights.app
+             xattr -cr /Applications/Quietslip.app
              ```
 
           ## Checksum Verification

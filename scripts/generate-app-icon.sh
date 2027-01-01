@@ -67,7 +67,7 @@ if [[ -z "${SDKROOT:-}" ]]; then
     fi
 fi
 
-TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/justhighlights-app-icon.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/quietslip-app-icon.XXXXXX")"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 
 ensure_writable_cache() {

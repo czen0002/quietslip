@@ -6,8 +6,8 @@ cd "${ROOT_DIR}"
 
 BUILD_CONFIG="${BUILD_CONFIG:-debug}"
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
-APP_NAME="JustHighlights"
-EXECUTABLE_NAME="JustHighlightsApp"
+APP_NAME="Quietslip"
+EXECUTABLE_NAME="QuietslipApp"
 APP_BUNDLE="${ROOT_DIR}/build/${APP_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
@@ -141,7 +141,7 @@ if [[ -n "${SDK_VERSION}" ]]; then
     fi
 fi
 
-# Copy SwiftPM resource bundles (e.g. JustHighlights_AppLocalization.bundle, KeyboardShortcuts_KeyboardShortcuts.bundle, GRDB_GRDB.bundle)
+# Copy SwiftPM resource bundles (e.g. Quietslip_AppLocalization.bundle, KeyboardShortcuts_KeyboardShortcuts.bundle, GRDB_GRDB.bundle)
 # so Bundle.module resolves inside Contents/Resources when launching the bundled .app.
 shopt -s nullglob
 BUNDLES=("${BIN_DIR}"/*.bundle)
@@ -160,11 +160,11 @@ for lproj in "${LPROJ_DIRS[@]}"; do
 done
 
 # Verify required localization, UI font, and app icon assets were bundled before signing.
-if [[ ! -d "${RESOURCES_DIR}/JustHighlights_AppLocalization.bundle" ]]; then
-    echo "Error: required SwiftPM resource bundle missing at ${RESOURCES_DIR}/JustHighlights_AppLocalization.bundle" >&2
+if [[ ! -d "${RESOURCES_DIR}/Quietslip_AppLocalization.bundle" ]]; then
+    echo "Error: required SwiftPM resource bundle missing at ${RESOURCES_DIR}/Quietslip_AppLocalization.bundle" >&2
     exit 1
 fi
-UI_RESOURCE_BUNDLE="${RESOURCES_DIR}/JustHighlights_JustHighlightsUI.bundle"
+UI_RESOURCE_BUNDLE="${RESOURCES_DIR}/Quietslip_QuietslipUI.bundle"
 if [[ ! -d "${UI_RESOURCE_BUNDLE}" ]]; then
     echo "Error: required SwiftPM UI resource bundle missing at ${UI_RESOURCE_BUNDLE}" >&2
     exit 1
@@ -197,4 +197,4 @@ echo "==> Signing ${APP_BUNDLE} with identity '${CODESIGN_IDENTITY}'..."
 codesign --force --deep --sign "${CODESIGN_IDENTITY}" "${APP_BUNDLE}"
 
 echo "==> Bundle ready: ${APP_BUNDLE}"
-echo "open build/JustHighlights.app"
+echo "open build/Quietslip.app"

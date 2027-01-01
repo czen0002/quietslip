@@ -55,4 +55,4 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_CONFIG=release CODESIGN_IDENTITY="-" ./scripts/bundle-app.sh
-          codesign --verify --deep --strict build/JustHighlights.app
+          codesign --verify --deep --strict build/Quietslip.app

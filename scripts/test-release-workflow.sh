@@ -35,13 +35,13 @@ write_test_info_plist() {
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>JustHighlightsApp</string>
+    <string>QuietslipApp</string>
     <key>CFBundleIdentifier</key>
-    <string>com.justhighlights.test</string>
+    <string>io.github.czen0002.quietslip.test</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>JustHighlights</string>
+    <string>Quietslip</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -63,7 +63,7 @@ create_dummy_signed_app() {
     write_test_info_plist "${app_dir}/Contents/Info.plist" "${short_version}"
 
     printf 'int main(void) { return 0; }\n' > "${src_file}"
-    clang -arch "${arch}" "${src_file}" -o "${app_dir}/Contents/MacOS/JustHighlightsApp"
+    clang -arch "${arch}" "${src_file}" -o "${app_dir}/Contents/MacOS/QuietslipApp"
     codesign --force --deep --sign - "${app_dir}" >/dev/null 2>&1
 }
 
@@ -130,7 +130,7 @@ test_package_rejects_missing_app_and_non_arm64_binary() {
     local plist="${TMP_ROOT}/arch-Info.plist"
     local err_file="${TMP_ROOT}/arch.err"
     local out_dir="${TMP_ROOT}/arch-out"
-    local x86_app="${TMP_ROOT}/x86/JustHighlights.app"
+    local x86_app="${TMP_ROOT}/x86/Quietslip.app"
 
     write_test_info_plist "${plist}" "1.21.1"
 
@@ -138,7 +138,7 @@ test_package_rejects_missing_app_and_non_arm64_binary() {
         --tag v1.21.1 \
         --info-plist "${plist}" \
         --skip-build \
-        --app-bundle "${TMP_ROOT}/does-not-exist/JustHighlights.app" \
+        --app-bundle "${TMP_ROOT}/does-not-exist/Quietslip.app" \
         --output-dir "${out_dir}"
 
     create_dummy_signed_app "${x86_app}" "x86_64" "1.21.1"
@@ -154,11 +154,11 @@ test_package_rejects_missing_app_and_non_arm64_binary() {
 
 test_package_creates_verified_dmg_zip_and_checksums_preserving_unrelated_files() {
     local plist="${TMP_ROOT}/pkg-Info.plist"
-    local arm64_app="${TMP_ROOT}/arm64/JustHighlights.app"
+    local arm64_app="${TMP_ROOT}/arm64/Quietslip.app"
     local out_dir="${TMP_ROOT}/release output dir"
     local sentinel="${out_dir}/keep-me.txt"
-    local dmg_name="JustHighlights-v1.21.1-macos-arm64.dmg"
-    local zip_name="JustHighlights-v1.21.1-macos-arm64.zip"
+    local dmg_name="Quietslip-v1.21.1-macos-arm64.dmg"
+    local zip_name="Quietslip-v1.21.1-macos-arm64.zip"
     local dmg_path="${out_dir}/${dmg_name}"
     local zip_path="${out_dir}/${zip_name}"
     local sums_path="${out_dir}/SHA256SUMS.txt"
@@ -202,8 +202,8 @@ test_package_creates_verified_dmg_zip_and_checksums_preserving_unrelated_files()
     hdiutil attach -nobrowse -readonly -mountpoint "${mount_point}" "${dmg_path}" >/dev/null
     MOUNTED_DMG_DIR="${mount_point}"
 
-    [[ -d "${mount_point}/JustHighlights.app" ]] || fail "JustHighlights.app missing inside mounted DMG"
-    codesign --verify --deep --strict "${mount_point}/JustHighlights.app"
+    [[ -d "${mount_point}/Quietslip.app" ]] || fail "Quietslip.app missing inside mounted DMG"
+    codesign --verify --deep --strict "${mount_point}/Quietslip.app"
 
     [[ -L "${mount_point}/Applications" ]] || fail "Applications symlink missing inside mounted DMG"
     local link_target
@@ -215,8 +215,8 @@ test_package_creates_verified_dmg_zip_and_checksums_preserving_unrelated_files()
 
     mkdir -p "${unzip_dir}"
     ditto -x -k "${zip_path}" "${unzip_dir}"
-    [[ -d "${unzip_dir}/JustHighlights.app" ]] || fail "JustHighlights.app missing after extracting ZIP"
-    codesign --verify --deep --strict "${unzip_dir}/JustHighlights.app"
+    [[ -d "${unzip_dir}/Quietslip.app" ]] || fail "Quietslip.app missing after extracting ZIP"
+    codesign --verify --deep --strict "${unzip_dir}/Quietslip.app"
 }
 
 test_ci_workflow_contract() {
@@ -301,7 +301,7 @@ test_ci_workflow_contract() {
       assert_cond(!test_idx.nil?, "expected step running swift test")
 
       bundle_cmd = "BUILD_CONFIG=release CODESIGN_IDENTITY=\"-\" ./scripts/bundle-app.sh"
-      codesign_cmd = "codesign --verify --deep --strict build/JustHighlights.app"
+      codesign_cmd = "codesign --verify --deep --strict build/Quietslip.app"
       bundle_idx = steps.index { |s| s["run"].to_s.include?(bundle_cmd) }
       codesign_idx = steps.index { |s| s["run"].to_s.include?(codesign_cmd) }
       assert_cond(!bundle_idx.nil?, "expected step running #{bundle_cmd}")
@@ -490,8 +490,8 @@ EOF
         local case_dir="$1"
         local tag="$2"
         mkdir -p "${case_dir}/build/release"
-        printf 'dummy-dmg\n' > "${case_dir}/build/release/JustHighlights-${tag}-macos-arm64.dmg"
-        printf 'dummy-zip\n' > "${case_dir}/build/release/JustHighlights-${tag}-macos-arm64.zip"
+        printf 'dummy-dmg\n' > "${case_dir}/build/release/Quietslip-${tag}-macos-arm64.dmg"
+        printf 'dummy-zip\n' > "${case_dir}/build/release/Quietslip-${tag}-macos-arm64.zip"
         printf 'dummy-sums\n' > "${case_dir}/build/release/SHA256SUMS.txt"
     }
 
@@ -519,7 +519,7 @@ EOF
     assert_file_contains "${case_a_notes}" ".dmg"
     assert_file_contains "${case_a_notes}" "Applications"
     assert_file_contains "${case_a_notes}" ".zip"
-    assert_file_contains "${case_a_notes}" "xattr -cr /Applications/JustHighlights.app"
+    assert_file_contains "${case_a_notes}" "xattr -cr /Applications/Quietslip.app"
     assert_file_contains "${case_a_notes}" "shasum -a 256 -c SHA256SUMS.txt"
     ruby -e '
       calls = File.readlines(ARGV.fetch(0), chomp: true).map { |l| l.split("\t")[1..] }
@@ -530,8 +530,8 @@ EOF
       abort("Case A: unexpected gh release upload call: #{calls.inspect}") if calls.any? { |c| c[0, 2] == ["release", "upload"] }
       abort("Case A: expected tag v1.21.1, got #{create.inspect}") unless create[2] == "v1.21.1"
       expected_assets = [
-        "build/release/JustHighlights-v1.21.1-macos-arm64.dmg",
-        "build/release/JustHighlights-v1.21.1-macos-arm64.zip",
+        "build/release/Quietslip-v1.21.1-macos-arm64.dmg",
+        "build/release/Quietslip-v1.21.1-macos-arm64.zip",
         "build/release/SHA256SUMS.txt"
       ]
       expected_assets.each do |asset|
@@ -572,8 +572,8 @@ EOF
       abort("Case B: unexpected gh release upload call: #{calls.inspect}") if calls.any? { |c| c[0, 2] == ["release", "upload"] }
       abort("Case B: expected tag v1.22.0-beta.1, got #{create.inspect}") unless create[2] == "v1.22.0-beta.1"
       expected_assets = [
-        "build/release/JustHighlights-v1.22.0-beta.1-macos-arm64.dmg",
-        "build/release/JustHighlights-v1.22.0-beta.1-macos-arm64.zip",
+        "build/release/Quietslip-v1.22.0-beta.1-macos-arm64.dmg",
+        "build/release/Quietslip-v1.22.0-beta.1-macos-arm64.zip",
         "build/release/SHA256SUMS.txt"
       ]
       expected_assets.each do |asset|
@@ -613,8 +613,8 @@ EOF
       abort("Case C: expected tag v1.21.1, got #{upload.inspect}") unless upload[2] == "v1.21.1"
       abort("Case C: missing --clobber in #{upload.inspect}") unless upload.include?("--clobber")
       expected_assets = [
-        "build/release/JustHighlights-v1.21.1-macos-arm64.dmg",
-        "build/release/JustHighlights-v1.21.1-macos-arm64.zip",
+        "build/release/Quietslip-v1.21.1-macos-arm64.dmg",
+        "build/release/Quietslip-v1.21.1-macos-arm64.zip",
         "build/release/SHA256SUMS.txt"
       ]
       expected_assets.each do |asset|

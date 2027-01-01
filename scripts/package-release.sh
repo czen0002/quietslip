@@ -8,7 +8,7 @@ OUTPUT_DIR="${ROOT_DIR}/build/release"
 VERIFY_TAG_ONLY=0
 SKIP_BUILD=0
 INFO_PLIST="${ROOT_DIR}/AppSupport/Info.plist"
-APP_BUNDLE="${ROOT_DIR}/build/JustHighlights.app"
+APP_BUNDLE="${ROOT_DIR}/build/Quietslip.app"
 STAGING_DIR=""
 
 cleanup() {
@@ -28,7 +28,7 @@ Options:
   --verify-tag-only    Validate tag syntax and Info.plist version match, then exit 0
   --skip-build         Skip scripts/bundle-app.sh and package --app-bundle directly
   --info-plist <path>  Path to Info.plist (default: AppSupport/Info.plist)
-  --app-bundle <path>  Path to signed .app bundle (default: build/JustHighlights.app)
+  --app-bundle <path>  Path to signed .app bundle (default: build/Quietslip.app)
 EOF
 }
 
@@ -135,7 +135,7 @@ fi
 echo "==> Verifying code signature for ${APP_BUNDLE}..."
 codesign --verify --deep --strict "${APP_BUNDLE}"
 
-EXECUTABLE_PATH="${APP_BUNDLE}/Contents/MacOS/JustHighlightsApp"
+EXECUTABLE_PATH="${APP_BUNDLE}/Contents/MacOS/QuietslipApp"
 if [[ ! -x "${EXECUTABLE_PATH}" ]]; then
     echo "Error: app executable not found or not executable at ${EXECUTABLE_PATH}" >&2
     exit 1
@@ -147,8 +147,8 @@ if ! printf '%s\n' "${BINARY_ARCHS}" | grep -qw "arm64"; then
     exit 1
 fi
 
-DMG_NAME="JustHighlights-${TAG}-macos-arm64.dmg"
-ZIP_NAME="JustHighlights-${TAG}-macos-arm64.zip"
+DMG_NAME="Quietslip-${TAG}-macos-arm64.dmg"
+ZIP_NAME="Quietslip-${TAG}-macos-arm64.zip"
 CHECKSUM_NAME="SHA256SUMS.txt"
 
 mkdir -p "${OUTPUT_DIR}"
@@ -159,10 +159,10 @@ ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE}" "${OUTPUT_DIR}/${ZIP_NA
 
 echo "==> Creating ${DMG_NAME}..."
 STAGING_DIR="$(mktemp -d)"
-ditto "${APP_BUNDLE}" "${STAGING_DIR}/JustHighlights.app"
+ditto "${APP_BUNDLE}" "${STAGING_DIR}/Quietslip.app"
 ln -s /Applications "${STAGING_DIR}/Applications"
 hdiutil create \
-    -volname "JustHighlights ${TAG}" \
+    -volname "Quietslip ${TAG}" \
     -srcfolder "${STAGING_DIR}" \
     -ov \
     -format UDZO \
