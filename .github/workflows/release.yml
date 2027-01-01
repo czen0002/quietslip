@@ -1,0 +1,156 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release tag matches Info.plist
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/package-release.sh --tag "${GITHUB_REF_NAME}" --verify-tag-only
+
+      - name: Configure Xcode toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVELOPER_DIR="$(xcode-select -p)"
+          export DEVELOPER_DIR
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR}" >> "$GITHUB_ENV"
+          XCODE_VERSION="$(xcodebuild -version)"
+          SWIFT_VERSION="$(swift --version)"
+          printf '%s\n%s\n' "${XCODE_VERSION}" "${SWIFT_VERSION}"
+          FINGERPRINT="$(printf '%s\n%s\n' "${XCODE_VERSION}" "${SWIFT_VERSION}" | shasum -a 256 | awk '{print substr($1, 1, 12)}')"
+          echo "fingerprint=${FINGERPRINT}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-
+
+      - name: Run test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test
+
+      - name: Build and package release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/package-release.sh --tag "${GITHUB_REF_NAME}" --output-dir build/release
+
+      - name: Create or update Draft GitHub Release
+        id: publish-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF_NAME}"
+          OUTPUT_DIR="build/release"
+          DMG_PATH="${OUTPUT_DIR}/JustHighlights-${TAG}-macos-arm64.dmg"
+          ZIP_PATH="${OUTPUT_DIR}/JustHighlights-${TAG}-macos-arm64.zip"
+          CHECKSUMS_PATH="${OUTPUT_DIR}/SHA256SUMS.txt"
+          NOTES_FILE="${OUTPUT_DIR}/release-notes-header.md"
+
+          for artifact in "${DMG_PATH}" "${ZIP_PATH}" "${CHECKSUMS_PATH}"; do
+            if [[ ! -f "${artifact}" ]]; then
+              echo "Error: expected release artifact not found: ${artifact}" >&2
+              exit 1
+            fi
+          done
+
+          cat > "${NOTES_FILE}" <<'EOF'
+          ## System Requirements
+
+          - macOS 14.0+ (Sonoma or later)
+          - Apple Silicon (`arm64`)
+
+          ## Installation
+
+          1. Download the `.dmg` (recommended) or `.zip` archive from the assets below.
+          2. Open the `.dmg` and drag `JustHighlights.app` into `Applications` (or extract the `.zip` and move `JustHighlights.app` into `/Applications`).
+          3. Because this release is Ad-hoc signed (not Apple-notarized), clear the Gatekeeper quarantine attribute before first launch:
+
+             ```bash
+             xattr -cr /Applications/JustHighlights.app
+             ```
+
+          ## Checksum Verification
+
+          Download `SHA256SUMS.txt` alongside your release archive and verify integrity:
+
+          ```bash
+          shasum -a 256 -c SHA256SUMS.txt
+          ```
+
+          ---
+          EOF
+
+          VIEW_ERR_FILE="$(mktemp)"
+          trap 'rm -f "${VIEW_ERR_FILE}"' EXIT
+
+          set +e
+          IS_DRAFT="$(gh release view "${TAG}" --json isDraft --jq '.isDraft' 2>"${VIEW_ERR_FILE}")"
+          VIEW_STATUS=$?
+          set -e
+          IS_DRAFT="$(printf '%s' "${IS_DRAFT}" | tr -d '[:space:]')"
+
+          if [[ "${VIEW_STATUS}" -eq 0 ]]; then
+            if [[ "${IS_DRAFT}" == "false" ]]; then
+              echo "Error: Release ${TAG} is already published; refusing to overwrite." >&2
+              exit 1
+            elif [[ "${IS_DRAFT}" == "true" ]]; then
+              echo "==> Draft release ${TAG} already exists; uploading updated assets with --clobber..."
+              gh release upload "${TAG}" --clobber "${DMG_PATH}" "${ZIP_PATH}" "${CHECKSUMS_PATH}"
+            else
+              echo "Error: unexpected isDraft value '${IS_DRAFT}' for release ${TAG}." >&2
+              exit 1
+            fi
+          else
+            if grep -qi "release not found" "${VIEW_ERR_FILE}"; then
+              GH_ARGS=(
+                release create "${TAG}"
+                "${DMG_PATH}"
+                "${ZIP_PATH}"
+                "${CHECKSUMS_PATH}"
+                --draft
+                --title "${TAG}"
+                --notes-file "${NOTES_FILE}"
+                --generate-notes
+              )
+              if [[ "${TAG}" == *-* ]]; then
+                GH_ARGS+=(--prerelease)
+              fi
+              echo "==> Creating Draft GitHub Release for ${TAG}..."
+              gh "${GH_ARGS[@]}"
+            else
+              echo "Error: failed to query GitHub Release ${TAG}:" >&2
+              cat "${VIEW_ERR_FILE}" >&2
+              exit 1
+            fi
+          fi
