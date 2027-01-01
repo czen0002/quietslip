@@ -417,6 +417,61 @@ struct SecondaryViewsRedesignTests {
         )
     }
 
+    @Test("SettingsView hides redundant titled window titlebar text, blends chrome with header, and restores on key focus")
+    func settingsViewHidesHostWindowTitlebarAndBlendsHeaderChrome() throws {
+        _ = NSApplication.shared
+        let (appState, _, cleanup) = try makeAppState(isAccessibilityTrusted: true)
+        defer { cleanup() }
+
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: SettingsView.windowSize),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.title = "Quietslip Settings"
+        defer { window.close() }
+
+        #expect(window.titleVisibility == .visible)
+        #expect(window.titlebarAppearsTransparent == false)
+
+        let hostingController = NSHostingController(
+            rootView: SettingsView(appState: appState)
+                .environment(\.appLanguage, .en)
+        )
+        hostingController.sceneBridgingOptions = .all
+        window.contentViewController = hostingController
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.setContentSize(SettingsView.windowSize)
+        window.orderBack(nil)
+        renderWindow(window)
+
+        #expect(window.titleVisibility == .hidden)
+        #expect(window.titlebarAppearsTransparent == true)
+        #expect(window.titlebarSeparatorStyle == .none)
+        #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
+        #expect(window.title == "Quietslip Settings")
+        #expect(!window.styleMask.contains(.fullSizeContentView))
+        #expect(window.isMovableByWindowBackground == false)
+
+        // Resilience: if macOS/SwiftUI externally resets titleVisibility, didBecomeKey restores it.
+        window.titleVisibility = .visible
+        #expect(window.titleVisibility == .visible)
+
+        NotificationCenter.default.post(
+            name: NSWindow.didBecomeKeyNotification,
+            object: window
+        )
+        renderWindow(window)
+
+        #expect(window.titleVisibility == .hidden)
+        #expect(window.titlebarAppearsTransparent == true)
+        #expect(window.titlebarSeparatorStyle == .none)
+        #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
+        #expect(window.title == "Quietslip Settings")
+    }
+
     // MARK: - Helpers
 
     private func makeAppState(

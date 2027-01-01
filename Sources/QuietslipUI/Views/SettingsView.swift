@@ -39,6 +39,9 @@ public struct SettingsView: View {
         .background(
             SettingsWindowAccessor { window in
                 hostWindowBox.window = window
+                if let window {
+                    Self.configureHostWindow(window)
+                }
             }
         )
         .onAppear {
@@ -50,6 +53,7 @@ public struct SettingsView: View {
                   (notification.object as? NSWindow) === hostWindow else {
                 return
             }
+            Self.configureHostWindow(hostWindow)
             shortcutStore.refreshConflicts()
         }
         .task {
@@ -83,7 +87,8 @@ public struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
-        .padding(.vertical, SageSpacing.gutterLG)
+        .padding(.top, SageSpacing.gutterXS)
+        .padding(.bottom, SageSpacing.gutterLG)
         .background(SageColors.surfaceContainerLow)
     }
 
@@ -502,6 +507,22 @@ public struct SettingsView: View {
         Rectangle()
             .fill(SageColors.outlineVariant)
             .frame(height: SageBorder.hairline)
+    }
+
+    @MainActor
+    private static func configureHostWindow(_ window: NSWindow) {
+        if window.titleVisibility != .hidden {
+            window.titleVisibility = .hidden
+        }
+        if !window.titlebarAppearsTransparent {
+            window.titlebarAppearsTransparent = true
+        }
+        if window.titlebarSeparatorStyle != .none {
+            window.titlebarSeparatorStyle = .none
+        }
+        if window.backgroundColor != SageNSColors.surfaceContainerLow {
+            window.backgroundColor = SageNSColors.surfaceContainerLow
+        }
     }
 }
 
