@@ -531,7 +531,7 @@ private final class SettingsHostWindowBox: ObservableObject {
     private var isChromeReapplyScheduled = false
 
     func attach(to window: NSWindow?) {
-        if window === self.window {
+        if let window, window === self.window {
             reapplyWindowChromeIfNeeded()
             return
         }

@@ -475,8 +475,32 @@ struct SecondaryViewsRedesignTests {
             )
             #expect(window.isMovableByWindowBackground == false, "[\(variant.label)] isMovableByWindowBackground")
 
-            // Resilience without didBecomeKeyNotification: simulate SwiftUI BarAppearanceBridge
-            // resetting titlebar chrome on app resign-active or appearance switch.
+            // Resilience without didBecomeKeyNotification: verify each KVO-observed property
+            // independently triggers automatic restoration (ensuring ObjC enum change.newValue == nil
+            // fallback is exercised for titleVisibility and titlebarSeparatorStyle).
+            window.titlebarAppearsTransparent = false
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            #expect(
+                window.titlebarAppearsTransparent == true,
+                "[\(variant.label)] expected independent automatic restoration of titlebarAppearsTransparent"
+            )
+
+            window.titleVisibility = .visible
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            #expect(
+                window.titleVisibility == .hidden,
+                "[\(variant.label)] expected independent automatic restoration of titleVisibility"
+            )
+
+            window.titlebarSeparatorStyle = .automatic
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            #expect(
+                window.titlebarSeparatorStyle == .none,
+                "[\(variant.label)] expected independent automatic restoration of titlebarSeparatorStyle"
+            )
+
+            // Combined reset without didBecomeKeyNotification: simulate SwiftUI BarAppearanceBridge
+            // resetting all titlebar chrome together on app resign-active or appearance switch.
             window.titlebarAppearsTransparent = false
             window.titleVisibility = .visible
             window.titlebarSeparatorStyle = .automatic
