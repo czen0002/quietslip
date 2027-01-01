@@ -84,6 +84,7 @@ public struct QuickEditHighlightSheet: View {
 
     private let shortcutStore: AppShortcutStore
     private var onPreferredHeightChange: (@Sendable (CGFloat) -> Void)?
+    private var enablesCancelKeyboardShortcut: Bool = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
 
@@ -124,6 +125,12 @@ public struct QuickEditHighlightSheet: View {
     ) -> Self {
         var copy = self
         copy.onPreferredHeightChange = handler
+        return copy
+    }
+
+    internal func enablesCancelKeyboardShortcut(_ enabled: Bool) -> Self {
+        var copy = self
+        copy.enablesCancelKeyboardShortcut = enabled
         return copy
     }
 
@@ -432,11 +439,7 @@ public struct QuickEditHighlightSheet: View {
             Spacer(minLength: SageSpacing.gutterSM)
 
             HStack(spacing: SageSpacing.gutterSM) {
-                Button(L10n.App.cancel(language: language)) {
-                    performDismiss()
-                }
-                .buttonStyle(SageSecondaryButtonStyle())
-                .keyboardShortcut(.cancelAction)
+                cancelButton
 
                 Button(L10n.QuickEdit.saveChanges(language: language)) {
                     save()
@@ -452,6 +455,20 @@ public struct QuickEditHighlightSheet: View {
                 SageColors.surfaceContainerLow
                 WindowTitlebarInteractionView(allowsDoubleClickAction: false)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var cancelButton: some View {
+        let button = Button(L10n.App.cancel(language: language)) {
+            performDismiss()
+        }
+        .buttonStyle(SageSecondaryButtonStyle())
+
+        if enablesCancelKeyboardShortcut {
+            button.keyboardShortcut(.cancelAction)
+        } else {
+            button
         }
     }
 

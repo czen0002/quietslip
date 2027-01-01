@@ -89,12 +89,17 @@ internal final class WindowTitlebarInteractionNSView: NSView {
             lastSingleClickDownTimestamp = allowsDoubleClickAction ? event.timestamp : nil
             isDoubleClickArmed = false
         case 2:
-            pendingDragEvent = nil
-            if allowsDoubleClickAction, let previousTimestamp = lastSingleClickDownTimestamp {
-                let elapsed = event.timestamp - previousTimestamp
-                let interval = doubleClickIntervalProvider()
-                isDoubleClickArmed = elapsed >= 0 && elapsed <= interval
+            if allowsDoubleClickAction {
+                pendingDragEvent = nil
+                if let previousTimestamp = lastSingleClickDownTimestamp {
+                    let elapsed = event.timestamp - previousTimestamp
+                    let interval = doubleClickIntervalProvider()
+                    isDoubleClickArmed = elapsed >= 0 && elapsed <= interval
+                } else {
+                    isDoubleClickArmed = false
+                }
             } else {
+                pendingDragEvent = event
                 isDoubleClickArmed = false
             }
             lastSingleClickDownTimestamp = nil

@@ -19,6 +19,7 @@ private final class QuickEditPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         level = .normal
+        hidesOnDeactivate = false
         isReleasedWhenClosed = false
         isMovableByWindowBackground = true
         minSize = NSSize(width: 1, height: 1)
@@ -113,6 +114,7 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
 
     private var panel: QuickEditPanel?
     private weak var attachedParentWindow: NSWindow?
+    private nonisolated(unsafe) var parentWindowCloseObserver: NSObjectProtocol?
     private var onDismissHandler: (() -> Void)?
     private var didFinish = true
     private var activeDetailID: UUID?
@@ -130,6 +132,17 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
 
     public override init() {
         super.init()
+    }
+
+    deinit {
+        if let observer = parentWindowCloseObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    public func focusIfPresented() {
+        guard isPresented, let panel else { return }
+        panel.makeKeyAndOrderFront(nil)
     }
 
     public func present(
@@ -165,6 +178,7 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
             },
             onSave: onSave
         )
+        .enablesCancelKeyboardShortcut(false)
         .onPreferredHeightChange { [weak self] desiredHeight in
             guard let controller = self else { return }
             RunLoop.main.perform(inModes: [.common]) {
@@ -208,9 +222,11 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
         targetPanel.minSize = NSSize(width: 1, height: 1)
         hostingView.frame = NSRect(origin: .zero, size: frame.size)
         targetPanel.contentView = hostingView
+        targetPanel.recalculateKeyViewLoop()
         targetPanel.setFrame(frame, display: true)
         targetPanel.invalidateShadow()
 
+        removeParentWindowCloseObserver()
         if attachedParentWindow !== parentWindow {
             attachedParentWindow?.removeChildWindow(targetPanel)
             attachedParentWindow = nil
@@ -223,6 +239,7 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
                 parentWindow.addChildWindow(targetPanel, ordered: .above)
             }
             attachedParentWindow = parentWindow
+            observeParentWindowClose(parentWindow)
         }
 
         targetPanel.makeKeyAndOrderFront(nil)
@@ -239,6 +256,7 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
     // MARK: - Private Helpers
 
     private func teardownAndNotifyDismiss(shouldOrderOut: Bool) {
+        removeParentWindowCloseObserver()
         if let panel {
             attachedParentWindow?.removeChildWindow(panel)
             panel.parent?.removeChildWindow(panel)
@@ -255,6 +273,33 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
         let handler = onDismissHandler
         onDismissHandler = nil
         handler?()
+    }
+
+    private func observeParentWindowClose(_ parentWindow: NSWindow) {
+        removeParentWindowCloseObserver()
+        parentWindowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: parentWindow,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self.dismiss()
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.dismiss()
+                }
+            }
+        }
+    }
+
+    private func removeParentWindowCloseObserver() {
+        if let observer = parentWindowCloseObserver {
+            NotificationCenter.default.removeObserver(observer)
+            parentWindowCloseObserver = nil
+        }
     }
 
     private func resizePanel(toDesiredHeight desiredHeight: CGFloat, animated: Bool) {

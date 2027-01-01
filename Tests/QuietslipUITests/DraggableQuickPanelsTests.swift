@@ -100,6 +100,42 @@ struct DraggableQuickPanelsTests {
         #expect(draggedEvents[0].0 === window)
         #expect(draggedEvents[0].1 === dragDown)
 
+        // Rapid click-then-drag (clickCount == 2 within doubleClickInterval) still initiates drag when allowsDoubleClickAction == false
+        interactionView.mouseDown(with: try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 140.0,
+            window: window
+        ))
+        interactionView.mouseUp(with: try makeMouseEvent(
+            type: .leftMouseUp,
+            locationInWindow: point,
+            clickCount: 1,
+            timestamp: 140.03,
+            window: window
+        ))
+        let rapidSecondDown = try makeMouseEvent(
+            type: .leftMouseDown,
+            locationInWindow: point,
+            clickCount: 2,
+            timestamp: 140.09,
+            window: window
+        )
+        interactionView.mouseDown(with: rapidSecondDown)
+        interactionView.mouseDragged(with: try makeMouseEvent(
+            type: .leftMouseDragged,
+            locationInWindow: NSPoint(x: point.x + 14, y: point.y - 4),
+            clickCount: 2,
+            timestamp: 140.12,
+            window: window
+        ))
+        try #require(draggedEvents.count == 2)
+        #expect(draggedEvents[1].0 === window)
+        #expect(draggedEvents[1].1 === rapidSecondDown)
+        #expect(window.zoomCallCount == 0)
+        #expect(window.miniaturizeCallCount == 0)
+
         // Default WindowTitlebarInteractionView() keeps allowsDoubleClickAction == true;
         // explicit false propagates to NSView.
         let defaultHost = NSHostingView(rootView: WindowTitlebarInteractionView())
@@ -354,6 +390,7 @@ struct DraggableQuickPanelsTests {
         // Panel configuration invariants
         #expect(panel.styleMask == .borderless)
         #expect(panel.level == .normal)
+        #expect(panel.hidesOnDeactivate == false)
         #expect(panel.isOpaque == false)
         #expect(panel.hasShadow == true)
         #expect(panel.isMovableByWindowBackground == true)
@@ -507,7 +544,8 @@ struct DraggableQuickPanelsTests {
         )
         #expect(panel.makeFirstResponder(noteTextView) == true)
 
-        // With active IME marked text, Esc via performKeyEquivalent, sendEvent, and cancelOperation must NOT dismiss
+        // With active IME marked text on Note TextView, Esc via performKeyEquivalent, sendEvent, cancelOperation,
+        // and responder-chain tryToPerform(#selector(NSResponder.cancelOperation(_:))) must NOT dismiss
         noteTextView.setMarkedText(
             "zhong",
             selectedRange: NSRange(location: 5, length: 0),
@@ -524,13 +562,34 @@ struct DraggableQuickPanelsTests {
         #expect(panel.performKeyEquivalent(with: escEvent) == false)
         panel.sendEvent(escEvent)
         panel.cancelOperation(nil)
+        _ = noteTextView.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
         #expect(controller.isPresented == true)
         #expect(dismissCount == 0)
 
-        // Once IME text is unmarked, Esc cancels cleanly and detaches child window
+        // With active IME marked text on tag NSTextField field editor, Esc must also NOT dismiss
         noteTextView.unmarkText()
-        #expect(noteTextView.hasMarkedText() == false)
-        #expect(panel.performKeyEquivalent(with: escEvent) == true)
+        let tagField = try #require(
+            descendants(of: contentView, matching: NSTextField.self).first(where: { $0.isEditable })
+        )
+        #expect(panel.makeFirstResponder(tagField) == true)
+        let fieldEditor = try #require(panel.firstResponder as? NSTextView)
+        fieldEditor.setMarkedText(
+            "biaoqian",
+            selectedRange: NSRange(location: 8, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+        #expect(fieldEditor.hasMarkedText() == true)
+        #expect(panel.performKeyEquivalent(with: escEvent) == false)
+        panel.sendEvent(escEvent)
+        panel.cancelOperation(nil)
+        _ = fieldEditor.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+        #expect(controller.isPresented == true)
+        #expect(dismissCount == 0)
+
+        // Once IME text is unmarked, responder-chain cancelOperation cancels cleanly and detaches child window
+        fieldEditor.unmarkText()
+        #expect(fieldEditor.hasMarkedText() == false)
+        _ = fieldEditor.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
         #expect(controller.isPresented == false)
         #expect(dismissCount == 1)
         #expect(parentWindow.childWindows?.contains(panel) != true)
@@ -732,6 +791,332 @@ struct DraggableQuickPanelsTests {
         parentWindow.contentViewController = NSHostingController(rootView: EmptyView())
         renderWindow(parentWindow)
         #expect(parentWindow.childWindows?.contains(disappearPanel) != true)
+    }
+
+    // MARK: - 8. QuickEditPanel Live .quickSave Shortcut & Monitor Teardown
+
+    @Test("Live QuickEditPanel handles default and custom non-Command .quickSave shortcuts while TextEditor is focused and uninstalls monitor on dismiss")
+    func quickEditPanelHandlesQuickSaveShortcutsWhileTextEditorFocused() throws {
+        _ = NSApplication.shared
+        let (detail, tags) = makeSampleDetailAndTags()
+
+        // 1. Default ⌘↩ saves once without inserting newline, dismisses panel, and uninstalls shortcut monitor
+        do {
+            let store = AppShortcutStore.makeEphemeralDefault()
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+
+            var savedNotes: [String] = []
+            var dismissCount = 0
+            controller.present(
+                for: detail,
+                availableTags: tags,
+                shortcutStore: store,
+                language: .en,
+                parentWindow: nil,
+                onSave: { _, note, _ in savedNotes.append(note) },
+                onDismiss: { dismissCount += 1 }
+            )
+
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            let monitor = try #require(
+                descendants(of: contentView, matching: QuickEditSaveShortcutMonitorNSView.self).first
+            )
+            #expect(monitor.isMonitorInstalled == true)
+
+            let noteTextView = try #require(
+                descendants(of: contentView, matching: NSTextView.self)
+                    .first(where: { $0.isEditable && $0.string == detail.highlight.note })
+            )
+            #expect(panel.makeFirstResponder(noteTextView) == true)
+            noteTextView.setSelectedRange(NSRange(location: noteTextView.string.utf16.count, length: 0))
+
+            let cmdReturn = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_Return),
+                modifiers: [.command],
+                characters: "\r",
+                windowNumber: panel.windowNumber
+            )
+            #expect(monitor.handleKeyEvent(cmdReturn) == nil)
+            renderWindow(panel)
+
+            #expect(savedNotes == [detail.highlight.note])
+            #expect(noteTextView.string == detail.highlight.note)
+            #expect(dismissCount == 1)
+            #expect(controller.isPresented == false)
+            #expect(monitor.isMonitorInstalled == false)
+        }
+
+        // 2. Custom non-Command binding (⌥↩) saves once while TextEditor is focused
+        do {
+            let store = AppShortcutStore.makeEphemeralDefault()
+            store.set(ShortcutKeyCombo(key: .return, modifiers: [.option]), for: .quickSave)
+
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+
+            var savedNotes: [String] = []
+            var dismissCount = 0
+            controller.present(
+                for: detail,
+                availableTags: tags,
+                shortcutStore: store,
+                language: .en,
+                parentWindow: nil,
+                onSave: { _, note, _ in savedNotes.append(note) },
+                onDismiss: { dismissCount += 1 }
+            )
+
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            let monitor = try #require(
+                descendants(of: contentView, matching: QuickEditSaveShortcutMonitorNSView.self).first
+            )
+            #expect(monitor.isMonitorInstalled == true)
+
+            let noteTextView = try #require(
+                descendants(of: contentView, matching: NSTextView.self)
+                    .first(where: { $0.isEditable && $0.string == detail.highlight.note })
+            )
+            #expect(panel.makeFirstResponder(noteTextView) == true)
+
+            let optionReturn = try makeKeyDownEvent(
+                keyCode: UInt16(kVK_Return),
+                modifiers: [.option],
+                characters: "\r",
+                windowNumber: panel.windowNumber
+            )
+            #expect(monitor.handleKeyEvent(optionReturn) == nil)
+            renderWindow(panel)
+
+            #expect(savedNotes == [detail.highlight.note])
+            #expect(noteTextView.string == detail.highlight.note)
+            #expect(dismissCount == 1)
+            #expect(controller.isPresented == false)
+            #expect(monitor.isMonitorInstalled == false)
+        }
+    }
+
+    // MARK: - 9. Parent Window Close Teardown (Controller + BoardGridView)
+
+    @Test("Closing parentWindow dismisses QuickEditPanel, detaches child window, tears down shortcut monitor, and allows BoardGridView reopen")
+    func closingParentWindowDismissesQuickEditPanelAndCleansUpState() throws {
+        _ = NSApplication.shared
+
+        // Part 1: Standalone QuickEditPanelController
+        do {
+            let parentWindow = makeParentWindow()
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+
+            let (detail, tags) = makeSampleDetailAndTags()
+            var dismissCount = 0
+            controller.present(
+                for: detail,
+                availableTags: tags,
+                shortcutStore: AppShortcutStore.makeEphemeralDefault(),
+                language: .en,
+                parentWindow: parentWindow,
+                onSave: { _, _, _ in },
+                onDismiss: { dismissCount += 1 }
+            )
+
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            let monitor = try #require(
+                descendants(of: contentView, matching: QuickEditSaveShortcutMonitorNSView.self).first
+            )
+            #expect(monitor.isMonitorInstalled == true)
+            #expect(parentWindow.childWindows?.contains(panel) == true)
+
+            parentWindow.close()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.06))
+
+            #expect(controller.isPresented == false)
+            #expect(dismissCount == 1)
+            #expect(parentWindow.childWindows?.contains(panel) != true)
+            #expect(panel.contentView == nil)
+            #expect(monitor.isMonitorInstalled == false)
+        }
+
+        // Part 2: BoardGridView hosted in parentWindow
+        do {
+            let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+            let source = CapturedSource(
+                kind: .web,
+                title: "Parent Close Source",
+                url: "https://example.com/parent-close",
+                filePath: nil,
+                appName: "Safari",
+                appBundleID: "com.apple.Safari",
+                canonicalKey: "web:https://example.com/parent-close"
+            )
+            _ = try repo.saveCaptured(
+                CapturedPayload(
+                    quote: "Closing parent window tears down child panel cleanly.",
+                    source: source,
+                    capturedAt: Date(timeIntervalSince1970: 1_700_000_300)
+                ),
+                note: "Parent close test",
+                tagNames: []
+            )
+
+            let vm = LibraryViewModel(repository: repo)
+            vm.reload()
+
+            let hostingController = NSHostingController(
+                rootView: BoardGridView(vm: vm)
+                    .frame(width: 900, height: 640)
+                    .environment(\.appLanguage, .en)
+            )
+            hostingController.sceneBridgingOptions = .all
+            let parentWindow = NSWindow(
+                contentRect: NSRect(x: 100, y: 100, width: 900, height: 640),
+                styleMask: [.titled, .closable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            parentWindow.isReleasedWhenClosed = false
+            parentWindow.contentViewController = hostingController
+            parentWindow.orderBack(nil)
+            renderWindow(parentWindow)
+            defer { parentWindow.close() }
+
+            let cardPoint = NSPoint(x: 180, y: 460)
+            try doubleClickWindowPoint(cardPoint, in: parentWindow)
+            renderWindow(parentWindow)
+
+            let panel = try #require(parentWindow.childWindows?.compactMap { $0 as? NSPanel }.first)
+            renderWindow(panel)
+            let contentView = try #require(panel.contentView)
+            let monitor = try #require(
+                descendants(of: contentView, matching: QuickEditSaveShortcutMonitorNSView.self).first
+            )
+            #expect(monitor.isMonitorInstalled == true)
+
+            // Close parent window -> child panel dismissed, detached, monitor removed, editingHighlight cleared
+            parentWindow.close()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+
+            #expect(parentWindow.childWindows?.contains(panel) != true)
+            #expect(panel.contentView == nil)
+            #expect(monitor.isMonitorInstalled == false)
+
+            // Re-show parent window and double-click the exact same card -> reopens cleanly
+            parentWindow.orderBack(nil)
+            renderWindow(parentWindow)
+            try doubleClickWindowPoint(cardPoint, in: parentWindow)
+            renderWindow(parentWindow)
+
+            let reopenedPanel = try #require(
+                parentWindow.childWindows?.compactMap { $0 as? NSPanel }.first,
+                "Expected reopening QuickEditPanel after parentWindow close to work cleanly"
+            )
+            #expect(reopenedPanel.contentView != nil)
+        }
+    }
+
+    // MARK: - 10. Switching Card A -> Card B While QuickEditPanel Is Open
+
+    @Test("BoardGridView switches QuickEditPanel cleanly from Card A to Card B without stale dismissal clobbering, and focuses already-open card")
+    func boardGridViewSwitchesQuickEditPanelBetweenCardsCleanly() throws {
+        _ = NSApplication.shared
+        let repo = SQLiteHighlightRepository(dbWriter: try DatabaseManager.openInMemory().dbWriter)
+        let source = CapturedSource(
+            kind: .web,
+            title: "Card Switching Source",
+            url: "https://example.com/cards",
+            filePath: nil,
+            appName: "Safari",
+            appBundleID: "com.apple.Safari",
+            canonicalKey: "web:https://example.com/cards"
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Card B unique quote content",
+                source: source,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_100)
+            ),
+            note: "Note B",
+            tagNames: []
+        )
+        _ = try repo.saveCaptured(
+            CapturedPayload(
+                quote: "Card A unique quote content",
+                source: source,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_200)
+            ),
+            note: "Note A",
+            tagNames: []
+        )
+
+        let vm = LibraryViewModel(repository: repo)
+        vm.reload()
+        #expect(vm.highlights.count == 2)
+
+        let hostingController = NSHostingController(
+            rootView: BoardGridView(vm: vm)
+                .frame(width: 900, height: 640)
+                .environment(\.appLanguage, .en)
+        )
+        hostingController.sceneBridgingOptions = .all
+        let parentWindow = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 900, height: 640),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        parentWindow.isReleasedWhenClosed = false
+        parentWindow.contentViewController = hostingController
+        parentWindow.orderBack(nil)
+        renderWindow(parentWindow)
+        defer { parentWindow.close() }
+
+        // In 900pt wide BoardGridView (2 columns of ~420pt), Card A (left) is around x=200, Card B (right) around x=640
+        let cardAPoint = NSPoint(x: 200, y: 460)
+        let cardBPoint = NSPoint(x: 640, y: 460)
+
+        // 1. Open Card A
+        try doubleClickWindowPoint(cardAPoint, in: parentWindow)
+        renderWindow(parentWindow)
+
+        let panelA = try #require(parentWindow.childWindows?.compactMap { $0 as? NSPanel }.first)
+        renderWindow(panelA)
+        let textViewsA = descendants(of: try #require(panelA.contentView), matching: NSTextView.self)
+        #expect(textViewsA.contains(where: { $0.string == "Card A unique quote content" }))
+
+        // 2. Re-double-clicking already-open Card A keeps panel open and does not spawn duplicates
+        try doubleClickWindowPoint(cardAPoint, in: parentWindow)
+        renderWindow(parentWindow)
+        let childPanelsAfterRefocus = parentWindow.childWindows?.compactMap { $0 as? NSPanel } ?? []
+        #expect(childPanelsAfterRefocus.count == 1)
+        #expect(childPanelsAfterRefocus.first === panelA)
+
+        // 3. Double-click Card B while Card A is open -> updates to Card B without Card A's onDismiss clobbering it
+        try doubleClickWindowPoint(cardBPoint, in: parentWindow)
+        renderWindow(parentWindow)
+
+        let childPanelsAfterSwitch = parentWindow.childWindows?.compactMap { $0 as? NSPanel } ?? []
+        #expect(childPanelsAfterSwitch.count == 1)
+        let panelB = try #require(childPanelsAfterSwitch.first)
+        renderWindow(panelB)
+        let textViewsB = descendants(of: try #require(panelB.contentView), matching: NSTextView.self)
+        #expect(textViewsB.contains(where: { $0.string == "Card B unique quote content" }))
+        #expect(!textViewsB.contains(where: { $0.string == "Card A unique quote content" }))
+
+        // 4. Subsequent Save Changes on Card B persists and dismisses cleanly
+        let saveProxy = try #require(hostedFooterActionProxies(in: panelB).last)
+        clickViewCenter(saveProxy, in: panelB)
+        renderWindow(panelB)
+        renderWindow(parentWindow)
+        #expect(parentWindow.childWindows?.contains(panelB) != true)
     }
 
     // MARK: - Helpers

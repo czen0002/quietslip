@@ -181,11 +181,11 @@ public struct BoardGridView: View {
                         isDropTargeted: targetedHighlightID == detail.id
                     )
                     .onTapGesture(count: 2) {
-                        editingHighlight = detail
+                        openQuickEdit(for: detail)
                     }
                     .contextMenu {
                         Button(L10n.Board.quickEdit(language: language)) {
-                            editingHighlight = detail
+                            openQuickEdit(for: detail)
                         }
 
                         Button(L10n.HighlightList.copyText(language: language)) {
@@ -212,6 +212,14 @@ public struct BoardGridView: View {
             }
             .padding(SageSpacing.pageMargin)
         }
+    }
+
+    private func openQuickEdit(for detail: HighlightDetail) {
+        if editingHighlight?.id == detail.id && quickEditController.isPresented {
+            quickEditController.focusIfPresented()
+            return
+        }
+        editingHighlight = detail
     }
 
     private func handleDrop(items: [String], onto targetID: UUID) -> Bool {
