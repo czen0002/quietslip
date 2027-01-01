@@ -13,7 +13,6 @@
 
 /* Settings */
 "settings.header.title" = "Settings";
-"settings.header.subtitle" = "Quietslip · Settings";
 "settings.section.global_shortcuts" = "Global Shortcuts";
 "settings.shortcut.quick_save" = "Quick Save";
 "settings.shortcut.capture_with_note" = "Capture with Note";

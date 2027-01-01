@@ -36,9 +36,10 @@ public struct SettingsView: View {
         }
         .frame(width: Self.windowSize.width, height: Self.windowSize.height)
         .background(SageColors.surface)
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .background(
             SettingsWindowAccessor { window in
-                hostWindowBox.window = window
+                hostWindowBox.attach(to: window)
             }
         )
         .onAppear {
@@ -50,6 +51,7 @@ public struct SettingsView: View {
                   (notification.object as? NSWindow) === hostWindow else {
                 return
             }
+            hostWindowBox.reapplyWindowChromeIfNeeded()
             shortcutStore.refreshConflicts()
         }
         .task {
@@ -77,18 +79,15 @@ public struct SettingsView: View {
             }
             .frame(width: 32, height: 32)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.Settings.headerTitle(language: language))
-                    .sageText(.titleLg, color: SageColors.onSurface)
-                Text(L10n.Settings.headerSubtitle(language: language))
-                    .sageText(.labelSm, color: SageColors.onSurfaceVariant)
-            }
+            Text(L10n.Settings.headerTitle(language: language))
+                .sageText(.titleLg, color: SageColors.onSurface)
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
-        .padding(.vertical, SageSpacing.gutterLG)
-        .background(SageColors.surfaceContainerLow)
+        .padding(.top, SageSpacing.gutterXS)
+        .padding(.bottom, SageSpacing.gutterLG)
+        .background(SageColors.surfaceContainerLow, ignoresSafeAreaEdges: .top)
     }
 
     // MARK: - Section 1: Shortcuts
@@ -507,11 +506,110 @@ public struct SettingsView: View {
             .fill(SageColors.outlineVariant)
             .frame(height: SageBorder.hairline)
     }
+
+    @MainActor
+    fileprivate static func configureHostWindow(_ window: NSWindow) {
+        if window.titleVisibility != .hidden {
+            window.titleVisibility = .hidden
+        }
+        if !window.titlebarAppearsTransparent {
+            window.titlebarAppearsTransparent = true
+        }
+        if window.titlebarSeparatorStyle != .none {
+            window.titlebarSeparatorStyle = .none
+        }
+        if window.backgroundColor != SageNSColors.surfaceContainerLow {
+            window.backgroundColor = SageNSColors.surfaceContainerLow
+        }
+    }
 }
 
 @MainActor
 private final class SettingsHostWindowBox: ObservableObject {
     weak var window: NSWindow?
+    private var observations: [NSKeyValueObservation] = []
+    private var isChromeReapplyScheduled = false
+
+    func attach(to window: NSWindow?) {
+        if let window, window === self.window {
+            reapplyWindowChromeIfNeeded()
+            return
+        }
+
+        observations.removeAll()
+        isChromeReapplyScheduled = false
+        self.window = window
+
+        guard let window else { return }
+
+        observations = [
+            window.observe(\.titleVisibility, options: [.new]) { [weak self] observedWindow, change in
+                guard Self.driftedFromExpected(
+                    changeValue: change.newValue,
+                    readCurrent: { observedWindow.titleVisibility },
+                    expected: .hidden
+                ) else { return }
+                self?.scheduleChromeReapplyFromKVO()
+            },
+            window.observe(\.titlebarAppearsTransparent, options: [.new]) { [weak self] observedWindow, change in
+                guard Self.driftedFromExpected(
+                    changeValue: change.newValue,
+                    readCurrent: { observedWindow.titlebarAppearsTransparent },
+                    expected: true
+                ) else { return }
+                self?.scheduleChromeReapplyFromKVO()
+            },
+            window.observe(\.titlebarSeparatorStyle, options: [.new]) { [weak self] observedWindow, change in
+                guard Self.driftedFromExpected(
+                    changeValue: change.newValue,
+                    readCurrent: { observedWindow.titlebarSeparatorStyle },
+                    expected: NSTitlebarSeparatorStyle.none
+                ) else { return }
+                self?.scheduleChromeReapplyFromKVO()
+            }
+        ]
+
+        reapplyWindowChromeIfNeeded()
+    }
+
+    func reapplyWindowChromeIfNeeded() {
+        guard let window else { return }
+        SettingsView.configureHostWindow(window)
+    }
+
+    private nonisolated static func driftedFromExpected<Value: Equatable>(
+        changeValue: Value?,
+        readCurrent: @MainActor () -> Value,
+        expected: Value
+    ) -> Bool {
+        if let changeValue {
+            return changeValue != expected
+        }
+        guard Thread.isMainThread else {
+            return true
+        }
+        return MainActor.assumeIsolated {
+            readCurrent() != expected
+        }
+    }
+
+    private nonisolated func scheduleChromeReapplyFromKVO() {
+        if Thread.isMainThread {
+            let shouldSchedule = MainActor.assumeIsolated { () -> Bool in
+                guard !self.isChromeReapplyScheduled else { return false }
+                self.isChromeReapplyScheduled = true
+                return true
+            }
+            guard shouldSchedule else { return }
+        }
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isChromeReapplyScheduled = false
+                self.reapplyWindowChromeIfNeeded()
+            }
+        }
+    }
 }
 
 private struct SettingsWindowAccessor: NSViewRepresentable {
