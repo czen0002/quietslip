@@ -1031,3 +1031,31 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/inspector-content-driven-heights`，分支 `feat/inspector-content-driven-heights`）逐 Task（Task 1 → Task 2）完成 TDD 实现与双独立 Subagent 闭环审查（Task 1 初审补齐 `textContainerInset` KVO 与 `reportGeneration` 后复核 `APPROVED`；Task 2 初审补齐 `measurementEpoch` 与 `editingHighlightID` 同步后复核 `APPROVED`），全任务完成后经独立高能力模型端到端全局审查 `APPROVED`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量测试（`SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`）：**407 / 407 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 232、`AppLocalizationTests` 19），覆盖全部 46 个测试套件。
   * `./scripts/bundle-app.sh` 重建主目录 `build/JustHighlights.app`，并通过 `codesign --verify --deep --strict`。
+
+
+---
+
+## GitHub Actions CI 与 Tag 自动发布 Workflow 记录（2027-01-01）
+
+### 变更：新增 `main` 分支 CI、Tag 驱动 Draft Release 流水线与本地发布打包验证套件（`eb128be`、`49deb55`、`f944624`）
+
+* **背景与目标**：
+  * 为仓库补齐自动化持续集成与版本发布流水线：在向 `main` 直接 `push`、合并 PR 或发起指向 `main` 的 `pull_request` 时自动运行全量测试与 Release `.app` 打包校验；在推送 SemVer 版本 tag（`v*.*.*`）时自动完成版本一致性校验、测试、Apple Silicon（`arm64`）打包封装并创建 **Draft（草稿）** GitHub Release 上传发布产物。
+* **核心实现**：
+  * **独立发布打包与版本校验脚本（`scripts/package-release.sh`，`eb128be`）**：
+    * 严格校验 tag 符合 `^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$`，并通过 `plutil` 验证主版本号与 `AppSupport/Info.plist` 的 `CFBundleShortVersionString` 一致（支持 `--verify-tag-only` 快速失败）；
+    * 委托 `BUILD_CONFIG=release CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}" ./scripts/bundle-app.sh` 构建并执行 `codesign --verify --deep --strict` 与 `lipo -archs`（校验包含 `arm64`）；
+    * 使用 macOS 原生工具生成并校验三类发布文件：`JustHighlights-<tag>-macos-arm64.zip`（`ditto`）、标准简洁版 `JustHighlights-<tag>-macos-arm64.dmg`（`hdiutil create` + `Applications -> /Applications` 软链接 + `hdiutil verify`）、`SHA256SUMS.txt`（纯文件名 + `shasum -a 256 -c` 回验），全流程兼容 macOS Bash 3.2 `set -euo pipefail` 与含空格路径，并通过 `trap` 清理临时目录且不删除输出目录中无关文件。
+  * **`main` 分支 CI Workflow（`.github/workflows/ci.yml`，`49deb55`）**：
+    * 触发器覆盖 `push`（`branches: [main]`）、`pull_request`（`branches: [main]`）与 `workflow_dispatch`；最小权限 `contents: read`；PR 并发自动取消旧运行而 `main` 分支 `push` 不取消；
+    * 在 `macos-15` runner 上显式导出 `DEVELOPER_DIR="$(xcode-select -p)"`（防止误触 `Package.swift` 的 CLT 测试插件回退），以 `xcodebuild -version` + `swift --version` 12 位 SHA256 指纹与 `Package.resolved` 哈希缓存 `.build`，顺序执行 `swift test`、`BUILD_CONFIG=release CODESIGN_IDENTITY="-" ./scripts/bundle-app.sh` 与 `codesign --verify --deep --strict build/JustHighlights.app`。
+  * **Tag 驱动 Draft Release Workflow（`.github/workflows/release.yml`，`f944624`）**：
+    * 监听 `push.tags: ['v[0-9]*.[0-9]*.[0-9]*']`，最小权限 `contents: write`，并发不取消；按序执行 `--verify-tag-only`（fail-fast）→ `DEVELOPER_DIR` 与 `.build` 缓存 → `swift test` → `./scripts/package-release.sh` → 使用预装官方 `gh` CLI 创建/更新 Draft Release；
+    * 预发布 tag（含 `-`）自动附加 `--prerelease`，结合 `--notes-file` 与 `--generate-notes` 自动输出系统要求、安装步骤、`xattr -cr /Applications/JustHighlights.app` Gatekeeper 提示与 `shasum -a 256 -c SHA256SUMS.txt` 校验指令；支持对已有 Draft Release 幂等执行 `gh release upload --clobber`，对已正式发布的同名 Release 拒绝覆盖并报错，网络/鉴权异常透明中止。
+  * **沉淀文档与本地自动化测试套件（`docs/superpowers/`、`scripts/test-release-workflow.sh`）**：
+    * 设计规格：`docs/superpowers/specs/2027-01-01-github-workflows-ci-release-design.md`（`377c1d5`）；实现计划：`docs/superpowers/plans/2027-01-01-github-workflows-ci-release.md`（`de280e9`）；
+    * 新增 `scripts/test-release-workflow.sh`（8 项自动化测试），覆盖打包脚本全部正/负路径、两个 workflow 的 Ruby `YAML.safe_load` 契约与 `/bin/bash -n` 语法检查，以及直接提取 `release.yml` 真实 `publish-release` 脚本在 mock `gh` 下的全部 5 种发布分支行为验证。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/github-workflows`，分支 `feat/github-workflows`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `APPROVED`，0 Critical / 0 Important），全任务完成后经独立最终全局审查 `Ready to merge: Yes`（0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑 `./scripts/test-release-workflow.sh`：**8 / 8 全部通过**；复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**407 / 407 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`JustHighlightsUITests` 232、`AppLocalizationTests` 19），覆盖全部 46 个测试套件。
+  * 完成本地端到端 `./scripts/package-release.sh --tag v1.21.1` 真机完整 Release 编译与打包实测，`.dmg`、`.zip` 与 `SHA256SUMS.txt` 全部生成并通过校验。
