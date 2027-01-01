@@ -837,6 +837,20 @@ struct AppLocalizationTests {
         }
     }
 
+    @Test("Removed onboarding.subtitle key does not exist in any localization table")
+    func removedOnboardingSubtitleKeyIsAbsentFromAllTables() throws {
+        for language in ResolvedLanguage.allCases {
+            let table = try #require(
+                AppLocalization.stringsTable(for: language),
+                "Missing Localizable.strings for \(language.rawValue)"
+            )
+            #expect(
+                table["onboarding.subtitle"] == nil,
+                "Removed key 'onboarding.subtitle' should not exist in \(language.rawValue).lproj/Localizable.strings"
+            )
+        }
+    }
+
     @Test("L10n.Panels.chooseLocalFileTitle resolves across en, zh-Hans, and zh-Hant")
     func panelsChooseLocalFileTitleResolvesAcrossAllLanguages() {
         #expect(L10n.Panels.chooseLocalFileTitle(language: .en) == "Choose Local File")

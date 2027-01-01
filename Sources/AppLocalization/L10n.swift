@@ -296,10 +296,6 @@ public enum L10n {
             AppLocalization.string("onboarding.window_title", language: language)
         }
 
-        public static func subtitle(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("onboarding.subtitle", language: language)
-        }
-
         public static func stepAccessibility(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("onboarding.step.accessibility", language: language)
         }

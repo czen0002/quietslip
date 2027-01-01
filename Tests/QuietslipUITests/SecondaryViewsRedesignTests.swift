@@ -118,7 +118,16 @@ struct SecondaryViewsRedesignTests {
 
             let step1Strings = collectSwiftUITextStrings(for: onboarding, language: lang)
             #expect(step1Strings.contains(L10n.Onboarding.windowTitle(language: lang)))
-            #expect(step1Strings.contains(L10n.Onboarding.subtitle(language: lang)))
+            for removedSubtitle in [
+                "Set up in two steps to capture slips and notes seamlessly from any app.",
+                "两步完成配置，在任意应用中无感保存摘录与批注。",
+                "兩步驟完成設定，在任意應用程式中無感儲存摘錄與批註。"
+            ] {
+                #expect(
+                    !step1Strings.contains(removedSubtitle),
+                    "OnboardingView must not render removed subtitle '\(removedSubtitle)' in \(lang.rawValue)"
+                )
+            }
             #expect(step1Strings.contains(OnboardingView.stepBadgeTitle(for: .accessibility, language: lang)))
             #expect(step1Strings.contains(OnboardingView.stepBadgeTitle(for: .shortcutsAndPractice, language: lang)))
             #expect(!OnboardingView.stepBadgeTitle(for: .accessibility, language: lang).hasPrefix("1. "))
@@ -180,18 +189,50 @@ struct SecondaryViewsRedesignTests {
             let contentView = try #require(window.contentView)
             let contentBounds = contentView.bounds
 
-            // 1. Header language switcher control stays strictly inside 576×520 bounds
-            let headerControl = try #require(
-                descendants(of: contentView, matching: NSPopUpButton.self).first(where: {
+            // 1. Header language switcher is a full-height bordered SwiftUI button (no stripped NSPopUpButton)
+            //    with a passive anchor NSView, matching KeyViewProxy, and strictly inside 576×520 bounds
+            #expect(
+                descendants(of: contentView, matching: NSPopUpButton.self).isEmpty,
+                "OnboardingView must not bridge language switcher to a stripped NSPopUpButton (\(lang.rawValue))"
+            )
+            let anchorView = try #require(
+                descendants(of: contentView, matching: OnboardingLanguageMenuAnchorNSView.self).first(where: {
                     $0.bounds.width > 0 && $0.bounds.height > 0
                 }),
-                "Expected header language NSPopUpButton in OnboardingView Step 2 (\(lang.rawValue))"
+                "Expected passive OnboardingLanguageMenuAnchorNSView behind language switcher button (\(lang.rawValue))"
             )
-            let headerControlFrame = headerControl.convert(headerControl.bounds, to: nil)
+            #expect(anchorView.hitTest(NSPoint(x: anchorView.bounds.midX, y: anchorView.bounds.midY)) == nil)
+            #expect(anchorView.isAccessibilityElement() == false)
+            let anchorFrame = anchorView.convert(anchorView.bounds, to: nil)
+            #expect(
+                anchorFrame.height >= 24,
+                "Expected bordered language switcher button height >= 24pt in \(lang.rawValue), got \(anchorFrame.height)pt"
+            )
+            #expect(
+                contentBounds.contains(anchorFrame),
+                "Step 2 header language switcher anchor clipped in \(lang.rawValue): \(anchorFrame) vs \(contentBounds)"
+            )
+            let headerControlProxy = try #require(
+                hostedHeaderLanguageSwitcherProxy(in: window),
+                "Expected bordered language switcher KeyViewProxy in OnboardingView header (\(lang.rawValue))"
+            )
+            let headerControlFrame = headerControlProxy.convert(headerControlProxy.bounds, to: nil)
+            #expect(
+                headerControlFrame.height >= 24,
+                "Expected bordered language switcher button height >= 24pt in \(lang.rawValue), got \(headerControlFrame.height)pt"
+            )
+            #expect(
+                abs(headerControlFrame.minX - anchorFrame.minX) <= 1
+                    && abs(headerControlFrame.minY - anchorFrame.minY) <= 1
+                    && abs(headerControlFrame.width - anchorFrame.width) <= 1
+                    && abs(headerControlFrame.height - anchorFrame.height) <= 1,
+                "Expected passive anchor NSView frame \(anchorFrame) to match language switcher button frame \(headerControlFrame) (\(lang.rawValue))"
+            )
             #expect(
                 contentBounds.contains(headerControlFrame),
                 "Step 2 header control clipped in \(lang.rawValue): \(headerControlFrame) vs \(contentBounds)"
             )
+            #expect(OnboardingView.languageSwitcherAccessibilityIdentifier == "onboarding.languageSwitcher")
 
             // 2. Step 2 footer has two distinct visible bottom-row buttons (Back on left, Finish on right),
             //    both strictly inside contentBounds.
@@ -309,6 +350,86 @@ struct SecondaryViewsRedesignTests {
             "Expected onboarding NSWindow content height 520pt, got \(contentSize.height)pt"
         )
         #expect(onboardingWindow.backgroundColor == SageNSColors.surface)
+    }
+
+    @Test("OnboardingView language switcher builds native NSMenu with localized titles, checkmarks, popup positioning, and live selection across all languages")
+    func onboardingViewLanguageSwitcherMenuBuildsLocalizedOptionsAndUpdatesPreferenceLive() throws {
+        let previousLanguage = AppLocalization.activeLanguage
+        let previousShortcutsCode = KeyboardShortcuts.localizationLanguageCode
+        defer {
+            AppLocalization.setActiveLanguage(previousLanguage)
+            KeyboardShortcuts.localizationLanguageCode = previousShortcutsCode
+        }
+
+        let (appState, _, cleanup) = try makeAppState(isAccessibilityTrusted: false)
+        defer { cleanup() }
+
+        let allOptions = AppLanguagePreference.allCases
+
+        for lang in ResolvedLanguage.allCases {
+            for initialPreference in allOptions {
+                appState.settings.languagePreference = initialPreference
+                let onboarding = OnboardingView(appState: appState)
+                let (menu, target) = onboarding.makeLanguageMenu(language: lang)
+
+                withExtendedLifetime(target) {
+                    #expect(menu.items.count == allOptions.count)
+                    #expect(menu.items.map(\.title) == allOptions.map { $0.displayName(in: lang) })
+
+                    for (index, option) in allOptions.enumerated() {
+                        let item = menu.items[index]
+                        let expectedState: NSControl.StateValue = (option == initialPreference) ? .on : .off
+                        #expect(
+                            item.state == expectedState,
+                            "Expected state \(expectedState.rawValue) for \(option.rawValue) when selected=\(initialPreference.rawValue) in \(lang.rawValue)"
+                        )
+                        #expect(item.isEnabled == true)
+                        #expect(item.target === target)
+                        #expect(item.action == #selector(OnboardingLanguageMenuTarget.selectLanguage(_:)))
+                    }
+
+                    // Select every other option via NSMenu's action dispatch and verify live settings update
+                    for (index, option) in allOptions.enumerated() {
+                        menu.performActionForItem(at: index)
+                        #expect(
+                            appState.settings.languagePreference == option,
+                            "Selecting menu item \(option.rawValue) in \(lang.rawValue) must update settings.languagePreference live"
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify Follow System (widest label in English) stays unclipped and >= 24pt tall in hosted 576×520 Step 1 across all languages
+        appState.settings.languagePreference = .system
+        for lang in ResolvedLanguage.allCases {
+            let window = makeHostedWindow(
+                rootView: OnboardingView(appState: appState).environment(\.appLanguage, lang),
+                size: OnboardingView.windowSize
+            )
+            defer { window.close() }
+
+            let contentView = try #require(window.contentView)
+            #expect(descendants(of: contentView, matching: NSPopUpButton.self).isEmpty)
+            let anchorView = try #require(
+                descendants(of: contentView, matching: OnboardingLanguageMenuAnchorNSView.self).first(where: {
+                    $0.bounds.width > 0 && $0.bounds.height > 0
+                })
+            )
+            let anchorFrame = anchorView.convert(anchorView.bounds, to: nil)
+            #expect(anchorFrame.height >= 24)
+            #expect(contentView.bounds.contains(anchorFrame))
+        }
+
+        // Verify passive anchor NSView never intercepts hit-testing and popup origin respects coordinate orientation
+        let nonFlippedAnchor = OnboardingLanguageMenuAnchorNSView(frame: NSRect(x: 0, y: 0, width: 120, height: 28))
+        #expect(nonFlippedAnchor.isFlipped == false)
+        #expect(nonFlippedAnchor.hitTest(NSPoint(x: 60, y: 14)) == nil)
+        #expect(OnboardingView.languageMenuPopupOrigin(in: nonFlippedAnchor) == NSPoint(x: 0, y: -4))
+
+        let flippedAnchor = FlippedTestAnchorNSView(frame: NSRect(x: 0, y: 0, width: 120, height: 28))
+        #expect(flippedAnchor.isFlipped == true)
+        #expect(OnboardingView.languageMenuPopupOrigin(in: flippedAnchor) == NSPoint(x: 0, y: 32))
     }
 
     // MARK: - SettingsView
@@ -515,6 +636,26 @@ struct SecondaryViewsRedesignTests {
         }
     }
 
+    private func hostedHeaderLanguageSwitcherProxy(in window: NSWindow) -> NSView? {
+        guard let rootView = window.contentView else { return nil }
+        let contentBounds = rootView.bounds
+        return hostedActionProxies(in: window)
+            .filter { view in
+                let frame = view.convert(view.bounds, to: nil)
+                return String(describing: type(of: view)).contains("KeyViewProxy")
+                    && frame.minY > contentBounds.midY
+                    && frame.midX > contentBounds.midX
+            }
+            .max { lhs, rhs in
+                let lhsFrame = lhs.convert(lhs.bounds, to: nil)
+                let rhsFrame = rhs.convert(rhs.bounds, to: nil)
+                if abs(lhsFrame.maxY - rhsFrame.maxY) > 10 {
+                    return lhsFrame.maxY < rhsFrame.maxY
+                }
+                return lhsFrame.maxX < rhsFrame.maxX
+            }
+    }
+
     private func hostedBottomRightActionProxy(in window: NSWindow) -> NSView? {
         hostedActionProxies(in: window).max { lhs, rhs in
             let lhsFrame = lhs.convert(lhs.bounds, to: nil)
@@ -678,4 +819,8 @@ private struct SecondaryViewsStubSourceResolver: SourceResolving, Sendable {
 
 private struct SecondaryViewsStubHotkeyService: HotkeyServicing, Sendable {
     @MainActor func register(onTrigger: @escaping @Sendable (CaptureMode) -> Void) {}
+}
+
+private final class FlippedTestAnchorNSView: NSView {
+    override var isFlipped: Bool { true }
 }

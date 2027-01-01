@@ -73,7 +73,6 @@
 
 /* Onboarding */
 "onboarding.window_title" = "Welcome to Quietslip";
-"onboarding.subtitle" = "Set up in two steps to capture slips and notes seamlessly from any app.";
 "onboarding.step.accessibility" = "1. Accessibility";
 "onboarding.step.shortcuts_and_practice" = "2. Shortcuts & Practice";
 "onboarding.accessibility.title" = "Grant Accessibility Permission (Required)";

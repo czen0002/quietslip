@@ -160,6 +160,7 @@ struct AppLocalizationViewTests {
             language: appState.resolvedLanguage
         )
         #expect(zhHansStrings.contains("欢迎使用静摘"))
+        #expect(!zhHansStrings.contains("两步完成配置，在任意应用中无感保存摘录与批注。"))
         #expect(zhHansStrings.contains("下一步"))
         #expect(zhHansStrings.contains("前往系统设置"))
         #expect(zhHansStrings.contains("跟随系统"))
@@ -221,6 +222,7 @@ struct AppLocalizationViewTests {
             language: appState.resolvedLanguage
         )
         #expect(enStrings.contains("Welcome to Quietslip"))
+        #expect(!enStrings.contains("Set up in two steps to capture slips and notes seamlessly from any app."))
         #expect(enStrings.contains("Next"))
         #expect(enStrings.contains("Open System Settings"))
         #expect(enStrings.contains("English"))
@@ -253,6 +255,7 @@ struct AppLocalizationViewTests {
             language: appState.resolvedLanguage
         )
         #expect(zhHantStrings.contains("歡迎使用靜摘"))
+        #expect(!zhHantStrings.contains("兩步驟完成設定，在任意應用程式中無感儲存摘錄與批註。"))
         #expect(zhHantStrings.contains("開啟系統設定"))
         #expect(zhHantStrings.contains("繁體中文"))
         #expect(!zhHantStrings.contains("Next"))

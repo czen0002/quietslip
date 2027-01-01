@@ -73,7 +73,6 @@
 
 /* 首次引導 */
 "onboarding.window_title" = "歡迎使用靜摘";
-"onboarding.subtitle" = "兩步驟完成設定，在任意應用程式中無感儲存摘錄與批註。";
 "onboarding.step.accessibility" = "1. 輔助使用權限";
 "onboarding.step.shortcuts_and_practice" = "2. 快速鍵與擷取體驗";
 "onboarding.accessibility.title" = "授予輔助使用權限（必要）";

@@ -73,7 +73,6 @@
 
 /* 首次引导 */
 "onboarding.window_title" = "欢迎使用静摘";
-"onboarding.subtitle" = "两步完成配置，在任意应用中无感保存摘录与批注。";
 "onboarding.step.accessibility" = "1. 辅助功能权限";
 "onboarding.step.shortcuts_and_practice" = "2. 快捷键与捕获体验";
 "onboarding.accessibility.title" = "授予辅助功能权限（必需）";

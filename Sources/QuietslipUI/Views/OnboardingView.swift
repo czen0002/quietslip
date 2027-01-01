@@ -6,6 +6,7 @@ import SwiftUI
 
 public struct OnboardingView: View {
     public static let windowSize = NSSize(width: 576, height: 520)
+    internal static let languageSwitcherAccessibilityIdentifier = "onboarding.languageSwitcher"
 
     public enum Step: Int, CaseIterable {
         case accessibility = 1
@@ -21,6 +22,8 @@ public struct OnboardingView: View {
     @State private var currentStep: Step = .accessibility
     @State private var baselineLibraryRevision: Int = 0
     @State private var practiceCapturedQuote: String?
+    @State private var isLanguageSwitcherHovered = false
+    @State private var languageMenuAnchor = OnboardingLanguageMenuAnchor()
 
     public init(appState: AppState, onDismiss: (() -> Void)? = nil) {
         self.appState = appState
@@ -80,65 +83,138 @@ public struct OnboardingView: View {
     // MARK: - Header & Step Indicator
 
     private var headerSection: some View {
-        HStack(alignment: .top, spacing: SageSpacing.gutterMD) {
+        HStack(alignment: .center, spacing: SageSpacing.gutterMD) {
             SageBrandLogo(size: 44, cornerRadius: 10)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.Onboarding.windowTitle(language: language))
-                    .sageText(.titleLg, color: SageColors.onSurface)
-                Text(L10n.Onboarding.subtitle(language: language))
-                    .sageText(.bodySm, color: SageColors.onSurfaceVariant)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(L10n.Onboarding.windowTitle(language: language))
+                .sageText(.titleLg, color: SageColors.onSurface)
 
             Spacer(minLength: SageSpacing.gutterSM)
 
-            languageSwitcherMenu
+            languageSwitcherButton
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterMD)
         .background(SageColors.surfaceContainerLow)
     }
 
-    private var languageSwitcherMenu: some View {
-        Menu {
-            ForEach(AppLanguagePreference.allCases) { option in
-                Button {
-                    settings.languagePreference = option
-                } label: {
-                    if settings.languagePreference == option {
-                        Label(option.displayName(in: language), systemImage: "checkmark")
-                    } else {
-                        Text(option.displayName(in: language))
-                    }
-                }
-            }
+    private var languageSwitcherButton: some View {
+        let shape = RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
+        let currentDisplayName = settings.languagePreference.displayName(in: language)
+        let tooltip = L10n.Onboarding.languageMenuTooltip(language: language)
+
+        return Button {
+            presentLanguageMenu()
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "globe")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(SageColors.onSurfaceVariant)
-                Text(settings.languagePreference.displayName(in: language))
-                    .sageText(.labelSm, color: SageColors.onSurface)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(SageColors.primary)
+                Text(currentDisplayName)
+                    .sageText(.labelMd, color: SageColors.onSurface)
+                    .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(SageColors.onSurfaceVariant)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .background(
-                RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-                    .fill(SageColors.surfaceContainerLowest)
+                shape.fill(
+                    isLanguageSwitcherHovered
+                        ? SageColors.surfaceContainer
+                        : SageColors.surfaceContainerLowest
+                )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-                    .strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
+                shape.strokeBorder(
+                    isLanguageSwitcherHovered
+                        ? SageColors.outline
+                        : SageColors.outlineVariant,
+                    lineWidth: SageBorder.hairline
+                )
             )
+            .shadow(color: Color.black.opacity(0.04), radius: 1, x: 0, y: 1)
+            .contentShape(shape)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .contentShape(shape)
+        .accessibilityIdentifier(Self.languageSwitcherAccessibilityIdentifier)
+        .accessibilityLabel(tooltip)
+        .accessibilityValue(currentDisplayName)
+        .background(
+            OnboardingLanguageMenuAnchorView(anchor: languageMenuAnchor)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
+        .onHover { hovering in
+            withAnimation(SageMotion.stateChange) {
+                isLanguageSwitcherHovered = hovering
+            }
+        }
         .fixedSize()
-        .help(L10n.Onboarding.languageMenuTooltip(language: language))
+        .help(tooltip)
+    }
+
+    private func presentLanguageMenu() {
+        guard let anchorView = languageMenuAnchor.view else { return }
+        let (menu, target) = makeLanguageMenu(language: language)
+        let location = Self.languageMenuPopupOrigin(in: anchorView)
+        _ = withExtendedLifetime(target) {
+            menu.popUp(positioning: nil, at: location, in: anchorView)
+        }
+        if let window = anchorView.window {
+            let mouseInAnchor = anchorView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            if !anchorView.bounds.contains(mouseInAnchor) {
+                withAnimation(SageMotion.stateChange) {
+                    isLanguageSwitcherHovered = false
+                }
+            }
+        }
+    }
+
+    @MainActor
+    internal func makeLanguageMenu(
+        language: ResolvedLanguage
+    ) -> (menu: NSMenu, target: OnboardingLanguageMenuTarget) {
+        let settings = self.settings
+        return Self.makeLanguageMenu(
+            selectedPreference: settings.languagePreference,
+            language: language,
+            onSelect: { option in
+                settings.languagePreference = option
+            }
+        )
+    }
+
+    @MainActor
+    internal static func makeLanguageMenu(
+        selectedPreference: AppLanguagePreference,
+        language: ResolvedLanguage,
+        onSelect: @escaping @MainActor (AppLanguagePreference) -> Void
+    ) -> (menu: NSMenu, target: OnboardingLanguageMenuTarget) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let target = OnboardingLanguageMenuTarget(onSelect: onSelect)
+
+        for option in AppLanguagePreference.allCases {
+            let item = NSMenuItem(
+                title: option.displayName(in: language),
+                action: #selector(OnboardingLanguageMenuTarget.selectLanguage(_:)),
+                keyEquivalent: ""
+            )
+            item.target = target
+            item.representedObject = option
+            item.state = (selectedPreference == option) ? .on : .off
+            item.isEnabled = true
+            menu.addItem(item)
+        }
+
+        return (menu, target)
+    }
+
+    internal static func languageMenuPopupOrigin(in anchorView: NSView) -> NSPoint {
+        NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.maxY + 4 : -4)
     }
 
     private var stepIndicator: some View {
@@ -505,5 +581,51 @@ private struct SelectableSampleTextView: NSViewRepresentable {
         if textView.string != text {
             textView.string = text
         }
+    }
+}
+
+@MainActor
+internal final class OnboardingLanguageMenuTarget: NSObject {
+    private let onSelect: @MainActor (AppLanguagePreference) -> Void
+
+    init(onSelect: @escaping @MainActor (AppLanguagePreference) -> Void) {
+        self.onSelect = onSelect
+        super.init()
+    }
+
+    @objc func selectLanguage(_ sender: NSMenuItem) {
+        guard let option = sender.representedObject as? AppLanguagePreference else {
+            return
+        }
+        onSelect(option)
+    }
+}
+
+@MainActor
+private final class OnboardingLanguageMenuAnchor {
+    weak var view: NSView?
+}
+
+internal final class OnboardingLanguageMenuAnchorNSView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        false
+    }
+}
+
+private struct OnboardingLanguageMenuAnchorView: NSViewRepresentable {
+    let anchor: OnboardingLanguageMenuAnchor
+
+    func makeNSView(context: Context) -> OnboardingLanguageMenuAnchorNSView {
+        let view = OnboardingLanguageMenuAnchorNSView(frame: .zero)
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ nsView: OnboardingLanguageMenuAnchorNSView, context: Context) {
+        anchor.view = nsView
     }
 }
