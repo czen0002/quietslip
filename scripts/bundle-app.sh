@@ -168,7 +168,7 @@ for lproj in "${LPROJ_DIRS[@]}"; do
     cp -R "${lproj}" "${RESOURCES_DIR}/"
 done
 
-# Verify required localization, UI font, and app icon assets were bundled before signing.
+# Verify required localization, UI font, brand logo, and app icon assets were bundled before signing.
 if [[ ! -d "${RESOURCES_DIR}/Quietslip_AppLocalization.bundle" ]]; then
     echo "Error: required SwiftPM resource bundle missing at ${RESOURCES_DIR}/Quietslip_AppLocalization.bundle" >&2
     exit 1
@@ -191,6 +191,10 @@ for font_file in \
         exit 1
     fi
 done
+if [[ ! -f "${UI_RESOURCE_BUNDLE}/Contents/Resources/BrandLogo.png" && ! -f "${UI_RESOURCE_BUNDLE}/Contents/Resources/Resources/BrandLogo.png" ]]; then
+    echo "Error: required bundled brand logo missing from ${UI_RESOURCE_BUNDLE}: BrandLogo.png" >&2
+    exit 1
+fi
 for locale in en zh-Hans zh-Hant; do
     if [[ ! -f "${RESOURCES_DIR}/${locale}.lproj/InfoPlist.strings" ]]; then
         echo "Error: required InfoPlist.strings missing at ${RESOURCES_DIR}/${locale}.lproj/InfoPlist.strings" >&2

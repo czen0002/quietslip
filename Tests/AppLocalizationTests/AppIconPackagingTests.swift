@@ -125,6 +125,43 @@ struct AppIconPackagingTests {
         return try #require(image1024, "Expected a 1024x1024 representation in ICNS at \(url.path)")
     }
 
+    private static func validateBrandLogoPNG(at url: URL) throws {
+        try #require(
+            FileManager.default.fileExists(atPath: url.path),
+            "Missing BrandLogo.png at \(url.path)"
+        )
+
+        let imageSource = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let typeIdentifier = CGImageSourceGetType(imageSource) as String?
+        #expect(typeIdentifier == "public.png", "Expected public.png at \(url.path), got \(typeIdentifier ?? "<nil>")")
+
+        let image = try #require(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
+        #expect(image.width == 256, "Expected BrandLogo width 256, got \(image.width)")
+        #expect(image.height == 256, "Expected BrandLogo height 256, got \(image.height)")
+
+        let buffer = try Self.decodeRGBA(image)
+        let opaquePoints = [
+            (0, 0),
+            (255, 0),
+            (0, 255),
+            (255, 255),
+            (128, 128)
+        ]
+        for (x, y) in opaquePoints {
+            #expect(
+                buffer.alpha(x: x, y: y) == 255,
+                "Expected opaque BrandLogo pixel at (\(x), \(y)), got alpha \(buffer.alpha(x: x, y: y))"
+            )
+        }
+    }
+
+    private static func fileSnapshot(at url: URL) throws -> (data: Data, modificationDate: Date?) {
+        let data = try Data(contentsOf: url)
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let modificationDate = attributes[.modificationDate] as? Date
+        return (data, modificationDate)
+    }
+
     @Test("AppSupport/AppIconSource.png exists and is a 1024x1024 PNG")
     func appIconSourcePNGExistsAndIs1024Square() throws {
         let sourceURL = Self.repositoryRoot
@@ -341,6 +378,196 @@ struct AppIconPackagingTests {
         )
 
         #expect(copyRange.lowerBound < verifyRange.lowerBound)
+        #expect(verifyRange.lowerBound < codesignRange.lowerBound)
+    }
+
+    @Test("Pre-generated Sources/QuietslipUI/Resources/BrandLogo.png exists and is a 256x256 opaque PNG")
+    func pregeneratedBrandLogoPNGExistsAndIs256OpaqueSquare() throws {
+        let brandLogoURL = Self.repositoryRoot
+            .appendingPathComponent("Sources", isDirectory: true)
+            .appendingPathComponent("QuietslipUI", isDirectory: true)
+            .appendingPathComponent("Resources", isDirectory: true)
+            .appendingPathComponent("BrandLogo.png", isDirectory: false)
+
+        try Self.validateBrandLogoPNG(at: brandLogoURL)
+    }
+
+    @Test("generate-app-icon.sh produces BrandLogo.png without mutating default ICNS, and vice versa")
+    func generateAppIconScriptProducesBrandLogoWithoutMutatingDefaultICNS() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("jh-brand-logo-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let spacedOutputDir = tempRoot.appendingPathComponent("logo out", isDirectory: true)
+        let inputURL = Self.repositoryRoot
+            .appendingPathComponent("AppSupport", isDirectory: true)
+            .appendingPathComponent("AppIconSource.png", isDirectory: false)
+        let defaultICNSURL = Self.repositoryRoot
+            .appendingPathComponent("AppSupport", isDirectory: true)
+            .appendingPathComponent("AppIcon.icns", isDirectory: false)
+        let defaultBrandLogoURL = Self.repositoryRoot
+            .appendingPathComponent("Sources", isDirectory: true)
+            .appendingPathComponent("QuietslipUI", isDirectory: true)
+            .appendingPathComponent("Resources", isDirectory: true)
+            .appendingPathComponent("BrandLogo.png", isDirectory: false)
+
+        // 1. --brand-logo-output without --output must generate only the 256x256 PNG and not touch AppSupport/AppIcon.icns
+        let icnsBefore = try Self.fileSnapshot(at: defaultICNSURL)
+        let logoOnlyURL = spacedOutputDir.appendingPathComponent("BrandLogo.png", isDirectory: false)
+
+        let logoOnlyResult = try Self.runGeneratorScript(arguments: [
+            "--input", inputURL.path,
+            "--brand-logo-output", logoOnlyURL.path
+        ])
+        #expect(logoOnlyResult.exitCode == 0, "Generator script failed (\(logoOnlyResult.exitCode)): \(logoOnlyResult.combinedOutput)")
+        try Self.validateBrandLogoPNG(at: logoOnlyURL)
+
+        let icnsAfterLogoOnly = try Self.fileSnapshot(at: defaultICNSURL)
+        #expect(icnsAfterLogoOnly.data == icnsBefore.data, "AppSupport/AppIcon.icns contents changed during --brand-logo-output only run")
+        #expect(icnsAfterLogoOnly.modificationDate == icnsBefore.modificationDate, "AppSupport/AppIcon.icns mtime changed during --brand-logo-output only run")
+
+        // 2. Both --output and --brand-logo-output must generate both artifacts at their specified paths
+        let bothICNSURL = spacedOutputDir.appendingPathComponent("AppIcon.icns", isDirectory: false)
+        let bothLogoURL = spacedOutputDir.appendingPathComponent("BrandLogoBoth.png", isDirectory: false)
+
+        let bothResult = try Self.runGeneratorScript(arguments: [
+            "--input", inputURL.path,
+            "--output", bothICNSURL.path,
+            "--brand-logo-output", bothLogoURL.path
+        ])
+        #expect(bothResult.exitCode == 0, "Generator script failed (\(bothResult.exitCode)): \(bothResult.combinedOutput)")
+        _ = try Self.validateICNSFile(at: bothICNSURL)
+        try Self.validateBrandLogoPNG(at: bothLogoURL)
+
+        // 3. --output without --brand-logo-output must not touch Sources/QuietslipUI/Resources/BrandLogo.png
+        let brandLogoBefore = try Self.fileSnapshot(at: defaultBrandLogoURL)
+        let icnsOnlyURL = spacedOutputDir.appendingPathComponent("Only.icns", isDirectory: false)
+
+        let icnsOnlyResult = try Self.runGeneratorScript(arguments: [
+            "--input", inputURL.path,
+            "--output", icnsOnlyURL.path
+        ])
+        #expect(icnsOnlyResult.exitCode == 0, "Generator script failed (\(icnsOnlyResult.exitCode)): \(icnsOnlyResult.combinedOutput)")
+        _ = try Self.validateICNSFile(at: icnsOnlyURL)
+
+        let brandLogoAfterICNSOnly = try Self.fileSnapshot(at: defaultBrandLogoURL)
+        #expect(brandLogoAfterICNSOnly.data == brandLogoBefore.data, "Sources/QuietslipUI/Resources/BrandLogo.png contents changed during --output only run")
+        #expect(brandLogoAfterICNSOnly.modificationDate == brandLogoBefore.modificationDate, "Sources/QuietslipUI/Resources/BrandLogo.png mtime changed during --output only run")
+
+        // 4. Default run with no output flags generates both default ICNS and BrandLogo.png
+        let fakeRepoRoot = tempRoot.appendingPathComponent("default run repo", isDirectory: true)
+        let fakeScriptsDir = fakeRepoRoot.appendingPathComponent("scripts", isDirectory: true)
+        let fakeAppSupportDir = fakeRepoRoot.appendingPathComponent("AppSupport", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeScriptsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fakeAppSupportDir, withIntermediateDirectories: true)
+
+        let fakeScriptURL = fakeScriptsDir.appendingPathComponent("generate-app-icon.sh", isDirectory: false)
+        let realScriptURL = Self.repositoryRoot
+            .appendingPathComponent("scripts", isDirectory: true)
+            .appendingPathComponent("generate-app-icon.sh", isDirectory: false)
+        try FileManager.default.copyItem(at: realScriptURL, to: fakeScriptURL)
+        try FileManager.default.copyItem(
+            at: inputURL,
+            to: fakeAppSupportDir.appendingPathComponent("AppIconSource.png", isDirectory: false)
+        )
+
+        let defaultProcess = Process()
+        defaultProcess.executableURL = fakeScriptURL
+        defaultProcess.arguments = []
+        defaultProcess.currentDirectoryURL = fakeRepoRoot
+        let defaultPipe = Pipe()
+        defaultProcess.standardOutput = defaultPipe
+        defaultProcess.standardError = defaultPipe
+        try defaultProcess.run()
+        let defaultOutputData = defaultPipe.fileHandleForReading.readDataToEndOfFile()
+        defaultProcess.waitUntilExit()
+        let defaultOutput = String(data: defaultOutputData, encoding: .utf8) ?? ""
+
+        #expect(defaultProcess.terminationStatus == 0, "Default no-flag run failed (\(defaultProcess.terminationStatus)): \(defaultOutput)")
+        _ = try Self.validateICNSFile(at: fakeAppSupportDir.appendingPathComponent("AppIcon.icns", isDirectory: false))
+        try Self.validateBrandLogoPNG(
+            at: fakeRepoRoot
+                .appendingPathComponent("Sources", isDirectory: true)
+                .appendingPathComponent("QuietslipUI", isDirectory: true)
+                .appendingPathComponent("Resources", isDirectory: true)
+                .appendingPathComponent("BrandLogo.png", isDirectory: false)
+        )
+    }
+
+    @Test("generate-app-icon.sh rejects empty/missing --brand-logo-output and invalid inputs before writing logo")
+    func generateAppIconScriptRejectsEmptyBrandLogoOutputFlag() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("jh-brand-logo-invalid-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let emptyValueResult = try Self.runGeneratorScript(arguments: ["--brand-logo-output", ""])
+        #expect(emptyValueResult.exitCode != 0, "Expected non-zero exit for empty --brand-logo-output")
+        #expect(
+            emptyValueResult.combinedOutput.contains("--brand-logo-output requires a non-empty file path"),
+            "Expected missing value error for empty --brand-logo-output, got: \(emptyValueResult.combinedOutput)"
+        )
+
+        let missingValueResult = try Self.runGeneratorScript(arguments: ["--brand-logo-output"])
+        #expect(missingValueResult.exitCode != 0, "Expected non-zero exit for trailing --brand-logo-output")
+        #expect(
+            missingValueResult.combinedOutput.contains("--brand-logo-output requires a non-empty file path"),
+            "Expected missing value error for trailing --brand-logo-output, got: \(missingValueResult.combinedOutput)"
+        )
+
+        let undersizedPNG = tempRoot.appendingPathComponent("small-512.png", isDirectory: false)
+        try Self.writeSolidPNG(width: 512, height: 512, to: undersizedPNG)
+
+        let nonSquarePNG = tempRoot.appendingPathComponent("nonsquare-1200x1024.png", isDirectory: false)
+        try Self.writeSolidPNG(width: 1200, height: 1024, to: nonSquarePNG)
+
+        let missingPNG = tempRoot.appendingPathComponent("does-not-exist.png", isDirectory: false)
+
+        let invalidInputCases: [(name: String, input: URL, output: URL, expectedErrorSubstring: String)] = [
+            ("undersized 512x512", undersizedPNG, tempRoot.appendingPathComponent("bad-small.png", isDirectory: false), "at least 1024x1024"),
+            ("non-square 1200x1024", nonSquarePNG, tempRoot.appendingPathComponent("bad-nonsquare.png", isDirectory: false), "must be square"),
+            ("missing input", missingPNG, tempRoot.appendingPathComponent("bad-missing.png", isDirectory: false), "input image not found")
+        ]
+
+        for testCase in invalidInputCases {
+            let result = try Self.runGeneratorScript(arguments: [
+                "--input", testCase.input.path,
+                "--brand-logo-output", testCase.output.path
+            ])
+            #expect(
+                result.exitCode != 0,
+                "Expected non-zero exit code for \(testCase.name) with --brand-logo-output, got 0"
+            )
+            #expect(
+                result.combinedOutput.contains(testCase.expectedErrorSubstring),
+                "Expected error containing '\(testCase.expectedErrorSubstring)' for \(testCase.name), got: \(result.combinedOutput)"
+            )
+            #expect(
+                !FileManager.default.fileExists(atPath: testCase.output.path),
+                "Expected no brand logo file for \(testCase.name) at \(testCase.output.path)"
+            )
+        }
+    }
+
+    @Test("scripts/bundle-app.sh validates bundled BrandLogo.png before signing")
+    func bundleScriptValidatesBundledBrandLogoBeforeSigning() throws {
+        let scriptURL = Self.repositoryRoot
+            .appendingPathComponent("scripts", isDirectory: true)
+            .appendingPathComponent("bundle-app.sh", isDirectory: false)
+        let contents = try String(contentsOf: scriptURL, encoding: .utf8)
+
+        let verifyPrimary = #"${UI_RESOURCE_BUNDLE}/Contents/Resources/BrandLogo.png"#
+        let codesignCommand = "codesign --force --deep --sign"
+
+        let verifyRange = try #require(
+            contents.range(of: verifyPrimary),
+            "Expected bundle-app.sh to verify BrandLogo.png inside ${UI_RESOURCE_BUNDLE}/Contents/Resources/"
+        )
+        let codesignRange = try #require(
+            contents.range(of: codesignCommand),
+            "Expected bundle-app.sh to invoke codesign"
+        )
+
         #expect(verifyRange.lowerBound < codesignRange.lowerBound)
     }
 }
