@@ -709,16 +709,23 @@ internal struct QuickNoteContentView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(SageColors.onPrimary)
                 }
+                .allowsHitTesting(false)
 
             Text(L10n.QuickNote.windowTitle(language: language))
                 .sageText(.titleMd, color: SageColors.onSurface)
                 .lineLimit(1)
+                .allowsHitTesting(false)
 
             Spacer(minLength: SageSpacing.gutterSM)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterMD)
-        .background(SageColors.surfaceContainerLow)
+        .background {
+            ZStack {
+                SageColors.surfaceContainerLow
+                WindowTitlebarInteractionView(allowsDoubleClickAction: false)
+            }
+        }
     }
 
     private var sourceTitleSection: some View {
@@ -951,7 +958,12 @@ internal struct QuickNoteContentView: View {
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterMD)
-        .background(SageColors.surfaceContainerLow)
+        .background {
+            ZStack {
+                SageColors.surfaceContainerLow
+                WindowTitlebarInteractionView(allowsDoubleClickAction: false)
+            }
+        }
     }
 
     private var collapsedQuote: String {

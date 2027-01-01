@@ -1078,7 +1078,7 @@ private final class MainWindowHostBox: ObservableObject {
     weak var window: NSWindow?
 }
 
-private struct WindowAccessorView: NSViewRepresentable {
+internal struct WindowAccessorView: NSViewRepresentable {
     let onResolve: @MainActor (NSWindow?) -> Void
 
     func makeNSView(context: Context) -> WindowObserverNSView {
@@ -1093,7 +1093,7 @@ private struct WindowAccessorView: NSViewRepresentable {
     }
 }
 
-private final class WindowObserverNSView: NSView {
+internal final class WindowObserverNSView: NSView {
     var onWindowChange: (@MainActor (NSWindow?) -> Void)?
 
     override func viewDidMoveToWindow() {

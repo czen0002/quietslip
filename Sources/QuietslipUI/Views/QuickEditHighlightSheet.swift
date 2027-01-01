@@ -2,14 +2,88 @@ import AppKit
 import AppLocalization
 import CaptureCoordinator
 import CoreModel
+import os
 import SwiftUI
+
+private struct QuickEditHeightReporterLayout: Layout {
+    let minExpectedWidth: CGFloat
+    let onMeasure: @Sendable (CGFloat) -> Void
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        if size.width >= minExpectedWidth && size.height > 0 {
+            onMeasure(size.height)
+        }
+        return size
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        subviews.first?.place(
+            at: bounds.origin,
+            proposal: ProposedViewSize(bounds.size)
+        )
+    }
+}
+
+private final class QuickEditHeightTracker: Sendable {
+    private struct Measurements {
+        var header: CGFloat = 0
+        var body: CGFloat = 0
+        var footer: CGFloat = 0
+        var lastReportedTotal: CGFloat = 0
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: Measurements())
+
+    func update(
+        header: CGFloat? = nil,
+        body: CGFloat? = nil,
+        footer: CGFloat? = nil
+    ) -> CGFloat? {
+        state.withLock { measurements in
+            if let header, header > 0 {
+                measurements.header = header
+            }
+            if let body, body > 0 {
+                measurements.body = body
+            }
+            if let footer, footer > 0 {
+                measurements.footer = footer
+            }
+            guard measurements.header > 0, measurements.body > 0, measurements.footer > 0 else {
+                return nil
+            }
+            let total = measurements.header
+                + measurements.body
+                + measurements.footer
+                + SageBorder.hairline * 2
+            guard abs(total - measurements.lastReportedTotal) > 0.5 else {
+                return nil
+            }
+            measurements.lastReportedTotal = total
+            return total
+        }
+    }
+}
 
 public struct QuickEditHighlightSheet: View {
     public let detail: HighlightDetail
     public let availableTags: [Tag]
+    public let onDismiss: (() -> Void)?
     public let onSave: (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
 
     private let shortcutStore: AppShortcutStore
+    private var onPreferredHeightChange: (@Sendable (CGFloat) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
 
@@ -17,6 +91,7 @@ public struct QuickEditHighlightSheet: View {
     @State private var noteDraft: String
     @State private var tagNamesDraft: [String]
     @State private var newTagInput: String = ""
+    @State private var heightTracker = QuickEditHeightTracker()
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -30,15 +105,26 @@ public struct QuickEditHighlightSheet: View {
         detail: HighlightDetail,
         availableTags: [Tag] = [],
         shortcutStore: AppShortcutStore? = nil,
+        onDismiss: (() -> Void)? = nil,
         onSave: @escaping (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
     ) {
         self.detail = detail
         self.availableTags = availableTags
         self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
+        self.onDismiss = onDismiss
         self.onSave = onSave
+        self.onPreferredHeightChange = nil
         _quoteDraft = State(initialValue: detail.highlight.quote)
         _noteDraft = State(initialValue: detail.highlight.note)
         _tagNamesDraft = State(initialValue: detail.tags.map(\.name))
+    }
+
+    internal func onPreferredHeightChange(
+        _ handler: @escaping @Sendable (CGFloat) -> Void
+    ) -> Self {
+        var copy = self
+        copy.onPreferredHeightChange = handler
+        return copy
     }
 
     private var canSave: Bool {
@@ -51,28 +137,49 @@ public struct QuickEditHighlightSheet: View {
     }
 
     public var body: some View {
+        let tracker = heightTracker
+        let callback = onPreferredHeightChange
+        let expectedWidth = QuickEditPanelController.panelWidth - 1
+
         VStack(alignment: .leading, spacing: 0) {
-            headerSection
-
-            Rectangle()
-                .fill(SageColors.outlineVariant)
-                .frame(height: SageBorder.hairline)
-
-            VStack(alignment: .leading, spacing: SageSpacing.gutterXL) {
-                quoteSection
-                noteSection
-                tagsSection
+            QuickEditHeightReporterLayout(
+                minExpectedWidth: 1,
+                onMeasure: { newHeight in
+                    if let total = tracker.update(header: newHeight) {
+                        callback?(total)
+                    }
+                }
+            ) {
+                headerSection
             }
-            .padding(SageSpacing.gutterXL)
-            .background(SageColors.surface)
 
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
 
-            footerSection
+            middleBodyContainer(
+                tracker: tracker,
+                callback: callback,
+                expectedWidth: expectedWidth
+            )
+
+            Rectangle()
+                .fill(SageColors.outlineVariant)
+                .frame(height: SageBorder.hairline)
+
+            QuickEditHeightReporterLayout(
+                minExpectedWidth: 1,
+                onMeasure: { newHeight in
+                    if let total = tracker.update(footer: newHeight) {
+                        callback?(total)
+                    }
+                }
+            ) {
+                footerSection
+            }
         }
-        .frame(width: 560)
+        .frame(width: QuickEditPanelController.panelWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(SageColors.surface)
         .background {
             QuickEditSaveShortcutMonitor(
@@ -95,6 +202,44 @@ public struct QuickEditHighlightSheet: View {
 
     // MARK: - Sections
 
+    private func middleBodyContainer(
+        tracker: QuickEditHeightTracker,
+        callback: (@Sendable (CGFloat) -> Void)?,
+        expectedWidth: CGFloat
+    ) -> some View {
+        let measuredBody = QuickEditHeightReporterLayout(
+            minExpectedWidth: expectedWidth,
+            onMeasure: { newHeight in
+                if let total = tracker.update(body: newHeight) {
+                    callback?(total)
+                }
+            }
+        ) {
+            bodyFields
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        return ViewThatFits(in: .vertical) {
+            measuredBody
+
+            ScrollView(.vertical, showsIndicators: true) {
+                measuredBody
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(SageColors.surface)
+    }
+
+    private var bodyFields: some View {
+        VStack(alignment: .leading, spacing: SageSpacing.gutterXL) {
+            quoteSection
+            noteSection
+            tagsSection
+        }
+        .padding(SageSpacing.gutterXL)
+        .frame(width: QuickEditPanelController.panelWidth, alignment: .leading)
+    }
+
     private var headerSection: some View {
         HStack(spacing: SageSpacing.gutterMD) {
             RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
@@ -105,6 +250,7 @@ public struct QuickEditHighlightSheet: View {
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(SageColors.onPrimary)
                 }
+                .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.QuickEdit.title(language: language))
@@ -116,12 +262,18 @@ public struct QuickEditHighlightSheet: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            .allowsHitTesting(false)
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterLG)
-        .background(SageColors.surfaceContainerLow)
+        .background {
+            ZStack {
+                SageColors.surfaceContainerLow
+                WindowTitlebarInteractionView(allowsDoubleClickAction: false)
+            }
+        }
     }
 
     private var quoteSection: some View {
@@ -281,7 +433,7 @@ public struct QuickEditHighlightSheet: View {
 
             HStack(spacing: SageSpacing.gutterSM) {
                 Button(L10n.App.cancel(language: language)) {
-                    dismiss()
+                    performDismiss()
                 }
                 .buttonStyle(SageSecondaryButtonStyle())
                 .keyboardShortcut(.cancelAction)
@@ -295,7 +447,12 @@ public struct QuickEditHighlightSheet: View {
         }
         .padding(.horizontal, SageSpacing.gutterXL)
         .padding(.vertical, SageSpacing.gutterLG)
-        .background(SageColors.surfaceContainerLow)
+        .background {
+            ZStack {
+                SageColors.surfaceContainerLow
+                WindowTitlebarInteractionView(allowsDoubleClickAction: false)
+            }
+        }
     }
 
     // MARK: - Actions
@@ -332,12 +489,20 @@ public struct QuickEditHighlightSheet: View {
         tagNamesDraft.removeAll { Tag.normalize($0)?.normalized == target }
     }
 
+    private func performDismiss() {
+        if let onDismiss {
+            onDismiss()
+        } else {
+            dismiss()
+        }
+    }
+
     private func save() {
         NSApp?.keyWindow?.makeFirstResponder(nil)
         commitPendingTagInput()
         guard canSave else { return }
         onSave(quoteDraft, noteDraft, tagNamesDraft)
-        dismiss()
+        performDismiss()
     }
 }
 

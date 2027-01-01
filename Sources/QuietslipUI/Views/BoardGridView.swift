@@ -1,8 +1,14 @@
+import AppKit
 import AppLocalization
 import CaptureCoordinator
 import CoreModel
 import Storage
 import SwiftUI
+
+@MainActor
+private final class BoardWindowHostBox: ObservableObject {
+    weak var window: NSWindow?
+}
 
 public struct BoardGridView: View {
     internal static let headerSourceTooltipTargetID = "boardGrid.header.source"
@@ -12,6 +18,8 @@ public struct BoardGridView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.appLanguage) private var language
 
+    @StateObject private var hostWindowBox = BoardWindowHostBox()
+    @StateObject private var quickEditController = QuickEditPanelController()
     @State private var targetedHighlightID: UUID?
     @State private var editingHighlight: HighlightDetail?
     @State private var deletingHighlightID: UUID?
@@ -52,19 +60,47 @@ public struct BoardGridView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SageColors.surface)
-        .sheet(item: $editingHighlight) { detail in
-            QuickEditHighlightSheet(
-                detail: detail,
-                availableTags: vm.tags.map(\.tag),
-                shortcutStore: shortcutStore
-            ) { quote, note, tagNames in
-                vm.updateHighlight(
-                    id: detail.id,
-                    quote: quote,
-                    note: note,
-                    tagNames: tagNames
-                )
+        .background(
+            WindowAccessorView { window in
+                hostWindowBox.window = window
             }
+        )
+        .onChange(of: editingHighlight) { _, newDetail in
+            if let detail = newDetail {
+                quickEditController.present(
+                    for: detail,
+                    availableTags: vm.tags.map(\.tag),
+                    shortcutStore: shortcutStore,
+                    language: language,
+                    parentWindow: hostWindowBox.window,
+                    onSave: { quote, note, tagNames in
+                        vm.updateHighlight(
+                            id: detail.id,
+                            quote: quote,
+                            note: note,
+                            tagNames: tagNames
+                        )
+                    },
+                    onDismiss: {
+                        if editingHighlight?.id == detail.id {
+                            editingHighlight = nil
+                        }
+                    }
+                )
+            } else {
+                quickEditController.dismiss()
+            }
+        }
+        .onChange(of: vm.highlights.map(\.id)) { _, highlightIDs in
+            if let activeID = editingHighlight?.id,
+               !highlightIDs.contains(activeID) {
+                editingHighlight = nil
+                quickEditController.dismiss()
+            }
+        }
+        .onDisappear {
+            editingHighlight = nil
+            quickEditController.dismiss()
         }
         .alert(
             L10n.HighlightList.deleteHighlight(language: language),

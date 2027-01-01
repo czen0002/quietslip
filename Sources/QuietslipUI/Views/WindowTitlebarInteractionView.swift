@@ -33,6 +33,15 @@ internal final class WindowTitlebarInteractionNSView: NSView {
     private static let dragHysteresisThreshold: CGFloat = 2.5
     private static let fallbackDoubleClickInterval: TimeInterval = 0.5
 
+    var allowsDoubleClickAction: Bool = true {
+        didSet {
+            if !allowsDoubleClickAction {
+                lastSingleClickDownTimestamp = nil
+                isDoubleClickArmed = false
+            }
+        }
+    }
+
     var doubleClickPreferenceProvider: () -> String? = {
         UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
     }
@@ -77,11 +86,11 @@ internal final class WindowTitlebarInteractionNSView: NSView {
         switch event.clickCount {
         case 1:
             pendingDragEvent = event
-            lastSingleClickDownTimestamp = event.timestamp
+            lastSingleClickDownTimestamp = allowsDoubleClickAction ? event.timestamp : nil
             isDoubleClickArmed = false
         case 2:
             pendingDragEvent = nil
-            if let previousTimestamp = lastSingleClickDownTimestamp {
+            if allowsDoubleClickAction, let previousTimestamp = lastSingleClickDownTimestamp {
                 let elapsed = event.timestamp - previousTimestamp
                 let interval = doubleClickIntervalProvider()
                 isDoubleClickArmed = elapsed >= 0 && elapsed <= interval
@@ -120,7 +129,8 @@ internal final class WindowTitlebarInteractionNSView: NSView {
         let shouldHandleDoubleClick = isDoubleClickArmed
         isDoubleClickArmed = false
 
-        guard shouldHandleDoubleClick,
+        guard allowsDoubleClickAction,
+              shouldHandleDoubleClick,
               event.clickCount == 2,
               !event.modifierFlags.contains(.control),
               let window,
@@ -161,9 +171,19 @@ internal final class WindowTitlebarInteractionNSView: NSView {
 }
 
 internal struct WindowTitlebarInteractionView: NSViewRepresentable {
-    func makeNSView(context: Context) -> WindowTitlebarInteractionNSView {
-        WindowTitlebarInteractionNSView(frame: .zero)
+    let allowsDoubleClickAction: Bool
+
+    init(allowsDoubleClickAction: Bool = true) {
+        self.allowsDoubleClickAction = allowsDoubleClickAction
     }
 
-    func updateNSView(_ nsView: WindowTitlebarInteractionNSView, context: Context) {}
+    func makeNSView(context: Context) -> WindowTitlebarInteractionNSView {
+        let view = WindowTitlebarInteractionNSView(frame: .zero)
+        view.allowsDoubleClickAction = allowsDoubleClickAction
+        return view
+    }
+
+    func updateNSView(_ nsView: WindowTitlebarInteractionNSView, context: Context) {
+        nsView.allowsDoubleClickAction = allowsDoubleClickAction
+    }
 }
