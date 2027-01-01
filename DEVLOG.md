@@ -1089,3 +1089,31 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/rename-quietslip`，分支 `feat/rename-quietslip`）逐 Task（Task 1 → Task 2 → Task 3）完成实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `Approved`），全分支最终独立审查检出并修复 1 项打包/缓存资源泄漏问题（`db3a60c`），经独立聚焦复核 `Approved (Ready to merge)` 后快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**408 / 408 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 232、`AppLocalizationTests` 20），覆盖全部 46 个测试套件。
   * `main` 主目录复跑 `./scripts/test-release-workflow.sh`：**8 / 8 全部通过**；复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict`，确认 `Contents/Resources/` 仅含 4 个白名单 `.bundle` 且零旧 `JustHighlights_*.bundle` 残留。
+
+
+---
+
+## 品牌顶部多语言名称与真实应用 Logo 接入记录（2027-01-01）
+
+### 变更：将左侧栏、菜单栏弹窗与首次引导顶部品牌名称改为随语言动态切换（`Quietslip` / `静摘` / `靜摘`），并将占位图标替换为真实应用 Logo（`b401f12`、`639dc44`、`2463694`）
+
+* **背景与目标**：
+  * 此前 `SidebarView`（`brandIdentityRow`）、`MenuBarView`（`headerSection`）与 `OnboardingView`（`headerSection`）硬编码英文 `"Quietslip"`（首次引导为 `"欢迎使用 Quietslip"` / `"歡迎使用 Quietslip"`）并渲染绿色圆角矩形配 `highlighter` SF Symbol 占位图标；
+  * 目标在保留操作系统级英文身份（`Info.plist` / `InfoPlist.strings`、系统权限引导、状态栏单色 `highlighter` 图标）不变的前提下，使三处应用内品牌顶部随界面语言实时切换为 `Quietslip` / `静摘` / `靜摘`（首次引导标题同步为 `Welcome to Quietslip` / `欢迎使用静摘` / `歡迎使用靜摘`），并统一展示由 `AppSupport/AppIconSource.png` 派生的高清满幅应用 Logo。
+* **核心实现**：
+  * **Task 1 — 应用内品牌名与首次引导标题本地化（`b401f12`）**：
+    * 在 `Sources/AppLocalization/Resources/{en,zh-Hans,zh-Hant}.lproj/Localizable.strings` 中新增 `app.display_name`（`Quietslip` / `静摘` / `靜摘`），并在 `Sources/AppLocalization/L10n.swift` 暴露 `L10n.App.displayName(language:)`；
+    * 更新 `zh-Hans` / `zh-Hant` 的 `onboarding.window_title` 为 `"欢迎使用静摘"` / `"歡迎使用靜摘"`（`en` 保持 `"Welcome to Quietslip"`），同步更新 `AppLocalizationTests.swift` 与 `AppLocalizationViewTests.swift`。
+  * **Task 2 — 满幅 `BrandLogo.png` 资产生成管道与打包签名前校验（`639dc44`）**：
+    * 扩展 `scripts/generate-app-icon.sh` 支持 `--brand-logo-output <path>`，从 `AppSupport/AppIconSource.png` 经 CoreGraphics sRGB 高质量插值直接输出 `256×256` 满幅不透明 PNG 至 `Sources/QuietslipUI/Resources/BrandLogo.png`（`31,169` 字节，无 macOS HIG 透明边距与外投影，确保 `24pt`/`44pt` 小尺寸清晰饱满），并严格隔离显式参数避免互相覆盖默认产物；
+    * 在 `scripts/bundle-app.sh` 签名前增加 `Quietslip_QuietslipUI.bundle/Contents/Resources/BrandLogo.png` 存在性校验；在 `Tests/AppLocalizationTests/AppIconPackagingTests.swift` 补齐 4 项资产规格、参数隔离、非法输入拒绝与打包脚本校验测试。
+  * **Task 3 — 共享 `SageBrandLogo` 组件与三处顶部视图接入（`2463694`）**：
+    * 新增 `Sources/QuietslipUI/Theme/SageBrandLogo.swift`：`SageBrandAssets` 从 `Bundle.module` 单次加载并缓存 `NSImage`；`SageBrandLogo(size:cornerRadius:imageOverride:usesBundledImage:)` 使用 `.interpolation(.high)` 与 `.continuous` 连续圆角裁切渲染并设置 `.accessibilityHidden(true)`，资源缺失时自动回退到等比绿色 `highlighter` 占位；
+    * `SidebarView.brandIdentityRow`（`24×24`、`SageRadius.defaultRadius`，保留 `.allowsHitTesting(false)` 标题栏穿透交互）、`MenuBarView.headerSection`（`24×24`、`SageRadius.defaultRadius`）与 `OnboardingView.headerSection`（`44×44`、圆角 `10`）统一接入 `SageBrandLogo` 与本地化品牌文案；
+    * 新增 `Tests/QuietslipUITests/BrandHeaderAndLogoTests.swift` 覆盖资源加载、正常/回退渲染、视图树组件校验与三视图三语实时切换，并更新 `SidebarRedesignTests.swift` 与 `SecondaryViewsRedesignTests.swift`。
+  * **沉淀文档（`docs/superpowers/`）**：
+    * 设计规格：`docs/superpowers/specs/2027-01-01-localized-brand-header-and-logo-design.md`（`2e1afbc`）；实现计划：`docs/superpowers/plans/2027-01-01-localized-brand-header-and-logo.md`（`806348e`）。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/localized-brand-header-and-logo`，分支 `feat/localized-brand-header-and-logo`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 及全分支最终独立审查均一次 `APPROVED`，0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**415 / 415 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 235、`AppLocalizationTests` 24），覆盖全部 47 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`，确认 `Quietslip_QuietslipUI.bundle/Contents/Resources/BrandLogo.png`（`31,169` 字节）随包落位且签名完整。
