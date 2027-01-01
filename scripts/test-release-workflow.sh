@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGE_SCRIPT="${ROOT_DIR}/scripts/package-release.sh"
+CI_WORKFLOW="${ROOT_DIR}/.github/workflows/ci.yml"
 
 TMP_ROOT="$(mktemp -d)"
 MOUNTED_DMG_DIR=""
@@ -217,10 +218,113 @@ test_package_creates_verified_dmg_zip_and_checksums_preserving_unrelated_files()
     codesign --verify --deep --strict "${unzip_dir}/JustHighlights.app"
 }
 
+test_ci_workflow_contract() {
+    [[ -f "${CI_WORKFLOW}" ]] || fail "${CI_WORKFLOW} does not exist"
+
+    ruby -ryaml -e '
+      def assert_cond(cond, msg)
+        abort("ASSERTION FAILED: #{msg}") unless cond
+      end
+
+      path = ARGV.fetch(0)
+      data = YAML.safe_load(File.read(path), aliases: true)
+      assert_cond(data.is_a?(Hash), "workflow root must be a mapping")
+      assert_cond(data["name"] == "CI", "expected name == \"CI\", got #{data["name"].inspect}")
+
+      triggers = data.key?("on") ? data["on"] : data[true]
+      assert_cond(triggers.is_a?(Hash), "expected triggers (on) mapping")
+      assert_cond(triggers.dig("push", "branches") == ["main"], "expected on.push.branches == [\"main\"], got #{triggers.dig("push", "branches").inspect}")
+      assert_cond(triggers.dig("pull_request", "branches") == ["main"], "expected on.pull_request.branches == [\"main\"], got #{triggers.dig("pull_request", "branches").inspect}")
+      assert_cond(triggers.key?("workflow_dispatch"), "expected on.workflow_dispatch trigger")
+
+      assert_cond(data["permissions"] == { "contents" => "read" }, "expected permissions == {\"contents\" => \"read\"}, got #{data["permissions"].inspect}")
+
+      concurrency = data["concurrency"]
+      assert_cond(concurrency.is_a?(Hash), "expected concurrency mapping")
+      group = concurrency["group"].to_s
+      assert_cond(group.include?("github.workflow") && group.include?("github.ref"), "expected concurrency.group to reference github.workflow and github.ref, got #{group.inspect}")
+      expected_cancel = "${{ github.event_name == \x27pull_request\x27 }}"
+      assert_cond(concurrency["cancel-in-progress"] == expected_cancel, "expected concurrency.cancel-in-progress == #{expected_cancel.inspect}, got #{concurrency["cancel-in-progress"].inspect}")
+
+      jobs = data["jobs"]
+      assert_cond(jobs.is_a?(Hash), "expected jobs mapping")
+      job = jobs["test-and-bundle"]
+      assert_cond(job.is_a?(Hash), "expected job \"test-and-bundle\"")
+      assert_cond(job["runs-on"] == "macos-15", "expected runs-on == \"macos-15\", got #{job["runs-on"].inspect}")
+      assert_cond(job["timeout-minutes"] == 30, "expected timeout-minutes == 30, got #{job["timeout-minutes"].inspect}")
+
+      steps = job["steps"]
+      assert_cond(steps.is_a?(Array) && !steps.empty?, "expected non-empty steps array")
+
+      allowed_actions = ["actions/checkout@v4", "actions/cache@v4"]
+      steps.each_with_index do |step, idx|
+        if step["uses"]
+          assert_cond(allowed_actions.include?(step["uses"]), "disallowed action at step #{idx}: #{step["uses"].inspect}")
+        end
+        if step["run"]
+          assert_cond(step["shell"] == "bash", "step #{idx} (#{step["name"].inspect}) must set shell: bash")
+          assert_cond(step["run"].include?("set -euo pipefail"), "step #{idx} (#{step["name"].inspect}) run block must set -euo pipefail")
+          IO.popen(["/bin/bash", "-n"], "w") { |io| io.write(step["run"]) }
+          assert_cond($?.success?, "step #{idx} (#{step["name"].inspect}) failed /bin/bash -n syntax check")
+        end
+      end
+
+      checkout_idx = steps.index { |s| s["uses"] == "actions/checkout@v4" }
+      assert_cond(!checkout_idx.nil?, "expected actions/checkout@v4 step")
+
+      toolchain_idx = steps.index { |s| s["id"] == "toolchain" }
+      assert_cond(!toolchain_idx.nil?, "expected toolchain step with id: toolchain")
+      toolchain_run = steps[toolchain_idx]["run"].to_s
+      assert_cond(toolchain_run.include?("DEVELOPER_DIR=\"$(xcode-select -p)\""), "toolchain step must compute DEVELOPER_DIR=\"$(xcode-select -p)\"")
+      assert_cond(toolchain_run.include?("GITHUB_ENV") && toolchain_run.include?("DEVELOPER_DIR="), "toolchain step must export DEVELOPER_DIR into GITHUB_ENV")
+      assert_cond(toolchain_run.include?("xcodebuild -version"), "toolchain step must run xcodebuild -version")
+      assert_cond(toolchain_run.include?("swift --version"), "toolchain step must run swift --version")
+      assert_cond(toolchain_run.include?("shasum -a 256"), "toolchain step must compute SHA256 fingerprint")
+      assert_cond(toolchain_run.include?("fingerprint=") && toolchain_run.include?("GITHUB_OUTPUT"), "toolchain step must write fingerprint to GITHUB_OUTPUT")
+
+      cache_idx = steps.index { |s| s["uses"] == "actions/cache@v4" }
+      assert_cond(!cache_idx.nil?, "expected actions/cache@v4 step")
+      cache_with = steps[cache_idx]["with"]
+      assert_cond(cache_with.is_a?(Hash), "expected cache step with mapping")
+      assert_cond(cache_with["path"] == ".build", "expected cache path == \".build\", got #{cache_with["path"].inspect}")
+      cache_key = cache_with["key"].to_s
+      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.resolved\x27)"].each do |token|
+        assert_cond(cache_key.include?(token), "expected cache key to include #{token}, got #{cache_key.inspect}")
+      end
+      restore_keys = cache_with["restore-keys"].to_s
+      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint"].each do |token|
+        assert_cond(restore_keys.include?(token), "expected cache restore-keys to include #{token}, got #{restore_keys.inspect}")
+      end
+
+      test_idx = steps.index { |s| s["run"].to_s.match?(/(^|\n)\s*swift test(\s|$)/) }
+      assert_cond(!test_idx.nil?, "expected step running swift test")
+
+      bundle_cmd = "BUILD_CONFIG=release CODESIGN_IDENTITY=\"-\" ./scripts/bundle-app.sh"
+      codesign_cmd = "codesign --verify --deep --strict build/JustHighlights.app"
+      bundle_idx = steps.index { |s| s["run"].to_s.include?(bundle_cmd) }
+      codesign_idx = steps.index { |s| s["run"].to_s.include?(codesign_cmd) }
+      assert_cond(!bundle_idx.nil?, "expected step running #{bundle_cmd}")
+      assert_cond(!codesign_idx.nil?, "expected step running #{codesign_cmd}")
+
+      assert_cond(checkout_idx < toolchain_idx, "checkout step must precede toolchain step")
+      assert_cond(toolchain_idx < cache_idx, "toolchain step must precede cache step")
+      assert_cond(cache_idx < test_idx, "cache step must precede swift test step")
+      assert_cond(toolchain_idx < test_idx, "toolchain step must precede swift test step")
+      assert_cond(test_idx < bundle_idx, "swift test step must precede bundle step")
+      if bundle_idx == codesign_idx
+        run_text = steps[bundle_idx]["run"].to_s
+        assert_cond(run_text.index(bundle_cmd) < run_text.index(codesign_cmd), "bundle-app.sh must run before codesign --verify")
+      else
+        assert_cond(bundle_idx < codesign_idx, "bundle step must precede codesign --verify step")
+      end
+    ' "${CI_WORKFLOW}"
+}
+
 run_test test_package_script_syntax
 run_test test_verify_tag_matches_info_plist
 run_test test_verify_tag_rejects_mismatch_and_invalid_formats
 run_test test_package_rejects_missing_app_and_non_arm64_binary
 run_test test_package_creates_verified_dmg_zip_and_checksums_preserving_unrelated_files
+run_test test_ci_workflow_contract
 
 echo "All ${TESTS_RUN} release workflow tests passed."

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-and-bundle:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Xcode toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVELOPER_DIR="$(xcode-select -p)"
+          export DEVELOPER_DIR
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR}" >> "$GITHUB_ENV"
+          XCODE_VERSION="$(xcodebuild -version)"
+          SWIFT_VERSION="$(swift --version)"
+          printf '%s\n%s\n' "${XCODE_VERSION}" "${SWIFT_VERSION}"
+          FINGERPRINT="$(printf '%s\n%s\n' "${XCODE_VERSION}" "${SWIFT_VERSION}" | shasum -a 256 | awk '{print substr($1, 1, 12)}')"
+          echo "fingerprint=${FINGERPRINT}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-
+
+      - name: Run test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test
+
+      - name: Build and verify Release app bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_CONFIG=release CODESIGN_IDENTITY="-" ./scripts/bundle-app.sh
+          codesign --verify --deep --strict build/JustHighlights.app
