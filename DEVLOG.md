@@ -1165,3 +1165,22 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/unify-glossary`，分支 `feat/unify-glossary`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `Approved`），并通过独立高能力模型全分支端到端最终审查（`Ready to merge`，0 Critical / 0 Important），无冲突合入 `main`（`9a26f64`）并清理临时 worktree 与分支。
   * `main` 主目录合入后复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**426 / 426 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 245、`AppLocalizationTests` 25），覆盖全部 48 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
+
+
+---
+
+## 欢迎窗口头部精简与语言选择器修复记录（2027-01-01）
+
+### 修复：移除欢迎窗口多余副标题并将被系统剥离样式的语言菜单替换为 Sage Archive 描边下拉按钮（`88d76d7`）
+
+* **问题现象与根因定位**：
+  * **欢迎窗口副标题多余**：`OnboardingView.headerSection` 在标题下方渲染了 `L10n.Onboarding.subtitle`，与紧随其后的两步步骤条信息重复，并将头部撑成 `alignment: .top` 的双行结构。
+  * **语言选择器不明显**：原 `languageSwitcherMenu` 在 `Menu { ... } label: { ... }` 内编写了白底卡片、描边、内边距与 `chevron.up.chevron.down` 箭头，但搭配 `.menuStyle(.borderlessButton)` 与 `.menuIndicator(.hidden)` 后，macOS SwiftUI 底层将其桥接为无边框 `NSPopUpButton`（`isBordered=false`、`arrowPosition=0`），只提取第一个图标 `globe` 与文字，丢弃了背景、边框、内边距与下拉箭头，实际仅渲染出约 `15pt` 高的裸文本。
+* **核心实现**：
+  * **头部精简与居中对齐（`Sources/QuietslipUI/Views/OnboardingView.swift`、`Sources/AppLocalization/L10n.swift` 及三语 `Localizable.strings`）**：移除 `headerSection` 中的副标题渲染并将头部 `HStack` 改为 `alignment: .center` 单行居中（保持 `44pt` `SageBrandLogo` 与 `576×520` 窗口尺寸），同步清理不再使用的 `L10n.Onboarding.subtitle` 与三语 `onboarding.subtitle` 文案。
+  * **方案 A 描边下拉按钮 + 原生 `NSMenu`（`Sources/QuietslipUI/Views/OnboardingView.swift`）**：替换为自定义 `.plain` SwiftUI 按钮，展示森林绿 `globe` 图标 + 当前语言名称（`.labelMd`）+ 显式 `chevron.up.chevron.down` 下拉箭头，配白底（`surfaceContainerLowest`）、描边（`outlineVariant`）、悬停态（`surfaceContainer` / `outline`）与微投影；底层挂载无拦截、无重复辅助功能节点的被动 `OnboardingLanguageMenuAnchorNSView`（`hitTest -> nil`、`isAccessibilityElement -> false`），点击时按坐标系方向在按钮正下方 `4pt` 弹出原生 `NSMenu`（带当前选中项勾选并实时更新 `settings.languagePreference`）。
+  * **回归测试（`AppLocalizationTests.swift`、`SecondaryViewsRedesignTests.swift`、`AppLocalizationViewTests.swift`）**：补齐三语 `onboarding.subtitle` 移除校验、无裸 `NSPopUpButton` 且按钮高度 `≥ 24pt` 且在 `576×520` 边界内无裁切（覆盖 Step 1 最宽英文标签 `"Follow System"` 与 Step 2 三语布局）、锚点被动命中与坐标方向校验、以及原生 `NSMenu` 菜单项/勾选态/实时切换回归测试。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-onboarding-header-language`，分支 `fix/onboarding-header-language`）完成 TDD 实现与双独立 Subagent 闭环审查（独立 Reviewer 一次 `APPROVED`，0 Critical / 0 Important），快进合入 `main`（`88d76d7`）并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**428 / 428 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 35、`CaptureCoordinatorTests` 46、`QuietslipUITests` 246、`AppLocalizationTests` 26），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并完成签名与资源校验。
