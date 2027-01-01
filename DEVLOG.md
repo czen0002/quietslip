@@ -1117,3 +1117,26 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/localized-brand-header-and-logo`，分支 `feat/localized-brand-header-and-logo`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 及全分支最终独立审查均一次 `APPROVED`，0 Critical / 0 Important），快进合入 `main` 并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**415 / 415 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 235、`AppLocalizationTests` 24），覆盖全部 47 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`，确认 `Quietslip_QuietslipUI.bundle/Contents/Resources/BrandLogo.png`（`31,169` 字节）随包落位且签名完整。
+
+
+---
+
+## 快捷批注与快速编辑高亮窗口拖动修复记录（2027-01-01）
+
+### 修复：恢复快捷批注窗口拖动并将看板快速编辑高亮由附着 `.sheet` 改为独立可拖动子面板（`1001af2`、`e057fad`）
+
+* **问题现象与根因定位**：
+  * **快捷批注窗口（`QuickNotePanel`）无法拖动**：为规避 macOS 26/27 标题栏布局循环闪退，此前已将 `QuickNotePanel` 调整为 `styleMask: [.borderless]`；直接承载 `NSHostingView` 时，`NSHostingView` 重写 `mouseDown(with:)` 并挂载 `FocusTapGestureRecognizer`，导致被动属性 `isMovableByWindowBackground = true` 无法触发拖动，且顶栏/底栏缺少显式 `window.performDrag(with:)` 拖拽层。
+  * **快速编辑高亮窗口（`QuickEditHighlightSheet`）无法拖动**：`BoardGridView` 通过 SwiftUI `.sheet(item:)` 呈现编辑窗，macOS 底层创建的是绑定在父窗口上的 `SheetPresentationWindow`（`isSheet = true`、`styleMask = [.titled, .docModalWindow]`、`NSTitlebarContainerView` 高度 `0pt`、`isMovableByWindowBackground = false`），无法脱离主窗口独立移动。
+* **核心实现**：
+  * **复用并扩展拖拽层（`Sources/QuietslipUI/Views/WindowTitlebarInteractionView.swift`）**：为 `WindowTitlebarInteractionNSView` / `WindowTitlebarInteractionView` 新增 `allowsDoubleClickAction: Bool = true`（主窗口保持默认 `true` 不变；弹窗传 `false` 禁用双击缩放/最小化，并允许 `clickCount == 2` 快速连点后直接起拖）。
+  * **快捷批注窗口显式拖拽（`Sources/QuietslipUI/Panels/QuickNotePanelController.swift`）**：在 `QuickNoteContentView.headerSection`（图标与标题设 `.allowsHitTesting(false)` 透传）和 `footerSection` 空白背景挂载 `WindowTitlebarInteractionView(allowsDoubleClickAction: false)`，保留 `.borderless`、零安全区、动态展开/收起锚点及全部快捷键与中文输入法 `Esc` 守卫。
+  * **快速编辑高亮独立子面板（`Sources/QuietslipUI/Panels/QuickEditPanelController.swift`、`QuickEditHighlightSheet.swift`、`BoardGridView.swift`、`MainWindowView.swift`）**：
+    * 新增 `QuickEditPanelController`（`.borderless` `NSPanel`、`level = .normal`、`hidesOnDeactivate = false`、圆角描边阴影、两阶段 `NSHostingView` 尺寸测量规避 macOS 26/27 布局循环、通过 `parentWindow.addChildWindow(..., ordered: .above)` 挂载并监听父窗口 `willCloseNotification` 自动关闭解绑）；
+    * 为 `QuickEditHighlightSheet` 顶栏/底栏挂载 `WindowTitlebarInteractionView(allowsDoubleClickAction: false)`，新增可选 `onDismiss` 回调与内部 `.enablesCancelKeyboardShortcut(_:)` 修饰符（交由 `QuickEditPanel` 统一执行带中文输入法 `hasMarkedText()` 守卫的 `Esc` 取消，同时保留 `QuickEditSaveShortcutMonitor` 实时保存快捷键与既有 `.sheet` 调用兼容）；
+    * `BoardGridView` 移除 `.sheet(item:)`，改用共享 `WindowAccessorView` 与 `QuickEditPanelController` 同步打开、切卡切换、复点重新聚焦、删卡关闭与离开看板清理。
+  * **回归测试（`Tests/QuietslipUITests/DraggableQuickPanelsTests.swift`）**：新增 10 项 TDD 回归测试，覆盖 `allowsDoubleClickAction: false`、两弹窗顶/底栏命中与 `performDrag`、子窗口附着/解绑、父窗口关闭联动、切卡不误清状态、实时 `.quickSave` 快捷键与输入法 `Esc` 响应链守卫。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-draggable-quick-panels`，分支 `fix/draggable-quick-panels`）完成 TDD 实现与双独立 Subagent 闭环审查（首轮 Reviewer 检出主窗口关闭未联动解绑、`.cancelAction` 与 IME 守卫冲突及 `hidesOnDeactivate` 3 项重要问题与测试缺口，回原 Implementer 修复补测后复核 `APPROVE`，0 Critical / 0 Important / 0 Minor），经本机真机实测通过后快进合入 `main` 并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**425 / 425 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 245、`AppLocalizationTests` 24），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
