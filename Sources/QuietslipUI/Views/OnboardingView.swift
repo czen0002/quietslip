@@ -81,14 +81,7 @@ public struct OnboardingView: View {
 
     private var headerSection: some View {
         HStack(alignment: .top, spacing: SageSpacing.gutterMD) {
-            ZStack {
-                RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
-                    .fill(SageColors.primary)
-                Image(systemName: "highlighter")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(SageColors.onPrimary)
-            }
-            .frame(width: 44, height: 44)
+            SageBrandLogo(size: 44, cornerRadius: 10)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.Onboarding.windowTitle(language: language))

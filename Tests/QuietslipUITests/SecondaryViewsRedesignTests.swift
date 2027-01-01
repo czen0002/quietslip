@@ -62,7 +62,7 @@ struct SecondaryViewsRedesignTests {
             )
 
             let rendered = collectSwiftUITextStrings(for: menuBarView, language: lang)
-            #expect(rendered.contains("Quietslip"))
+            #expect(rendered.contains(L10n.App.displayName(language: lang)))
             #expect(!rendered.contains("quietslip"))
             #expect(rendered.contains(L10n.MenuBar.accessibilityGranted(language: lang)))
             #expect(rendered.contains(L10n.MenuBar.recentHighlightsTitle(language: lang)))

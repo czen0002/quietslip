@@ -44,16 +44,9 @@ public struct MenuBarView: View {
 
     private var headerSection: some View {
         HStack(spacing: SageSpacing.gutterSM) {
-            ZStack {
-                RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-                    .fill(SageColors.primary)
-                Image(systemName: "highlighter")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(SageColors.onPrimary)
-            }
-            .frame(width: 24, height: 24)
+            SageBrandLogo(size: 24, cornerRadius: SageRadius.defaultRadius)
 
-            Text("Quietslip")
+            Text(L10n.App.displayName(language: language))
                 .sageText(.titleMd, color: SageColors.onSurface)
 
             Spacer(minLength: SageSpacing.gutterSM)

@@ -301,16 +301,9 @@ public struct SidebarView: View {
 
     private var brandIdentityRow: some View {
         HStack(spacing: SageSpacing.gutterSM) {
-            RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
-                .fill(SageColors.primary)
-                .frame(width: 24, height: 24)
-                .overlay {
-                    Image(systemName: "highlighter")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(SageColors.onPrimary)
-                }
+            SageBrandLogo(size: 24, cornerRadius: SageRadius.defaultRadius)
 
-            Text("Quietslip")
+            Text(L10n.App.displayName(language: language))
                 .sageText(.titleLg, color: SageColors.onSurface)
                 .lineLimit(1)
 
