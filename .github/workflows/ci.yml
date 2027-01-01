@@ -40,9 +40,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('Package.resolved') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('Package.swift') }}-${{ hashFiles('Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-
+            ${{ runner.os }}-${{ runner.arch }}-toolchain-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('Package.swift') }}-
 
       - name: Run test suite
         shell: bash

@@ -96,7 +96,7 @@ struct BundlePackagingTests {
         }
     }
 
-    @Test("bundle-app.sh copies AppSupport/Localizations and validates bundled localization assets")
+    @Test("bundle-app.sh uses an explicit resource bundle allowlist and validates bundled localization assets")
     func bundleScriptReferencesLocalizationsAndValidation() throws {
         let scriptURL = Self.repositoryRoot
             .appendingPathComponent("scripts", isDirectory: true)
@@ -106,6 +106,10 @@ struct BundlePackagingTests {
         #expect(contents.contains("AppSupport/Localizations"))
         #expect(contents.contains("Quietslip_AppLocalization.bundle"))
         #expect(contents.contains("Quietslip_QuietslipUI.bundle"))
+        #expect(contents.contains("KeyboardShortcuts_KeyboardShortcuts.bundle"))
+        #expect(contents.contains("GRDB_GRDB.bundle"))
+        #expect(!contents.contains("\"${BIN_DIR}\"/*.bundle"))
+        #expect(!contents.contains("*.bundle"))
         #expect(contents.contains("InfoPlist.strings"))
         #expect(contents.contains("zh-Hans"))
         #expect(contents.contains("zh-Hant"))

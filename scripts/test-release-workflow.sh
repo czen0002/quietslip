@@ -289,11 +289,11 @@ test_ci_workflow_contract() {
       assert_cond(cache_with.is_a?(Hash), "expected cache step with mapping")
       assert_cond(cache_with["path"] == ".build", "expected cache path == \".build\", got #{cache_with["path"].inspect}")
       cache_key = cache_with["key"].to_s
-      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.resolved\x27)"].each do |token|
+      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.swift\x27)", "hashFiles(\x27Package.resolved\x27)"].each do |token|
         assert_cond(cache_key.include?(token), "expected cache key to include #{token}, got #{cache_key.inspect}")
       end
       restore_keys = cache_with["restore-keys"].to_s
-      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint"].each do |token|
+      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.swift\x27)"].each do |token|
         assert_cond(restore_keys.include?(token), "expected cache restore-keys to include #{token}, got #{restore_keys.inspect}")
       end
 
@@ -393,11 +393,11 @@ test_release_workflow_contract() {
       assert_cond(cache_with.is_a?(Hash), "expected cache step with mapping")
       assert_cond(cache_with["path"] == ".build", "expected cache path == \".build\", got #{cache_with["path"].inspect}")
       cache_key = cache_with["key"].to_s
-      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.resolved\x27)"].each do |token|
+      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.swift\x27)", "hashFiles(\x27Package.resolved\x27)"].each do |token|
         assert_cond(cache_key.include?(token), "expected cache key to include #{token}, got #{cache_key.inspect}")
       end
       restore_keys = cache_with["restore-keys"].to_s
-      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint"].each do |token|
+      ["runner.os", "runner.arch", "steps.toolchain.outputs.fingerprint", "hashFiles(\x27Package.swift\x27)"].each do |token|
         assert_cond(restore_keys.include?(token), "expected cache restore-keys to include #{token}, got #{restore_keys.inspect}")
       end
 

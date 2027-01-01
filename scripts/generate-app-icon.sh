@@ -77,7 +77,7 @@ ensure_writable_cache() {
 
     if [[ -n "${current_val}" ]]; then
         if mkdir -p "${current_val}" 2>/dev/null; then
-            local probe="${current_val}/.jh-write-probe-$$"
+            local probe="${current_val}/.quietslip-write-probe-$$"
             if ( : > "${probe}" ) 2>/dev/null; then
                 rm -f "${probe}"
                 return 0
@@ -87,7 +87,7 @@ ensure_writable_cache() {
         local darwin_cache
         darwin_cache="$(getconf DARWIN_USER_CACHE_DIR 2>/dev/null || true)"
         if [[ -n "${darwin_cache}" && -d "${darwin_cache}" ]]; then
-            local probe="${darwin_cache}/.jh-write-probe-$$"
+            local probe="${darwin_cache}/.quietslip-write-probe-$$"
             if ( : > "${probe}" ) 2>/dev/null; then
                 rm -f "${probe}"
                 return 0

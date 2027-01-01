@@ -141,15 +141,24 @@ if [[ -n "${SDK_VERSION}" ]]; then
     fi
 fi
 
-# Copy SwiftPM resource bundles (e.g. Quietslip_AppLocalization.bundle, KeyboardShortcuts_KeyboardShortcuts.bundle, GRDB_GRDB.bundle)
-# so Bundle.module resolves inside Contents/Resources when launching the bundled .app.
+# Copy expected SwiftPM resource bundles via explicit allowlist so Bundle.module resolves
+# inside Contents/Resources without picking up stale bundles left in .build across renames.
+EXPECTED_RESOURCE_BUNDLES=(
+    "Quietslip_AppLocalization.bundle"
+    "Quietslip_QuietslipUI.bundle"
+    "KeyboardShortcuts_KeyboardShortcuts.bundle"
+    "GRDB_GRDB.bundle"
+)
+for bundle_name in "${EXPECTED_RESOURCE_BUNDLES[@]}"; do
+    bundle_path="${BIN_DIR}/${bundle_name}"
+    if [[ -d "${bundle_path}" ]]; then
+        cp -R "${bundle_path}" "${RESOURCES_DIR}/"
+    fi
+done
+
 shopt -s nullglob
-BUNDLES=("${BIN_DIR}"/*.bundle)
 LPROJ_DIRS=("${LOCALIZATIONS_DIR}"/*.lproj)
 shopt -u nullglob
-for bundle in "${BUNDLES[@]}"; do
-    cp -R "${bundle}" "${RESOURCES_DIR}/"
-done
 
 if [[ "${#LPROJ_DIRS[@]}" -eq 0 ]]; then
     echo "Error: no .lproj directories found in ${LOCALIZATIONS_DIR}" >&2
