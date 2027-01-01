@@ -417,59 +417,140 @@ struct SecondaryViewsRedesignTests {
         )
     }
 
-    @Test("SettingsView hides redundant titled window titlebar text, blends chrome with header, and restores on key focus")
+    @Test("SettingsView hides redundant titled window titlebar text, auto-restores chrome across focus/appearance resets, and blends titlebar/header in Light & Dark mode")
     func settingsViewHidesHostWindowTitlebarAndBlendsHeaderChrome() throws {
         _ = NSApplication.shared
         let (appState, _, cleanup) = try makeAppState(isAccessibilityTrusted: true)
         defer { cleanup() }
 
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: SettingsView.windowSize),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.title = "Quietslip Settings"
-        defer { window.close() }
+        let styleMasks: [(label: String, mask: NSWindow.StyleMask, expectsFullSizeContentView: Bool)] = [
+            ("titled", [.titled, .closable], false),
+            ("fullSizeContentView", [.titled, .closable, .fullSizeContentView], true)
+        ]
 
-        #expect(window.titleVisibility == .visible)
-        #expect(window.titlebarAppearsTransparent == false)
+        for variant in styleMasks {
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: SettingsView.windowSize),
+                styleMask: variant.mask,
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.title = "Quietslip Settings"
+            defer { window.close() }
 
-        let hostingController = NSHostingController(
-            rootView: SettingsView(appState: appState)
-                .environment(\.appLanguage, .en)
-        )
-        hostingController.sceneBridgingOptions = .all
-        window.contentViewController = hostingController
-        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        window.setContentSize(SettingsView.windowSize)
-        window.orderBack(nil)
-        renderWindow(window)
+            #expect(window.titleVisibility == .visible)
+            #expect(window.titlebarAppearsTransparent == false)
 
-        #expect(window.titleVisibility == .hidden)
-        #expect(window.titlebarAppearsTransparent == true)
-        #expect(window.titlebarSeparatorStyle == .none)
-        #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
-        #expect(window.title == "Quietslip Settings")
-        #expect(!window.styleMask.contains(.fullSizeContentView))
-        #expect(window.isMovableByWindowBackground == false)
+            let hostingController = NSHostingController(
+                rootView: SettingsView(appState: appState)
+                    .environment(\.appLanguage, .en)
+            )
+            hostingController.sceneBridgingOptions = .all
+            window.contentViewController = hostingController
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            if variant.expectsFullSizeContentView {
+                // Match SwiftUI Settings scene sizing: contentLayoutRect is 600×580 beneath the titlebar safe area.
+                let titlebarInset = max(0, window.frame.height - window.contentLayoutRect.height)
+                window.setContentSize(
+                    NSSize(
+                        width: SettingsView.windowSize.width,
+                        height: SettingsView.windowSize.height + titlebarInset
+                    )
+                )
+            } else {
+                window.setContentSize(SettingsView.windowSize)
+            }
+            window.orderBack(nil)
+            renderWindow(window)
 
-        // Resilience: if macOS/SwiftUI externally resets titleVisibility, didBecomeKey restores it.
-        window.titleVisibility = .visible
-        #expect(window.titleVisibility == .visible)
+            #expect(window.titleVisibility == .hidden, "[\(variant.label)] initial titleVisibility")
+            #expect(window.titlebarAppearsTransparent == true, "[\(variant.label)] initial titlebarAppearsTransparent")
+            #expect(window.titlebarSeparatorStyle == .none, "[\(variant.label)] initial titlebarSeparatorStyle")
+            #expect(window.backgroundColor == SageNSColors.surfaceContainerLow, "[\(variant.label)] initial backgroundColor")
+            #expect(window.title == "Quietslip Settings", "[\(variant.label)] preserves window title")
+            #expect(
+                window.styleMask.contains(.fullSizeContentView) == variant.expectsFullSizeContentView,
+                "[\(variant.label)] should not mutate fullSizeContentView style mask"
+            )
+            #expect(window.isMovableByWindowBackground == false, "[\(variant.label)] isMovableByWindowBackground")
 
-        NotificationCenter.default.post(
-            name: NSWindow.didBecomeKeyNotification,
-            object: window
-        )
-        renderWindow(window)
+            // Resilience without didBecomeKeyNotification: simulate SwiftUI BarAppearanceBridge
+            // resetting titlebar chrome on app resign-active or appearance switch.
+            window.titlebarAppearsTransparent = false
+            window.titleVisibility = .visible
+            window.titlebarSeparatorStyle = .automatic
 
-        #expect(window.titleVisibility == .hidden)
-        #expect(window.titlebarAppearsTransparent == true)
-        #expect(window.titlebarSeparatorStyle == .none)
-        #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
-        #expect(window.title == "Quietslip Settings")
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+
+            #expect(
+                window.titlebarAppearsTransparent == true,
+                "[\(variant.label)] expected automatic restoration of titlebarAppearsTransparent without didBecomeKeyNotification"
+            )
+            #expect(
+                window.titleVisibility == .hidden,
+                "[\(variant.label)] expected automatic restoration of titleVisibility without didBecomeKeyNotification"
+            )
+            #expect(
+                window.titlebarSeparatorStyle == .none,
+                "[\(variant.label)] expected automatic restoration of titlebarSeparatorStyle without didBecomeKeyNotification"
+            )
+            #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
+            #expect(window.title == "Quietslip Settings")
+
+            if variant.expectsFullSizeContentView {
+                // Verify rendered titlebar vs header color continuity in Light and Dark mode
+                // directly after external chrome resets (without didBecomeKeyNotification).
+                for appearanceName in [NSAppearance.Name.aqua, .darkAqua] {
+                    window.appearance = NSAppearance(named: appearanceName)
+                    renderWindow(window, duration: 0.1)
+
+                    let themeFrame = try #require(
+                        window.contentView?.superview,
+                        "Expected themeFrame superview for \(appearanceName.rawValue)"
+                    )
+                    let themeHeight = themeFrame.bounds.height
+                    let titlebarPoint = NSPoint(x: 300, y: themeHeight - 14)
+                    let headerPoint = NSPoint(x: 300, y: themeHeight - 42)
+
+                    let titlebarPixel = try #require(
+                        sampleSRGBPixel(in: themeFrame, at: titlebarPoint),
+                        "Expected titlebar pixel sample in \(appearanceName.rawValue)"
+                    )
+                    let headerPixel = try #require(
+                        sampleSRGBPixel(in: themeFrame, at: headerPoint),
+                        "Expected header pixel sample in \(appearanceName.rawValue)"
+                    )
+
+                    let maxDiff = max(
+                        abs(titlebarPixel.r - headerPixel.r),
+                        abs(titlebarPixel.g - headerPixel.g),
+                        abs(titlebarPixel.b - headerPixel.b)
+                    )
+                    #expect(
+                        maxDiff <= 0.01,
+                        "Expected seamless titlebar/header color in \(appearanceName.rawValue), got titlebar=(\(titlebarPixel.r), \(titlebarPixel.g), \(titlebarPixel.b)) vs header=(\(headerPixel.r), \(headerPixel.g), \(headerPixel.b)), maxDiff=\(maxDiff)"
+                    )
+                    if appearanceName == .aqua {
+                        #expect(titlebarPixel.r > 0.85, "Expected bright Light Mode titlebar/header, got r=\(titlebarPixel.r)")
+                    } else {
+                        #expect(titlebarPixel.r < 0.25, "Expected dark Dark Mode titlebar/header, got r=\(titlebarPixel.r)")
+                    }
+                }
+            }
+
+            // Also verify didBecomeKeyNotification remains idempotent and safe.
+            NotificationCenter.default.post(
+                name: NSWindow.didBecomeKeyNotification,
+                object: window
+            )
+            renderWindow(window)
+
+            #expect(window.titleVisibility == .hidden)
+            #expect(window.titlebarAppearsTransparent == true)
+            #expect(window.titlebarSeparatorStyle == .none)
+            #expect(window.backgroundColor == SageNSColors.surfaceContainerLow)
+        }
     }
 
     // MARK: - Helpers
@@ -539,6 +620,28 @@ struct SecondaryViewsRedesignTests {
         window.recalculateKeyViewLoop()
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: duration))
+    }
+
+    private func sampleSRGBPixel(
+        in view: NSView,
+        at point: NSPoint
+    ) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
+        guard view.bounds.width > 0, view.bounds.height > 0,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return nil
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+
+        let scaleX = CGFloat(rep.pixelsWide) / view.bounds.width
+        let scaleY = CGFloat(rep.pixelsHigh) / view.bounds.height
+        let px = min(max(Int((point.x * scaleX).rounded()), 0), rep.pixelsWide - 1)
+        let topDownY = view.isFlipped ? point.y : (view.bounds.height - point.y)
+        let py = min(max(Int((topDownY * scaleY).rounded()), 0), rep.pixelsHigh - 1)
+
+        guard let color = rep.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) else {
+            return nil
+        }
+        return (color.redComponent, color.greenComponent, color.blueComponent)
     }
 
     private func descendants<T: NSView>(of view: NSView, matching type: T.Type) -> [T] {
