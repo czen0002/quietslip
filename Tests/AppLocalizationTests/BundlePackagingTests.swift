@@ -42,7 +42,7 @@ struct BundlePackagingTests {
         #expect(developmentRegion == "en")
 
         let fallbackUsageDescription = try #require(plist["NSAppleEventsUsageDescription"] as? String)
-        #expect(fallbackUsageDescription == "Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读高亮。")
+        #expect(fallbackUsageDescription == "Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读摘录。")
     }
 
     @Test("InfoPlist.strings exist, use Quietslip in NSAppleEventsUsageDescription, and never override display name")
@@ -50,15 +50,15 @@ struct BundlePackagingTests {
         let expectedDescriptions: [(code: String, description: String)] = [
             (
                 "en",
-                "Quietslip needs to read the URL and title of your active browser tab to automatically organize your reading highlights."
+                "Quietslip needs to read the URL and title of your active browser tab to automatically organize your reading slips."
             ),
             (
                 "zh-Hans",
-                "Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读高亮。"
+                "Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读摘录。"
             ),
             (
                 "zh-Hant",
-                "Quietslip 需要讀取瀏覽器目前分頁的網址與標題，以便自動歸類你的閱讀高亮。"
+                "Quietslip 需要讀取瀏覽器目前分頁的網址與標題，以便自動歸類你的閱讀摘錄。"
             )
         ]
 

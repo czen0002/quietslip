@@ -31,7 +31,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读高亮。</string>
+    <string>Quietslip 需要读取浏览器当前标签页的网址和标题，以便自动归类你的阅读摘录。</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
