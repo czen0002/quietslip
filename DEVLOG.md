@@ -1280,3 +1280,28 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-highlight-list-context-menu-ring`，分支 `fix/highlight-list-context-menu-ring`）完成多轮 TDD 实现与独立 Reviewer 审查复核（三轮关键审查与终审均 `APPROVED`，0 Critical / 0 Important / 0 Minor），经真机实测全部通过后无冲突合入 `main`（`eb73970`）并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**441 / 441 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 258、`AppLocalizationTests` 27），覆盖全部 48 个测试套件，项目源码 0 编译警告。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
+
+
+---
+
+## 快速编辑摘录窗口布局对齐快捷批注记录（2027-01-02）
+
+### 增强：快速编辑摘录窗口来源标题移入只读正文区、移除批注可选提示、胶囊标签框与 5:3:2 比例布局对齐快捷批注（`14132cc`、`d8cd6fd`、`f674159`）
+
+* **设计目标与规格文档**：
+  * 设计文档：`docs/superpowers/specs/2027-01-02-quick-edit-layout-alignment-design.md`
+  * 实施计划：`docs/superpowers/plans/2027-01-02-quick-edit-layout-alignment.md`
+  * 将快速编辑摘录浮窗（`QuickEditHighlightSheet` + `QuickEditPanelController`）的视觉排布、头部/底部 chrome、标签输入风格与三区垂直比例与刚重构好的快捷批注浮窗（`QuickNoteContentView` / `QuickNotePanelController`）全面对齐，仅保留“原文可编辑”这一行为差异。
+* **分任务实现摘要**：
+  * **Task 1 — 布局、胶囊标签框、5:3:2 比例与单次同步定高对齐（`14132cc`）**：
+    * **Header 与只读来源标题**：将 `QuickEditHighlightSheet.headerSection` 精简为与快捷批注一致的 `28×28` `square.and.pencil` 图标 + 单行标题（`gutterMD` 垂直内边距，保留窗口拖拽与无关闭按钮）；将原先的来源标题副标题移至正文顶部独立 `sourceTitleSection`，采用只读浅灰底（`SageColors.surfaceContainerLow` + `1pt` `SageColors.outlineVariant` 边框、来源图标 + 单行尾部截断文本），不可编辑。
+    * **批注区与标签区对齐**：移除 `noteSection` 标题右侧「可选 / Optional / 選填」提示；将 `tagsSection` 替换为垂直 `ScrollView` 包裹的流式标签芯片 + 行内胶囊 `TextField`（复用 `L10n.QuickNote.tagsPlaceholder`）与推荐标签行，标签溢出时内部滚动不再撑高窗口。
+    * **严格 `5 : 3 : 2` 比例与可编辑原文保留**：直接复用 `QuickNoteProportionalSectionsLayout` 与 `QuickNoteLayoutMetrics`（`400pt` 基线高度，`5 : 3 : 2` 分配原文 / 批注 / 标签）；原文区保留白底可编辑 `TextEditor`（`SageColors.surfaceContainerLowest`、`.quoteMd`、`SageTextStyle.quoteMd.cjkTopOverflowInset` 防中文首行裁切、空原文保存守卫）；Footer 对齐为左「取消」、右「保存更改」（`gutterMD` 垂直内边距）。
+    * **同步定高清理**：在 `QuickEditHighlightSheet` 与 `QuickEditPanelController` 中移除旧版 `QuickEditHeightReporterLayout`、`QuickEditHeightTracker`、`onPreferredHeightChange`、`presentationToken` 与 `resizePanel`，改为单次同步 `fittingSize` + `clampedPanelFrame` 定高，彻底消除输入标签时的窗口高度跳动（保留子窗口挂载、`QuickEditSaveShortcutMonitor` 与 IME `Esc` 防误关守卫）。
+    * **UI 与布局测试**：更新并扩充 `BoardAndQuickEditViewTests.swift` 与 `DraggableQuickPanelsTests.swift`，覆盖标准/小屏（`460pt`）下 `5 : 3 : 2` 比例与垂直顺序、只读来源标题与 140 字符长标题截断、白底/浅灰底层级、精确可编辑控件数量（`2` 个 `NSTextView` + `1` 个标签 `NSTextField`）、左右 Footer 拖拽间隙及多标签溢出稳高校验；`CJKQuoteTopClippingTests` 与 `DynamicPanelShortcutsTests` 全量通过。
+  * **Task 2 — 清理废弃本地化键值与同步测试（`d8cd6fd`）**：
+    * 从 `Sources/AppLocalization/L10n.swift` 移除 `L10n.QuickEdit.noteOptional` 与 `L10n.QuickEdit.tagsPlaceholder`，并同步删除三语 `Localizable.strings`（`en`、`zh-Hans`、`zh-Hant`）中的 `quick_edit.note.optional` 与 `quick_edit.tags.placeholder`；在 `Tests/AppLocalizationTests/AppLocalizationTests.swift` 新增 `removedQuickEditLegacyKeysAreAbsentFromAllTables` 三语缺失回归测试。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/quick-edit-layout-alignment`，分支 `feat/quick-edit-layout-alignment`）逐 Task（Task 1 → Task 2）完成 TDD 实现与双独立 Subagent 闭环审查（2 个 Task 均一次 `Approved`），并通过独立高能力模型全分支端到端最终审查（`Ready to merge: Yes`，0 Critical / 0 Important），无冲突合入 `main`（`f674159`）并清理临时 worktree 与功能分支。
+  * `main` 主目录合入后复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**443 / 443 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 259、`AppLocalizationTests` 28），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
