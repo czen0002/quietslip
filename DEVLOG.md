@@ -1228,3 +1228,29 @@
   * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-onboarding-transparent-titlebar`，分支 `fix/onboarding-transparent-titlebar`）完成 TDD 实现与独立 Reviewer 闭环审查（一次 `APPROVED`，0 Critical / 0 Important），经真机实测浅色与深色模式均通过后快进合入 `main`（`eeb1c96`）并清理临时 worktree 与分支。
   * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**430 / 430 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 35、`CaptureCoordinatorTests` 46、`QuietslipUITests` 248、`AppLocalizationTests` 26），覆盖全部 48 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并完成签名与资源校验。
+
+
+---
+
+## 快捷批注窗口布局重构与只读字段收口记录（2027-01-02）
+
+### 增强：快捷批注窗口对齐快速编辑尺寸、来源标题与原文统一只读视觉、补齐标签标题并按 5:3:2 分配三区高度（`a867eb3`、`f6c93d0`、`97c5454`、`28f7b14`）
+
+* **设计目标与规格文档**：
+  * 设计文档：`docs/superpowers/specs/2027-01-02-quick-note-layout-redesign-design.md`
+  * 实施计划：`docs/superpowers/plans/2027-01-02-quick-note-layout-redesign.md`
+  * 将快捷批注浮窗（`QuickNotePanelController`）的宽度与屏幕边距钳制规则对齐快速编辑摘录浮窗（`QuickEditPanelController`），把来源标题改为只读并停止快捷批注侧来源重命名；将原文区标题移到框外、移除「展开全文 / 收起」折叠态并改为与来源标题一致的只读浅灰底滚动框；为标签区补齐「标签」标题与内部滚动；按 `5 : 3 : 2` 严格分配原文、批注、标签三区高度。
+* **分任务实现摘要**：
+  * **Task 1 — 来源标题只读与保存链路收口（`a867eb3`）**：
+    * 将 `QuickNoteDraft.sourceTitle` 改为不可变 `let`（移除 `originalSourceTitle` 与 `FocusField.sourceTitle`），`sourceTitleSection` 改为单行尾部截断只读展示（`SageColors.surfaceContainerLow` + `1pt` `SageColors.outlineVariant` 边框），`onSave` 回调收口为 `(note, tags, mode)`；
+    * 在 `Sources/QuietslipUI/AppState.swift` 移除 `saveQuickNote` 的 `renameSource` 分支并在 `commitPendingQuickNote` 中固定传递 `didEditSourceTitle: false`（保持 `CaptureCoordinator.commitPendingCapture` 公共接口不变）；同步更新 5 个测试文件并新增无输入框、140 字符长标题不撑宽以及保存不触发 `renameSource` 的回归测试。
+  * **Task 2 — 560pt 尺寸对齐、只读原文滚动框、标签标题与 5:3:2 比例布局（`f6c93d0`）**：
+    * 将 `QuickNotePanelController.panelWidth` 调整为 `560pt` 并对齐 `QuickEditPanelController.clampedPanelFrame` 边距钳制策略（移除旧版 `420–580pt` 硬限与 `QuickNoteHeightReporterLayout` / `QuickNoteHeightTracker` 动态改高循环）；
+    * 移除 `isQuoteExpanded` 及「展开全文 / 收起」切换按钮，将「原文」`SageSectionHeader` 移到容器外上方，内部采用 `ScrollView(.vertical, showsIndicators: true)` 展示保留段落换行的完整只读原文（`SageColors.surfaceContainerLow` 浅灰底与来源标题一致，区别于白底 `SageColors.surfaceContainerLowest` 可编辑批注框，并保留 `SageTextStyle.quoteMd.cjkTopOverflowInset` 中文首行防裁切）；
+    * 在 `tagsSection` 顶部添加 `SageSectionHeader(L10n.Inspector.tagsTitle)` 并包裹内部垂直 `ScrollView`，通过 `QuickNoteProportionalSectionsLayout`（基线总高 `400pt` → `200 : 120 : 80`，小屏钳制时等比缩放）保证常规屏与 `460pt` 小屏下原文 / 批注 / 标签严格保持 `5 : 3 : 2` 高度比例；更新并扩充 `FloatingPanelsRedesignTests.swift` 与 `CJKQuoteTopClippingTests.swift`。
+  * **Task 3 — 清理废弃快捷批注文案键与本地化测试（`97c5454`）**：
+    * 移除不再使用的 `L10n.QuickNote.sourceTitlePlaceholder`、`quoteShowFull`、`quoteCollapse` 及三语 `Localizable.strings` 对应键（`quick_note.source_title_placeholder`、`quick_note.quote.show_full`、`quick_note.quote.collapse`），并在 `AppLocalizationTests.swift` 新增三语缺失回归测试 `removedQuickNoteLegacyKeysAreAbsentFromAllTables`。
+* **审查与验证状态**：
+  * 按项目严格串行规范在独立 worktree（`.worktrees/quick-note-layout-redesign`，分支 `feat/quick-note-layout-redesign`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `Approved`），并通过独立高能力模型全分支端到端最终审查（`Ready to merge: Yes`，0 Critical / 0 Important），无冲突合入 `main`（`28f7b14`）并清理临时 worktree 与分支。
+  * `main` 主目录合入后复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**430 / 430 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 247、`AppLocalizationTests` 27），覆盖全部 48 个测试套件。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
