@@ -396,14 +396,6 @@ struct AppLocalizationTests {
         #expect(L10n.Toast.noticeReveal(language: .zhHans) == "查看")
         #expect(L10n.Toast.noticeReveal(language: .zhHant) == "檢視")
 
-        #expect(L10n.QuickNote.quoteShowFull(language: .en) == "Show full")
-        #expect(L10n.QuickNote.quoteShowFull(language: .zhHans) == "展开全文")
-        #expect(L10n.QuickNote.quoteShowFull(language: .zhHant) == "展開全文")
-
-        #expect(L10n.QuickNote.quoteCollapse(language: .en) == "Collapse")
-        #expect(L10n.QuickNote.quoteCollapse(language: .zhHans) == "收起")
-        #expect(L10n.QuickNote.quoteCollapse(language: .zhHant) == "收起")
-
         #expect(L10n.QuickNote.sourceTitleLabel(language: .en) == "Source Title")
         #expect(L10n.QuickNote.sourceTitleLabel(language: .zhHans) == "来源标题")
         #expect(L10n.QuickNote.sourceTitleLabel(language: .zhHant) == "來源標題")
@@ -844,6 +836,28 @@ struct AppLocalizationTests {
                 table["onboarding.subtitle"] == nil,
                 "Removed key 'onboarding.subtitle' should not exist in \(language.rawValue).lproj/Localizable.strings"
             )
+        }
+    }
+
+    @Test("Removed quick-note expand and source-title placeholder keys do not exist in any localization table")
+    func removedQuickNoteLegacyKeysAreAbsentFromAllTables() throws {
+        let removedKeys = [
+            "quick_note.source_title_placeholder",
+            "quick_note.quote.show_full",
+            "quick_note.quote.collapse"
+        ]
+
+        for language in ResolvedLanguage.allCases {
+            let table = try #require(
+                AppLocalization.stringsTable(for: language),
+                "Missing Localizable.strings for \(language.rawValue)"
+            )
+            for key in removedKeys {
+                #expect(
+                    table[key] == nil,
+                    "Removed key '\(key)' should not exist in \(language.rawValue).lproj/Localizable.strings"
+                )
+            }
         }
     }
 

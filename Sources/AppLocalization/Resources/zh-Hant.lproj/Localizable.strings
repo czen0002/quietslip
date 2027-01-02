@@ -257,9 +257,6 @@
 /* 快速批註浮窗 */
 "quick_note.window_title" = "快速批註";
 "quick_note.section.source_title" = "來源標題";
-"quick_note.source_title_placeholder" = "來源標題";
-"quick_note.quote.show_full" = "展開全文";
-"quick_note.quote.collapse" = "收起";
 "quick_note.note_placeholder" = "輸入批註…";
 "quick_note.tags_placeholder" = "新增標籤…";
 "quick_note.action.save_and_view" = "儲存並檢視";

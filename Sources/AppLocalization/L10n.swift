@@ -1040,18 +1040,6 @@ public enum L10n {
             AppLocalization.string("quick_note.section.source_title", language: language)
         }
 
-        public static func sourceTitlePlaceholder(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_note.source_title_placeholder", language: language)
-        }
-
-        public static func quoteShowFull(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_note.quote.show_full", language: language)
-        }
-
-        public static func quoteCollapse(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_note.quote.collapse", language: language)
-        }
-
         public static func notePlaceholder(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("quick_note.note_placeholder", language: language)
         }
