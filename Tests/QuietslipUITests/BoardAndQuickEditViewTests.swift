@@ -320,7 +320,7 @@ struct BoardAndQuickEditViewTests {
 
     // MARK: - QuickEditHighlightSheet
 
-    @Test("QuickEditHighlightSheet renders 560pt modal with localized header, optional note badge, suggestions, and Save Changes across all languages")
+    @Test("QuickEditHighlightSheet renders 560pt modal with localized header, read-only source title, note cleanup, suggestions, and Save Changes across all languages")
     func quickEditHighlightSheetRendersLocalizedCopyAnd560WidthAcrossLanguages() {
         let (detail, availableTags) = makeSampleDetailAndTags()
 
@@ -355,12 +355,15 @@ struct BoardAndQuickEditViewTests {
 
             let rendered = collectSwiftUITextStrings(for: sheet, language: lang)
             #expect(rendered.contains(L10n.QuickEdit.title(language: lang)))
+            #expect(rendered.contains(L10n.QuickNote.sourceTitleLabel(language: lang)))
             #expect(rendered.contains(detail.source.title))
             #expect(rendered.contains(L10n.Inspector.quoteTitle(language: lang)))
             #expect(rendered.contains(L10n.Inspector.noteTitle(language: lang)))
-            #expect(rendered.contains(L10n.QuickEdit.noteOptional(language: lang)))
             #expect(rendered.contains(L10n.Inspector.tagsTitle(language: lang)))
             #expect(rendered.contains(L10n.QuickEdit.tagsSuggestedLabel(language: lang)))
+            #expect(!rendered.contains("Optional"))
+            #expect(!rendered.contains("可选"))
+            #expect(!rendered.contains("選填"))
             #expect(!rendered.contains(where: { $0.contains("Esc") || $0.contains("⌘↩") }))
             #expect(rendered.contains(L10n.App.cancel(language: lang)))
             #expect(rendered.contains(L10n.QuickEdit.saveChanges(language: lang)))
@@ -376,6 +379,17 @@ struct BoardAndQuickEditViewTests {
                 },
                 "Expected QuickEditHighlightSheet header not to render a formatted timestamp in \(lang.rawValue)"
             )
+
+            let headerStrings = collectSwiftUITextStrings(for: sheet.headerSection, language: lang)
+            #expect(headerStrings.contains(L10n.QuickEdit.title(language: lang)))
+            #expect(
+                !headerStrings.contains(detail.source.title),
+                "Expected QuickEditHighlightSheet.headerSection not to render source title in \(lang.rawValue)"
+            )
+
+            let sourceTitleStrings = collectSwiftUITextStrings(for: sheet.sourceTitleSection, language: lang)
+            #expect(sourceTitleStrings.contains(L10n.QuickNote.sourceTitleLabel(language: lang)))
+            #expect(sourceTitleStrings.contains(detail.source.title))
         }
     }
 
@@ -441,6 +455,14 @@ struct BoardAndQuickEditViewTests {
                 #expect(
                     cancelFrame.maxX < saveFrame.minX,
                     "Expected Cancel button to be to the left of Save Changes in \(lang.rawValue)"
+                )
+                #expect(
+                    cancelFrame.midX < contentBounds.midX,
+                    "Expected Cancel button \(cancelFrame) to sit in leading half (< \(contentBounds.midX)) in \(lang.rawValue)"
+                )
+                #expect(
+                    saveFrame.midX > contentBounds.midX,
+                    "Expected Save Changes button \(saveFrame) to sit in trailing half (> \(contentBounds.midX)) in \(lang.rawValue)"
                 )
 
                 #expect(window.isVisible == true)
@@ -668,6 +690,226 @@ struct BoardAndQuickEditViewTests {
         #expect(saveCallCount == 0)
     }
 
+    @Test("QuickEdit sections maintain strict 5:3:2 vertical ratio with read-only Source Title and editable Quote across standard and compact screens")
+    func quickEditSectionsMaintainStrictFiveThreeTwoRatioAndReadOnlySourceTitleAcrossScreens() throws {
+        _ = NSApplication.shared
+
+        let baseOrigin = NSScreen.main?.visibleFrame.origin ?? NSPoint(x: 100, y: 100)
+        let standardScreen = NSRect(origin: baseOrigin, size: NSSize(width: 1440, height: 900))
+        let compactScreen = NSRect(
+            x: baseOrigin.x + 40,
+            y: baseOrigin.y + 40,
+            width: 800,
+            height: 460
+        )
+
+        let (shortDetail, shortTags) = makeQuickEditFixture(heavy: false)
+        let (heavyDetail, heavyTags) = makeQuickEditFixture(heavy: true)
+
+        // 1. Live QuickEditPanel sizes on standard screen for short vs heavy content
+        let shortStandardSize: NSSize
+        do {
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in standardScreen }
+            controller.present(
+                for: shortDetail,
+                availableTags: shortTags,
+                shortcutStore: AppShortcutStore.makeEphemeralDefault(),
+                language: .en,
+                parentWindow: nil,
+                onSave: { _, _, _ in },
+                onDismiss: {}
+            )
+            let panel = try #require(controller.currentPanel)
+            renderWindow(panel)
+            #expect(panel.frame.width == QuickEditPanelController.panelWidth)
+            #expect(standardScreen.contains(panel.frame))
+            shortStandardSize = panel.frame.size
+        }
+
+        let heavyStandardSize: NSSize
+        do {
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in standardScreen }
+            controller.present(
+                for: heavyDetail,
+                availableTags: heavyTags,
+                shortcutStore: AppShortcutStore.makeEphemeralDefault(),
+                language: .en,
+                parentWindow: nil,
+                onSave: { _, _, _ in },
+                onDismiss: {}
+            )
+            let panel = try #require(controller.currentPanel)
+            renderWindow(panel)
+            #expect(panel.frame.width == QuickEditPanelController.panelWidth)
+            #expect(standardScreen.contains(panel.frame))
+            heavyStandardSize = panel.frame.size
+        }
+
+        #expect(
+            abs(shortStandardSize.height - heavyStandardSize.height) <= 1,
+            "Expected standard-screen QuickEdit height to stay consistent between short (\(shortStandardSize.height)pt) and heavy (\(heavyStandardSize.height)pt) content"
+        )
+
+        // 2. Live QuickEditPanel sizes on compact 460pt screen
+        let shortCompactSize: NSSize
+        do {
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in compactScreen }
+            controller.present(
+                for: shortDetail,
+                availableTags: shortTags,
+                shortcutStore: AppShortcutStore.makeEphemeralDefault(),
+                language: .en,
+                parentWindow: nil,
+                onSave: { _, _, _ in },
+                onDismiss: {}
+            )
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            #expect(panel.frame.width == QuickEditPanelController.panelWidth)
+            #expect(compactScreen.contains(panel.frame))
+            #expect(hostedNonScrollHeaderActionProxies(in: panel).isEmpty)
+            let footerProxies = hostedNonScrollFooterActionProxies(in: panel)
+            #expect(footerProxies.count == 2)
+            for proxy in footerProxies {
+                #expect(contentView.bounds.contains(proxy.convert(proxy.bounds, to: nil)))
+            }
+            shortCompactSize = panel.frame.size
+        }
+
+        let heavyCompactSize: NSSize
+        do {
+            let controller = QuickEditPanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in compactScreen }
+            controller.present(
+                for: heavyDetail,
+                availableTags: heavyTags,
+                shortcutStore: AppShortcutStore.makeEphemeralDefault(),
+                language: .en,
+                parentWindow: nil,
+                onSave: { _, _, _ in },
+                onDismiss: {}
+            )
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            #expect(panel.frame.width == QuickEditPanelController.panelWidth)
+            #expect(compactScreen.contains(panel.frame))
+            #expect(hostedNonScrollHeaderActionProxies(in: panel).isEmpty)
+            let footerProxies = hostedNonScrollFooterActionProxies(in: panel)
+            #expect(footerProxies.count == 2)
+            for proxy in footerProxies {
+                #expect(contentView.bounds.contains(proxy.convert(proxy.bounds, to: nil)))
+            }
+            heavyCompactSize = panel.frame.size
+        }
+
+        // 3. Strict 5:3:2 ratio and vertical order across all 4 live sizes
+        let cases: [(label: String, detail: HighlightDetail, tags: [CoreModel.Tag], size: NSSize)] = [
+            ("standard-short", shortDetail, shortTags, shortStandardSize),
+            ("standard-heavy", heavyDetail, heavyTags, heavyStandardSize),
+            ("compact-short", shortDetail, shortTags, shortCompactSize),
+            ("compact-heavy", heavyDetail, heavyTags, heavyCompactSize),
+        ]
+
+        for testCase in cases {
+            let capturedFrames = captureQuickEditRegionFrames(
+                detail: testCase.detail,
+                availableTags: testCase.tags,
+                size: testCase.size
+            )
+            let quoteFrame = try #require(
+                capturedFrames[.quoteSection],
+                "Missing quoteSection frame for \(testCase.label)"
+            )
+            let noteFrame = try #require(
+                capturedFrames[.noteSection],
+                "Missing noteSection frame for \(testCase.label)"
+            )
+            let tagsFrame = try #require(
+                capturedFrames[.tagsSection],
+                "Missing tagsSection frame for \(testCase.label)"
+            )
+
+            #expect(quoteFrame.height > 0, "Expected quoteFrame.height > 0 for \(testCase.label)")
+            #expect(noteFrame.height > 0, "Expected noteFrame.height > 0 for \(testCase.label)")
+            #expect(tagsFrame.height > 0, "Expected tagsFrame.height > 0 for \(testCase.label)")
+
+            let total = quoteFrame.height + noteFrame.height + tagsFrame.height
+            #expect(
+                abs(quoteFrame.height / total - 0.5) <= 0.015,
+                "Expected Quote ratio ~0.5 for \(testCase.label), got \(quoteFrame.height / total) (\(quoteFrame.height)/\(total))"
+            )
+            #expect(
+                abs(noteFrame.height / total - 0.3) <= 0.015,
+                "Expected Note ratio ~0.3 for \(testCase.label), got \(noteFrame.height / total) (\(noteFrame.height)/\(total))"
+            )
+            #expect(
+                abs(tagsFrame.height / total - 0.2) <= 0.015,
+                "Expected Tags ratio ~0.2 for \(testCase.label), got \(tagsFrame.height / total) (\(tagsFrame.height)/\(total))"
+            )
+            #expect(
+                quoteFrame.maxY <= noteFrame.minY + 0.5,
+                "Expected Quote above Note for \(testCase.label): quote.maxY=\(quoteFrame.maxY), note.minY=\(noteFrame.minY)"
+            )
+            #expect(
+                noteFrame.maxY <= tagsFrame.minY + 0.5,
+                "Expected Note above Tags for \(testCase.label): note.maxY=\(noteFrame.maxY), tags.minY=\(tagsFrame.minY)"
+            )
+        }
+
+        // 4. Surface & editability hierarchy on hosted QuickEditHighlightSheet
+        let sheet = QuickEditHighlightSheet(
+            detail: heavyDetail,
+            availableTags: heavyTags
+        ) { _, _, _ in }
+
+        let sourceColors = collectSwiftUIColors(for: sheet.sourceTitleSection, language: .en)
+        let quoteColors = collectSwiftUIColors(for: sheet.quoteSection, language: .en)
+        let noteColors = collectSwiftUIColors(for: sheet.noteSection, language: .en)
+
+        #expect(sourceColors.contains(SageColors.surfaceContainerLow))
+        #expect(!sourceColors.contains(SageColors.surfaceContainerLowest))
+        #expect(quoteColors.contains(SageColors.surfaceContainerLowest))
+        #expect(noteColors.contains(SageColors.surfaceContainerLowest))
+
+        let hostedWindow = makeHostedWindow(
+            rootView: sheet.environment(\.appLanguage, .en),
+            size: heavyStandardSize
+        )
+        defer { hostedWindow.close() }
+
+        let hostedContent = try #require(hostedWindow.contentView)
+        let editableTextViews = descendants(of: hostedContent, matching: NSTextView.self)
+            .filter(\.isEditable)
+        #expect(
+            editableTextViews.count == 2,
+            "Expected 2 editable NSTextViews (Quote and Note), found \(editableTextViews.count)"
+        )
+        #expect(editableTextViews.contains(where: { $0.string == heavyDetail.highlight.quote }))
+        #expect(editableTextViews.contains(where: { $0.string == heavyDetail.highlight.note }))
+
+        let editableTextFields = descendants(of: hostedContent, matching: NSTextField.self)
+            .filter(\.isEditable)
+        #expect(
+            editableTextFields.count == 1,
+            "Expected 1 editable NSTextField (inline capsule tag input), found \(editableTextFields.count)"
+        )
+        #expect(
+            editableTextFields.allSatisfy { $0.stringValue != heavyDetail.source.title },
+            "Source Title must be strictly read-only and never rendered in an editable NSTextField"
+        )
+    }
+
     // MARK: - Fixtures
 
     private func makeSampleDetailAndTags() -> (HighlightDetail, [CoreModel.Tag]) {
@@ -702,6 +944,63 @@ struct BoardAndQuickEditViewTests {
             tags: [workflowTag]
         )
         return (detail, [workflowTag, typographyTag, zettelkastenTag])
+    }
+
+    private func makeQuickEditFixture(heavy: Bool) -> (HighlightDetail, [CoreModel.Tag]) {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let title = heavy
+            ? (String(repeating: "QuietMarginsSourceTitle-", count: 5) + "01234567890123456789")
+            : "Tools for Thought & Quiet Margins"
+        let source = Source(
+            id: UUID(),
+            kind: .web,
+            canonicalKey: "web:https://example.com/quick-edit-fixture",
+            title: title,
+            url: "https://example.com/quick-edit-fixture",
+            filePath: nil,
+            appName: "Safari",
+            appBundleID: "com.apple.Safari",
+            createdAt: now,
+            updatedAt: now
+        )
+        let quoteText = heavy
+            ? Array(
+                repeating: "Good tools disappear into the rhythm of thought; they preserve the spark of a passage without demanding your attention or polluting your clipboard across deep archival sessions.",
+                count: 6
+            ).joined(separator: "\n\n")
+            : "Good tools disappear into the rhythm of thought."
+        let highlight = Highlight(
+            id: UUID(),
+            sourceID: source.id,
+            quote: quoteText,
+            note: "Silent by default, reviewable later.",
+            createdAt: now,
+            updatedAt: now
+        )
+        let selectedTags = [
+            CoreModel.Tag(id: UUID(), name: "workflow", normalizedName: "workflow"),
+            CoreModel.Tag(id: UUID(), name: "calm-ui", normalizedName: "calm-ui"),
+            CoreModel.Tag(id: UUID(), name: "archival-design", normalizedName: "archival-design"),
+            CoreModel.Tag(id: UUID(), name: "typography", normalizedName: "typography"),
+            CoreModel.Tag(id: UUID(), name: "reading-notes", normalizedName: "reading-notes"),
+            CoreModel.Tag(id: UUID(), name: "local-first", normalizedName: "local-first"),
+        ]
+        let suggestedTags = [
+            CoreModel.Tag(id: UUID(), name: "zettelkasten", normalizedName: "zettelkasten"),
+            CoreModel.Tag(id: UUID(), name: "research", normalizedName: "research"),
+            CoreModel.Tag(id: UUID(), name: "marginalia", normalizedName: "marginalia"),
+            CoreModel.Tag(id: UUID(), name: "swiftui", normalizedName: "swiftui"),
+            CoreModel.Tag(id: UUID(), name: "macos-native", normalizedName: "macos-native"),
+            CoreModel.Tag(id: UUID(), name: "evergreen", normalizedName: "evergreen"),
+        ]
+        let activeSelected = heavy ? selectedTags : Array(selectedTags.prefix(1))
+        let activeAvailable = heavy
+            ? (selectedTags + suggestedTags)
+            : (activeSelected + Array(suggestedTags.prefix(2)))
+        return (
+            HighlightDetail(highlight: highlight, source: source, tags: activeSelected),
+            activeAvailable
+        )
     }
 
     // MARK: - Hosting & Inspection Helpers
@@ -757,6 +1056,115 @@ struct BoardAndQuickEditViewTests {
                 && view.bounds.width > 0
                 && view.bounds.height > 0
         }
+    }
+
+    private func isInsideScrollView(_ view: NSView) -> Bool {
+        var cursor = view.superview
+        while let current = cursor {
+            if current is NSScrollView {
+                return true
+            }
+            cursor = current.superview
+        }
+        return false
+    }
+
+    private func hostedNonScrollHeaderActionProxies(in window: NSWindow) -> [NSView] {
+        guard let contentView = window.contentView else { return [] }
+        let headerBottom = contentView.bounds.maxY - 60
+        return hostedActionProxies(in: window).filter { view in
+            guard !isInsideScrollView(view) else { return false }
+            return view.convert(view.bounds, to: nil).maxY > headerBottom
+        }
+    }
+
+    private func hostedNonScrollFooterActionProxies(in window: NSWindow) -> [NSView] {
+        hostedActionProxies(in: window)
+            .filter { !isInsideScrollView($0) && $0.convert($0.bounds, to: nil).minY < 64 }
+            .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    private func captureQuickEditRegionFrames(
+        detail: HighlightDetail,
+        availableTags: [CoreModel.Tag],
+        size: NSSize
+    ) -> [QuickEditLayoutRegionID: CGRect] {
+        final class FrameBox {
+            var frames: [QuickEditLayoutRegionID: CGRect] = [:]
+        }
+
+        let box = FrameBox()
+        let rootView = QuickEditHighlightSheet(
+            detail: detail,
+            availableTags: availableTags
+        ) { _, _, _ in }
+        .onPreferenceChange(QuickEditLayoutRegionFramesKey.self) { frames in
+            box.frames = frames
+        }
+        .environment(\.appLanguage, .en)
+
+        let window = makeHostedWindow(rootView: rootView, size: size)
+        defer { window.close() }
+        renderWindow(window)
+        return box.frames
+    }
+
+    private func collectSwiftUIColors<V: View>(
+        for view: @autoclosure () -> V,
+        language: ResolvedLanguage
+    ) -> [Color] {
+        AppLocalization.withLanguage(language) {
+            var colors: [Color] = []
+            walkSwiftUIColors(view(), depth: 0, into: &colors)
+            return colors
+        }
+    }
+
+    private func walkSwiftUIColors(_ value: Any, depth: Int, into result: inout [Color]) {
+        guard depth < 120 else { return }
+
+        if let color = value as? Color {
+            result.append(color)
+            return
+        }
+
+        if value is LibraryViewModel
+            || value is AppShortcutStore
+            || value is QuickEditSaveShortcutMonitor
+            || value is QuickEditSaveShortcutMonitorNSView
+            || value is Image {
+            return
+        }
+
+        if let view = value as? any View {
+            if expandCompositeViewForColors(view, depth: depth, into: &result) {
+                return
+            }
+        }
+
+        for child in Mirror(reflecting: value).children {
+            if child.label == "action"
+                || child.label == "onSave"
+                || child.label == "onSaveIfEnabled"
+                || child.label == "onDismiss"
+                || child.label == "onRemove"
+                || child.label == "onTap" {
+                continue
+            }
+            walkSwiftUIColors(child.value, depth: depth + 1, into: &result)
+        }
+    }
+
+    private func expandCompositeViewForColors<V: View>(
+        _ view: V,
+        depth: Int,
+        into result: inout [Color]
+    ) -> Bool {
+        guard V.Body.self != Never.self else { return false }
+        let typeName = String(reflecting: V.self)
+        guard typeName.hasPrefix("QuietslipUI.") else { return false }
+        walkSwiftUIColors(view.body, depth: depth + 1, into: &result)
+        return true
     }
 
     private func hostedBottomRightActionProxy(in window: NSWindow) -> NSView? {
