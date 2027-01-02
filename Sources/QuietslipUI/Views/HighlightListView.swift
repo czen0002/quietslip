@@ -54,6 +54,17 @@ internal struct HighlightListCardFramesKey: PreferenceKey {
     }
 }
 
+private struct ReportHighlightListCardFramesKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+internal extension EnvironmentValues {
+    var reportHighlightListCardFrames: Bool {
+        get { self[ReportHighlightListCardFramesKey.self] }
+        set { self[ReportHighlightListCardFramesKey.self] = newValue }
+    }
+}
+
 extension View {
     func reportWorkspacePaneHeaderFrame(_ id: WorkspacePaneHeaderID) -> some View {
         background(
@@ -66,15 +77,20 @@ extension View {
         )
     }
 
-    func reportHighlightListCardFrame(_ id: UUID) -> some View {
-        background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: HighlightListCardFramesKey.self,
-                    value: [id: proxy.frame(in: .global)]
-                )
-            }
-        )
+    @ViewBuilder
+    func reportHighlightListCardFrame(_ id: UUID, enabled: Bool) -> some View {
+        if enabled {
+            background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: HighlightListCardFramesKey.self,
+                        value: [id: proxy.frame(in: .global)]
+                    )
+                }
+            )
+        } else {
+            self
+        }
     }
 }
 
@@ -91,7 +107,37 @@ internal enum HighlightListNavigationDirection: Equatable, Sendable {
     case down
 }
 
+internal enum HighlightListKeyAction: Equatable, Sendable {
+    case navigate(direction: HighlightListNavigationDirection, isShiftPressed: Bool)
+    case selectAll
+}
+
 internal enum HighlightListInteractionResolver {
+    static func resolveKeyPress(
+        key: KeyEquivalent,
+        characters: String,
+        modifiers: EventModifiers,
+        phase: KeyPress.Phases
+    ) -> HighlightListKeyAction? {
+        let disallowedArrowModifiers: EventModifiers = [.command, .option, .control]
+
+        if key == .upArrow || key == .downArrow {
+            guard phase == .down || phase == .repeat,
+                  modifiers.intersection(disallowedArrowModifiers).isEmpty else {
+                return nil
+            }
+            let direction: HighlightListNavigationDirection = (key == .upArrow) ? .up : .down
+            return .navigate(direction: direction, isShiftPressed: modifiers.contains(.shift))
+        }
+
+        if phase == .down,
+           modifiers == .command,
+           characters.lowercased() == "a" {
+            return .selectAll
+        }
+
+        return nil
+    }
     static func nextSelection(
         current: Set<UUID>,
         clickedID: UUID,
@@ -307,6 +353,7 @@ public struct HighlightListView: View {
     @ObservedObject private var shortcutStore: AppShortcutStore
     @Environment(\.undoManager) private var undoManager
     @Environment(\.appLanguage) private var language
+    @Environment(\.reportHighlightListCardFrames) private var reportCardFrames
 
     @State private var pendingDeleteIDs: Set<UUID> = []
     @State private var isConfirmingDelete: Bool = false
@@ -412,9 +459,7 @@ public struct HighlightListView: View {
     }
 
     private var streamListView: some View {
-        let orderedHighlightIDs = vm.highlights.map(\.id)
-
-        return ScrollViewReader { scrollProxy in
+        ScrollViewReader { scrollProxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(vm.highlights) { detail in
@@ -424,16 +469,16 @@ public struct HighlightListView: View {
                             isSelected: isSelected
                         )
                         .id(detail.id)
-                        .reportHighlightListCardFrame(detail.id)
+                        .reportHighlightListCardFrame(detail.id, enabled: reportCardFrames)
                         .onTapGesture {
                             isListFocused = true
-                            handleCardClick(detail.id, orderedHighlightIDs: orderedHighlightIDs)
+                            handleCardClick(detail.id)
                         }
                         .contextMenu {
                             let targetIDs = HighlightListInteractionResolver.contextMenuTargetIDs(
                                 forClickedID: detail.id,
                                 selectedIDs: vm.selectedHighlightIDs,
-                                orderedIDs: orderedHighlightIDs
+                                orderedIDs: vm.highlights.map(\.id)
                             )
                             highlightContextMenu(for: targetIDs)
                         }
@@ -447,14 +492,12 @@ public struct HighlightListView: View {
             .focusable()
             .focused($isListFocused)
             .focusEffectDisabled()
-            .onKeyPress(phases: .down) { keyPress in
-                handleKeyPress(keyPress, orderedHighlightIDs: orderedHighlightIDs, scrollProxy: scrollProxy)
+            .onKeyPress(phases: [.down, .repeat]) { keyPress in
+                handleKeyPress(keyPress, scrollProxy: scrollProxy)
             }
             .background {
-                if isListFocused && !orderedHighlightIDs.isEmpty {
-                    Button(action: {
-                        handleSelectAll(orderedHighlightIDs: orderedHighlightIDs)
-                    }) {
+                if isListFocused && !vm.highlights.isEmpty {
+                    Button(action: handleSelectAll) {
                         EmptyView()
                     }
                     .keyboardShortcut("a", modifiers: .command)
@@ -464,7 +507,7 @@ public struct HighlightListView: View {
                 }
             }
             .onAppear {
-                syncAnchorAndFocus(orderedHighlightIDs: orderedHighlightIDs)
+                syncAnchorAndFocus(orderedHighlightIDs: vm.highlights.map(\.id))
                 handlePendingScrollIfNeeded(using: scrollProxy)
             }
             .onChange(of: vm.scrollRequest) { _, _ in
@@ -473,7 +516,7 @@ public struct HighlightListView: View {
             .onChange(of: vm.selectedHighlightIDs) { _, _ in
                 syncAnchorAndFocus(orderedHighlightIDs: vm.highlights.map(\.id))
             }
-            .onChange(of: orderedHighlightIDs) { _, newIDs in
+            .onChange(of: vm.highlights.map(\.id)) { _, newIDs in
                 syncAnchorAndFocus(orderedHighlightIDs: newIDs)
             }
         }
@@ -508,11 +551,11 @@ public struct HighlightListView: View {
         }
     }
 
-    private func handleCardClick(_ highlightID: UUID, orderedHighlightIDs: [UUID]) {
+    private func handleCardClick(_ highlightID: UUID) {
         let result = HighlightListInteractionResolver.nextSelection(
             current: vm.selectedHighlightIDs,
             clickedID: highlightID,
-            orderedIDs: orderedHighlightIDs,
+            orderedIDs: vm.highlights.map(\.id),
             modifiers: NSEvent.modifierFlags,
             anchorID: anchorHighlightID
         )
@@ -521,19 +564,28 @@ public struct HighlightListView: View {
 
     private func handleKeyPress(
         _ keyPress: KeyPress,
-        orderedHighlightIDs: [UUID],
         scrollProxy: ScrollViewProxy
     ) -> KeyPress.Result {
         guard isListFocused, !isTextInputFirstResponder else {
             return .ignored
         }
 
-        if keyPress.key == .upArrow {
+        guard let action = HighlightListInteractionResolver.resolveKeyPress(
+            key: keyPress.key,
+            characters: keyPress.characters,
+            modifiers: keyPress.modifiers,
+            phase: keyPress.phase
+        ) else {
+            return .ignored
+        }
+
+        switch action {
+        case .navigate(let direction, let isShiftPressed):
             let result = HighlightListInteractionResolver.nextSelectionForArrowKey(
-                direction: .up,
+                direction: direction,
                 current: vm.selectedHighlightIDs,
-                orderedIDs: orderedHighlightIDs,
-                isShiftPressed: keyPress.modifiers.contains(.shift),
+                orderedIDs: vm.highlights.map(\.id),
+                isShiftPressed: isShiftPressed,
                 anchorID: anchorHighlightID,
                 focusID: focusHighlightID
             )
@@ -542,35 +594,16 @@ public struct HighlightListView: View {
                 scrollProxy.scrollTo(focusID)
             }
             return .handled
-        }
 
-        if keyPress.key == .downArrow {
-            let result = HighlightListInteractionResolver.nextSelectionForArrowKey(
-                direction: .down,
-                current: vm.selectedHighlightIDs,
-                orderedIDs: orderedHighlightIDs,
-                isShiftPressed: keyPress.modifiers.contains(.shift),
-                anchorID: anchorHighlightID,
-                focusID: focusHighlightID
-            )
-            applySelectionResult(result)
-            if let focusID = result.focusID {
-                scrollProxy.scrollTo(focusID)
-            }
+        case .selectAll:
+            handleSelectAll()
             return .handled
         }
-
-        if keyPress.modifiers == .command && keyPress.characters.lowercased() == "a" {
-            handleSelectAll(orderedHighlightIDs: orderedHighlightIDs)
-            return .handled
-        }
-
-        return .ignored
     }
 
-    private func handleSelectAll(orderedHighlightIDs: [UUID]) {
+    private func handleSelectAll() {
         guard isListFocused, !isTextInputFirstResponder else { return }
-        let result = HighlightListInteractionResolver.selectAll(orderedIDs: orderedHighlightIDs)
+        let result = HighlightListInteractionResolver.selectAll(orderedIDs: vm.highlights.map(\.id))
         applySelectionResult(result)
     }
 
@@ -859,6 +892,7 @@ internal struct HighlightListCardView: View {
         .background(shape.fill(cardBackgroundColor))
         .overlay(shape.strokeBorder(borderColor, lineWidth: borderWidth))
         .contentShape(shape)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(SageMotion.stateChange) {
                 isHovered = hovering

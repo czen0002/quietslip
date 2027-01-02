@@ -19,6 +19,7 @@ struct HighlightListRowHeightTests {
         let cardFramesBox = CardFramesBox()
         let window = await makeOffscreenWindow(
             rootView: MainWindowView(appState: appState)
+                .environment(\.reportHighlightListCardFrames, true)
                 .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
                     cardFramesBox.frames = frames
                 },
@@ -82,6 +83,7 @@ struct HighlightListRowHeightTests {
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
             )
+            .environment(\.reportHighlightListCardFrames, true)
             .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
                 cardFramesBox.frames = frames
             },
@@ -163,6 +165,7 @@ struct HighlightListRowHeightTests {
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
             )
+            .environment(\.reportHighlightListCardFrames, true)
             .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
                 cardFramesBox.frames = frames
             },
@@ -194,6 +197,27 @@ struct HighlightListRowHeightTests {
         )
         #expect(cardFrame.width > 120)
         #expect(cardFrame.height > 80)
+    }
+
+    @Test("Default production environment emits zero HighlightListCardFramesKey updates")
+    func defaultEnvironmentSkipsCardFramePreferenceReporting() async throws {
+        let (appState, _, _, cleanup) = try makeAppStateWithInitialHighlight()
+        defer { cleanup() }
+
+        let cardFramesBox = CardFramesBox()
+        let window = await makeOffscreenWindow(
+            rootView: MainWindowView(appState: appState)
+                .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
+                    cardFramesBox.frames = frames
+                },
+            size: NSSize(width: 1080, height: 700)
+        )
+        defer { window.close() }
+
+        #expect(
+            cardFramesBox.frames.isEmpty,
+            "Production default environment (reportHighlightListCardFrames == false) must not emit card frame preference updates"
+        )
     }
 
     // MARK: - Window & View Hierarchy Helpers

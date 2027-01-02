@@ -42,6 +42,7 @@ struct HighlightListSelectionStyleTests {
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
             )
+            .environment(\.reportHighlightListCardFrames, true)
             .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
                 cardFramesBox.frames = frames
             },
@@ -107,6 +108,7 @@ struct HighlightListSelectionStyleTests {
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
             )
+            .environment(\.reportHighlightListCardFrames, true)
             .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
                 cardFramesBox.frames = frames
             },
@@ -565,6 +567,131 @@ struct HighlightListSelectionStyleTests {
         )
     }
 
+    @Test("Key press resolver supports arrow repeat, ignores modified arrow shortcuts, and gates Cmd+A to key-down")
+    func keyPressResolverHandlesRepeatAndModifierGating() {
+        // Plain and Shift arrow keys are handled on both .down and .repeat
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .downArrow,
+                characters: "",
+                modifiers: [],
+                phase: .down
+            ) == .navigate(direction: .down, isShiftPressed: false)
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .downArrow,
+                characters: "",
+                modifiers: [],
+                phase: .repeat
+            ) == .navigate(direction: .down, isShiftPressed: false)
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .upArrow,
+                characters: "",
+                modifiers: .shift,
+                phase: .down
+            ) == .navigate(direction: .up, isShiftPressed: true)
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .upArrow,
+                characters: "",
+                modifiers: .shift,
+                phase: .repeat
+            ) == .navigate(direction: .up, isShiftPressed: true)
+        )
+
+        // Key-up is ignored
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .downArrow,
+                characters: "",
+                modifiers: [],
+                phase: .up
+            ) == nil
+        )
+
+        // Modified arrow shortcuts (Cmd / Option / Control, with or without Shift) are never swallowed
+        let disallowedArrowModifiers: [EventModifiers] = [
+            .command,
+            .option,
+            .control,
+            [.command, .shift],
+            [.option, .shift],
+            [.control, .shift]
+        ]
+        for mods in disallowedArrowModifiers {
+            #expect(
+                HighlightListInteractionResolver.resolveKeyPress(
+                    key: .upArrow,
+                    characters: "",
+                    modifiers: mods,
+                    phase: .down
+                ) == nil
+            )
+            #expect(
+                HighlightListInteractionResolver.resolveKeyPress(
+                    key: .downArrow,
+                    characters: "",
+                    modifiers: mods,
+                    phase: .repeat
+                ) == nil
+            )
+        }
+
+        // Cmd+A is gated to .down phase and exact .command modifier
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: KeyEquivalent("a"),
+                characters: "a",
+                modifiers: .command,
+                phase: .down
+            ) == .selectAll
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: KeyEquivalent("a"),
+                characters: "A",
+                modifiers: .command,
+                phase: .down
+            ) == .selectAll
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: KeyEquivalent("a"),
+                characters: "a",
+                modifiers: .command,
+                phase: .repeat
+            ) == nil
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: KeyEquivalent("a"),
+                characters: "a",
+                modifiers: [.command, .option],
+                phase: .down
+            ) == nil
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: KeyEquivalent("a"),
+                characters: "a",
+                modifiers: [.command, .control],
+                phase: .down
+            ) == nil
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: KeyEquivalent("a"),
+                characters: "a",
+                modifiers: [],
+                phase: .down
+            ) == nil
+        )
+    }
+
     // MARK: - Window, Rendering & Live Right-Click Helpers
 
     @MainActor
@@ -590,6 +717,7 @@ struct HighlightListSelectionStyleTests {
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
             )
+            .environment(\.reportHighlightListCardFrames, true)
             .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
                 cardFramesBox.frames = frames
             },
@@ -628,10 +756,14 @@ struct HighlightListSelectionStyleTests {
             expectedCardFillHex: expectedCardFillHex,
             context: "\(label) selected card 0"
         )
+        selectedMenu.update()
         let selectedActions = selectedMenu.items.filter { !$0.isSeparatorItem }
         let selectedHasDivider = selectedMenu.items.contains(where: { $0.isSeparatorItem })
         #expect(selectedActions.count == 3, "\(label) selected card 0: expected Merge, Copy Quote, and Delete Slip items")
         #expect(selectedHasDivider, "\(label) selected card 0: expected divider separator")
+        #expect(selectedActions[0].isEnabled == false, "\(label) selected card 0: Merge Selected must be disabled for single card")
+        #expect(selectedActions[1].isEnabled == true, "\(label) selected card 0: Copy Quote must be enabled")
+        #expect(selectedActions[2].isEnabled == true, "\(label) selected card 0: Delete Slip must be enabled")
         #expect(
             session.vm.selectedHighlightIDs == [card0ID],
             "\(label): right-clicking already-selected card must preserve selection"
@@ -645,8 +777,10 @@ struct HighlightListSelectionStyleTests {
             expectedCardFillHex: expectedCardFillHex,
             context: "\(label) unselected card 1"
         )
+        unselectedMenu.update()
         let unselectedActions = unselectedMenu.items.filter { !$0.isSeparatorItem }
         #expect(unselectedActions.count == 3, "\(label) unselected card 1: expected Merge, Copy Quote, and Delete Slip items")
+        #expect(unselectedActions[0].isEnabled == false, "\(label) unselected card 1: Merge Selected must be disabled for single unselected card")
         #expect(
             session.vm.selectedHighlightIDs == [card0ID],
             "\(label): right-clicking an unselected card must not mutate vm.selectedHighlightIDs"
@@ -662,10 +796,13 @@ struct HighlightListSelectionStyleTests {
             expectedCardFillHex: expectedCardFillHex,
             context: "\(label) multi-selected card 0"
         )
+        multiMenu.update()
         let multiActions = multiMenu.items.filter { !$0.isSeparatorItem }
         let multiHasDivider = multiMenu.items.contains(where: { $0.isSeparatorItem })
         #expect(multiActions.count == 2, "\(label) multi-selected card 0: expected Merge Selected and Delete Selected Slips items")
         #expect(multiHasDivider, "\(label) multi-selected card 0: expected divider separator")
+        #expect(multiActions[0].isEnabled == true, "\(label) multi-selected card 0: Merge Selected must be enabled for same-source multi-selection")
+        #expect(multiActions[1].isEnabled == true, "\(label) multi-selected card 0: Delete Selected Slips must be enabled")
         #expect(
             session.vm.selectedHighlightIDs == Set([card0ID, card1ID]),
             "\(label): right-clicking a multi-selected card must preserve multi-selection"
