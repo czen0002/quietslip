@@ -143,7 +143,7 @@ struct DynamicPanelShortcutsTests {
         var capturedModes: [QuickNoteSaveMode] = []
 
         // 3a. Custom quickSave (⌘S) triggers .saveOnly, legacy ⌘↩ does not
-        controller.present(for: detail, availableTags: tags) { _, _, _, mode in
+        controller.present(for: detail, availableTags: tags) { _, _, mode in
             capturedModes.append(mode)
         }
         let panelA = try #require(controller.currentPanel)
@@ -170,7 +170,7 @@ struct DynamicPanelShortcutsTests {
         #expect(controller.isPresented == false)
 
         // 3b. Custom quickSaveAndView (⌥⌘Return / ⌥⌘KeypadEnter) triggers .saveAndOpen, legacy ⇧⌘↩ does not
-        controller.present(for: detail, availableTags: tags) { _, _, _, mode in
+        controller.present(for: detail, availableTags: tags) { _, _, mode in
             capturedModes.append(mode)
         }
         let panelB = try #require(controller.currentPanel)
@@ -199,7 +199,7 @@ struct DynamicPanelShortcutsTests {
         store.set(nil, for: .quickSave)
         store.set(nil, for: .quickSaveAndView)
 
-        controller.present(for: detail, availableTags: tags) { _, _, _, mode in
+        controller.present(for: detail, availableTags: tags) { _, _, mode in
             capturedModes.append(mode)
         }
         let panelC = try #require(controller.currentPanel)
@@ -246,7 +246,7 @@ struct DynamicPanelShortcutsTests {
         var savedEvents: [(note: String, mode: QuickNoteSaveMode)] = []
 
         // 1. Focus Note NSTextView: regular typing passes through, IME Esc passes through, ⌥↩ saves without inserting newline
-        controller.present(for: detail, availableTags: tags) { _, note, _, mode in
+        controller.present(for: detail, availableTags: tags) { note, _, mode in
             savedEvents.append((note: note, mode: mode))
         }
         let panelA = try #require(controller.currentPanel)
@@ -312,7 +312,7 @@ struct DynamicPanelShortcutsTests {
         #expect(savedEvents.last?.note.contains("\n") == false)
 
         // 2. Non-Command ⌃S triggers .saveAndOpen via panel.sendEvent while Note editor is focused
-        controller.present(for: detail, availableTags: tags) { _, note, _, mode in
+        controller.present(for: detail, availableTags: tags) { note, _, mode in
             savedEvents.append((note: note, mode: mode))
         }
         let panelB = try #require(controller.currentPanel)
@@ -337,7 +337,7 @@ struct DynamicPanelShortcutsTests {
 
         // 3. Bare function key F5 triggers .saveOnly via panel.sendEvent while Note editor is focused
         store.set(ShortcutKeyCombo(key: .f5, modifiers: []), for: .quickSave)
-        controller.present(for: detail, availableTags: tags) { _, note, _, mode in
+        controller.present(for: detail, availableTags: tags) { note, _, mode in
             savedEvents.append((note: note, mode: mode))
         }
         let panelC = try #require(controller.currentPanel)
@@ -453,7 +453,7 @@ struct DynamicPanelShortcutsTests {
             // Live QuickNotePanel keeps .borderless + zero safeAreaInsets when shortcuts are cleared
             let quickNoteController = QuickNotePanelController(shortcutStore: store)
             defer { quickNoteController.dismiss() }
-            quickNoteController.present(for: detail, availableTags: availableTags) { _, _, _, _ in }
+            quickNoteController.present(for: detail, availableTags: availableTags) { _, _, _ in }
             let livePanel = try #require(quickNoteController.currentPanel)
             let liveContent = try #require(livePanel.contentView)
             renderWindow(livePanel)
@@ -526,7 +526,7 @@ struct DynamicPanelShortcutsTests {
 
             // QuickNote controller picks up live mutation in performKeyEquivalent
             var savedModes: [QuickNoteSaveMode] = []
-            appState.quickNoteController.present(for: detail, availableTags: tags) { _, _, _, mode in
+            appState.quickNoteController.present(for: detail, availableTags: tags) { _, _, mode in
                 savedModes.append(mode)
             }
             let panel1 = try #require(appState.quickNoteController.currentPanel)
@@ -552,7 +552,7 @@ struct DynamicPanelShortcutsTests {
             appState.shortcutStore.set(nil, for: .quickSave)
             appState.shortcutStore.set(nil, for: .quickSaveAndView)
 
-            appState.quickNoteController.present(for: detail, availableTags: tags) { _, _, _, mode in
+            appState.quickNoteController.present(for: detail, availableTags: tags) { _, _, mode in
                 savedModes.append(mode)
             }
             let panel2 = try #require(appState.quickNoteController.currentPanel)

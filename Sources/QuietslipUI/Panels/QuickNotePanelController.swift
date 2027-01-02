@@ -112,20 +112,18 @@ private final class QuickNotePanel: NSPanel {
 
 @MainActor
 internal final class QuickNoteDraft: ObservableObject {
-    @Published var sourceTitle: String
     @Published var note: String
     @Published var tagInput = ""
     @Published var selectedTags: [String]
     @Published var isQuoteExpanded = false
 
+    let sourceTitle: String
     let quote: String
     let sourceDisplayCategory: SourceDisplayCategory
-    let originalSourceTitle: String
     let availableTags: [Tag]
 
     init(detail: HighlightDetail, availableTags: [Tag]) {
         self.sourceTitle = detail.source.title
-        self.originalSourceTitle = detail.source.title
         self.note = detail.highlight.note
         self.selectedTags = detail.tags.map(\.name)
         self.quote = detail.highlight.quote
@@ -135,7 +133,6 @@ internal final class QuickNoteDraft: ObservableObject {
 
     init(payload: CapturedPayload, initialSourceTitle: String, availableTags: [Tag]) {
         self.sourceTitle = initialSourceTitle
-        self.originalSourceTitle = initialSourceTitle
         self.note = ""
         self.selectedTags = []
         self.quote = payload.quote
@@ -171,11 +168,9 @@ internal final class QuickNoteDraft: ObservableObject {
         selectedTags.removeAll { Tag.normalize($0)?.normalized == target }
     }
 
-    func finalizedPayload() -> (title: String, note: String, tags: [String]) {
+    func finalizedPayload() -> (note: String, tags: [String]) {
         commitPendingTagInput()
-        let trimmedTitle = sourceTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalTitle = trimmedTitle.isEmpty ? originalSourceTitle : trimmedTitle
-        return (title: finalTitle, note: note, tags: selectedTags)
+        return (note: note, tags: selectedTags)
     }
 }
 
@@ -246,7 +241,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     private let shortcutStore: AppShortcutStore
     private var panel: QuickNotePanel?
     private var draft: QuickNoteDraft?
-    private var onSaveHandler: ((_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void)?
+    private var onSaveHandler: ((_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void)?
     private var didFinish = false
     private var presentationToken = UUID()
 
@@ -264,7 +259,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     public func present(
         for detail: HighlightDetail,
         availableTags: [Tag],
-        onSave: @escaping (_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
+        onSave: @escaping (_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
     ) {
         let newDraft = QuickNoteDraft(detail: detail, availableTags: availableTags)
         presentDraft(newDraft, onSave: onSave)
@@ -274,7 +269,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         _ payload: CapturedPayload,
         initialSourceTitle: String,
         availableTags: [Tag],
-        onSave: @escaping (_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
+        onSave: @escaping (_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
     ) {
         let newDraft = QuickNoteDraft(
             payload: payload,
@@ -321,15 +316,11 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     }
 
     internal func updateDraft(
-        sourceTitle: String? = nil,
         note: String? = nil,
         selectedTags: [String]? = nil,
         tagInput: String? = nil
     ) {
         guard !didFinish, let draft else { return }
-        if let sourceTitle {
-            draft.sourceTitle = sourceTitle
-        }
         if let note {
             draft.note = note
         }
@@ -353,7 +344,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
 
     private func presentDraft(
         _ newDraft: QuickNoteDraft,
-        onSave: @escaping (_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
+        onSave: @escaping (_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
     ) {
         let token = UUID()
         presentationToken = token
@@ -462,7 +453,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         self.draft = nil
         panel?.orderOut(nil)
         panel?.contentView = nil
-        handler?(payload.title, payload.note, payload.tags, mode)
+        handler?(payload.note, payload.tags, mode)
     }
 
     private func ensurePanel() -> QuickNotePanel {
@@ -578,7 +569,6 @@ internal struct QuickNoteContentView: View {
     @State private var heightTracker = QuickNoteHeightTracker()
 
     private enum FocusField: Hashable {
-        case sourceTitle
         case note
         case tagInput
     }
@@ -730,7 +720,6 @@ internal struct QuickNoteContentView: View {
 
     private var sourceTitleSection: some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
-        let isFocused = focusedField == .sourceTitle
 
         return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
             SageSectionHeader(L10n.QuickNote.sourceTitleLabel(language: language))
@@ -738,29 +727,23 @@ internal struct QuickNoteContentView: View {
             HStack(spacing: SageSpacing.gutterSM) {
                 Image(systemName: draft.sourceDisplayCategory.symbolName)
                     .font(.system(size: 14))
-                    .foregroundStyle(isFocused ? SageColors.primary : SageColors.onSurfaceVariant)
+                    .foregroundStyle(SageColors.onSurfaceVariant)
 
-                TextField(
-                    L10n.QuickNote.sourceTitlePlaceholder(language: language),
-                    text: $draft.sourceTitle,
-                    prompt: Text(L10n.QuickNote.sourceTitlePlaceholder(language: language))
-                        .font(SageTypography.font(for: .bodyMd))
-                        .foregroundStyle(SageColors.onSurfaceVariant.opacity(0.75))
-                )
-                .textFieldStyle(.plain)
-                .sageText(.bodyMd, color: SageColors.onSurface)
-                .focused($focusedField, equals: .sourceTitle)
+                Text(draft.sourceTitle)
+                    .sageText(.bodyMd, color: SageColors.onSurface)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, SageSpacing.gutterMD)
             .padding(.vertical, SageSpacing.gutterSM)
-            .background(shape.fill(SageColors.surfaceContainerLowest))
+            .background(shape.fill(SageColors.surfaceContainerLow))
             .overlay(
                 shape.strokeBorder(
-                    isFocused ? SageColors.primary : SageColors.outlineVariant,
+                    SageColors.outlineVariant,
                     lineWidth: SageBorder.hairline
                 )
             )
-            .animation(SageMotion.stateChange, value: isFocused)
         }
     }
 

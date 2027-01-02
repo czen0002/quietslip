@@ -1,6 +1,8 @@
 import AppKit
+import AppLocalization
 import Foundation
 import os
+import SwiftUI
 import Testing
 @testable import CaptureCoordinator
 @testable import CaptureEngine
@@ -119,7 +121,6 @@ struct QuickNoteSaveAndViewTests {
         #expect(env.appState.quickNoteController.isPresented)
 
         env.appState.quickNoteController.updateDraft(
-            sourceTitle: "Edited Source Title",
             note: "Important insight",
             selectedTags: ["Swift"],
             tagInput: "macOS"
@@ -136,7 +137,7 @@ struct QuickNoteSaveAndViewTests {
         let saved = try #require(savedHighlights.first)
         #expect(saved.highlight.quote == "Save and view quote")
         #expect(saved.highlight.note == "Important insight")
-        #expect(saved.source.title == "Edited Source Title")
+        #expect(saved.source.title == "Original Article")
         #expect(Set(saved.tags.map(\.name)) == Set(["Swift", "macOS"]))
         #expect(env.appState.pendingHighlightFocus?.highlightID == saved.id)
         #expect(openCount == 1)
@@ -184,9 +185,22 @@ struct QuickNoteSaveAndViewTests {
         #expect(openCount == 0)
     }
 
-    @Test("Silent toast annotate Save & View updates highlight and focuses, while plain save does not open")
-    func silentToastAnnotateSaveAndOpenUpdatesAndFocuses() async throws {
-        let env = try makeTestEnv(extractedText: "Silently captured quote")
+    @Test("Silent toast annotate Save & View updates note and tags without calling renameSource, while plain save does not open")
+    func silentToastAnnotateSaveAndOpenUpdatesNoteAndTagsWithoutCallingRenameSource() async throws {
+        var failingRepo: SaveAndViewFailingRepository?
+        let env = try makeTestEnv(
+            extractedText: "Silently captured quote",
+            repositoryOverride: { base in
+                let repo = SaveAndViewFailingRepository(
+                    inner: base,
+                    shouldFailSave: false,
+                    shouldFailUpdate: false,
+                    shouldFailRename: false
+                )
+                failingRepo = repo
+                return repo
+            }
+        )
         defer { env.cleanup() }
 
         var openCount = 0
@@ -196,12 +210,14 @@ struct QuickNoteSaveAndViewTests {
 
         await env.appState.triggerCapture(mode: .silent)
         let detail = try #require(try env.repo.fetchHighlights(filter: .all, searchQuery: "").first)
+        try env.repo.renameSource(id: detail.source.id, newTitle: "Custom Renamed Source")
+        failingRepo?.setShouldFailRename(true)
 
         env.appState.toastController.performAnnotateAction()
         #expect(env.appState.quickNoteController.isPresented)
+        #expect(env.appState.quickNoteController.currentSourceTitle == "Custom Renamed Source")
 
         env.appState.quickNoteController.updateDraft(
-            sourceTitle: "Renamed From Toast",
             note: "Annotated after silent save",
             selectedTags: ["Design"],
             tagInput: "UX"
@@ -210,10 +226,11 @@ struct QuickNoteSaveAndViewTests {
 
         let updated = try #require(try env.repo.fetchHighlight(id: detail.id))
         #expect(updated.highlight.note == "Annotated after silent save")
-        #expect(updated.source.title == "Renamed From Toast")
+        #expect(updated.source.title == "Custom Renamed Source")
         #expect(Set(updated.tags.map(\.name)) == Set(["Design", "UX"]))
         #expect(env.appState.pendingHighlightFocus?.highlightID == detail.id)
         #expect(openCount == 1)
+        #expect(env.appState.toastController.lastNotice == nil)
 
         let existingFocusRequest = env.appState.pendingHighlightFocus
 
@@ -228,6 +245,7 @@ struct QuickNoteSaveAndViewTests {
 
         #expect(openCount == 1)
         #expect(env.appState.pendingHighlightFocus == existingFocusRequest)
+        #expect(env.appState.toastController.lastNotice == nil)
     }
 
     @Test("Re-triggering capture-with-note then Save & View persists and focuses only latest draft")
@@ -314,81 +332,79 @@ struct QuickNoteSaveAndViewTests {
         #expect(updateNotice.message.contains("Simulated update failure"))
     }
 
-    @Test("Rename failure after persist still refreshes, opens, focuses saved highlight, and shows error")
-    func renameFailureAfterPersistStillOpensAndFocusesSavedHighlight() async throws {
-        var failingRepo: SaveAndViewFailingRepository?
-        let env = try makeTestEnv(
-            extractedText: "Seed quote",
-            repositoryOverride: { base in
-                let repo = SaveAndViewFailingRepository(
-                    inner: base,
-                    shouldFailSave: false,
-                    shouldFailUpdate: false,
-                    shouldFailRename: false
-                )
-                failingRepo = repo
-                return repo
-            }
-        )
-        defer { env.cleanup() }
+    @Test("Hosted QuickNoteContentView renders source title read-only without editable NSTextField and truncates long titles")
+    func hostedQuickNoteRendersSourceTitleAsReadOnlyWithoutTextFieldAndTruncatesLongTitles() throws {
+        _ = NSApplication.shared
+        let longTitle = String(repeating: "QuietMarginsSourceTitle-", count: 5) + "01234567890123456789"
+        #expect(longTitle.count == 140)
 
-        var openCount = 0
-        env.appState.onOpenMainWindow = {
-            openCount += 1
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let source = Source(
+            id: UUID(),
+            kind: .web,
+            canonicalKey: "web:https://example.com/long-title",
+            title: longTitle,
+            url: "https://example.com/long-title",
+            filePath: nil,
+            appName: "Safari",
+            appBundleID: "com.apple.Safari",
+            createdAt: now,
+            updatedAt: now
+        )
+        let highlight = Highlight(
+            id: UUID(),
+            sourceID: source.id,
+            quote: "Good tools disappear into the rhythm of thought.",
+            note: "",
+            createdAt: now,
+            updatedAt: now
+        )
+        let detail = HighlightDetail(highlight: highlight, source: source, tags: [])
+        let draft = QuickNoteDraft(detail: detail, availableTags: [])
+        let rootView = QuickNoteContentView(
+            draft: draft,
+            onSave: {},
+            onSaveAndOpen: {},
+            onCancel: {}
+        )
+        .environment(\.appLanguage, .en)
+
+        let initialSize = NSSize(
+            width: QuickNotePanelController.panelWidth,
+            height: QuickNotePanelController.defaultPanelHeight
+        )
+        let hostingController = NSHostingController(rootView: rootView)
+        hostingController.sceneBridgingOptions = .all
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: initialSize),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = hostingController
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        window.setContentSize(initialSize)
+        window.orderBack(nil)
+        defer { window.close() }
+
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        if let contentView = window.contentView,
+           let rep = contentView.bitmapImageRepForCachingDisplay(in: contentView.bounds) {
+            contentView.cacheDisplay(in: contentView.bounds, to: rep)
         }
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
 
-        // Seed existing source via .silent
-        await env.appState.triggerCapture(mode: .silent)
-        let revisionAfterSeed = env.appState.libraryRevision
-        #expect(try env.repo.fetchCounts().all == 1)
+        let contentView = try #require(window.contentView)
+        let editableTextFields = descendants(of: contentView, matching: NSTextField.self)
+            .filter(\.isEditable)
 
-        failingRepo?.setShouldFailRename(true)
-
-        // Path A: pending capture with rename failure
-        env.clock.advance(by: 10)
-        env.extractor.setText("Pending quote with rename failure")
-        await env.appState.triggerCapture(mode: .withNote)
-        env.appState.quickNoteController.updateDraft(
-            sourceTitle: "Failing Pending Rename",
-            note: "Persisted pending note"
-        )
-        env.appState.quickNoteController.performSaveAndOpenAction()
-        await env.appState.waitForPendingCaptureCommit()
-
-        #expect(try env.repo.fetchCounts().all == 2)
-        #expect(env.appState.libraryRevision == revisionAfterSeed + 1)
-        let newest = try #require(
-            try env.repo.fetchHighlights(filter: .all, searchQuery: "")
-                .first(where: { $0.highlight.quote == "Pending quote with rename failure" })
-        )
-        #expect(newest.highlight.note == "Persisted pending note")
-        #expect(env.appState.pendingHighlightFocus?.highlightID == newest.id)
-        #expect(openCount == 1)
-        let noticeA = try #require(env.appState.toastController.lastNotice)
-        #expect(noticeA.isError == true)
-        #expect(noticeA.message.contains("Simulated rename failure"))
-
-        // Path B: quick note edit on existing highlight with rename failure
-        if let focusRequest = env.appState.pendingHighlightFocus {
-            env.appState.consumePendingHighlightFocus(id: focusRequest.id)
-        }
-        #expect(env.appState.pendingHighlightFocus == nil)
-
-        env.appState.openQuickNote(for: newest)
-        env.appState.quickNoteController.updateDraft(
-            sourceTitle: "Failing Edit Rename",
-            note: "Updated note despite rename failure"
-        )
-        env.appState.quickNoteController.performSaveAndOpenAction()
-
-        let updatedNewest = try #require(try env.repo.fetchHighlight(id: newest.id))
-        #expect(updatedNewest.highlight.note == "Updated note despite rename failure")
-        #expect(env.appState.libraryRevision == revisionAfterSeed + 2)
-        #expect(env.appState.pendingHighlightFocus?.highlightID == newest.id)
-        #expect(openCount == 2)
-        let noticeB = try #require(env.appState.toastController.lastNotice)
-        #expect(noticeB.isError == true)
-        #expect(noticeB.message.contains("Simulated rename failure"))
+        #expect(editableTextFields.count == 1)
+        #expect(editableTextFields.allSatisfy { $0.stringValue != longTitle })
+        #expect(window.frame.width <= QuickNotePanelController.panelWidth)
+        #expect(contentView.fittingSize.width <= QuickNotePanelController.panelWidth + 1)
     }
 
     @Test("Save & View focus request integrates end-to-end with LibraryViewModel.focusHighlight")
@@ -454,6 +470,17 @@ struct QuickNoteSaveAndViewTests {
     }
 
     // MARK: - Test Harness
+
+    private func descendants<T: NSView>(of view: NSView, matching type: T.Type) -> [T] {
+        var result: [T] = []
+        if let typed = view as? T {
+            result.append(typed)
+        }
+        for subview in view.subviews {
+            result.append(contentsOf: descendants(of: subview, matching: type))
+        }
+        return result
+    }
 
     private struct TestEnv {
         let appState: AppState

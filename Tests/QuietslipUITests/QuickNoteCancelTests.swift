@@ -74,7 +74,7 @@ struct QuickNoteCancelTests {
         #expect(env.appState.libraryRevision == revisionAfterSilent)
     }
 
-    @Test("Saving capture-with-note persists quote, note, tags, edited title and refreshes library state")
+    @Test("Saving capture-with-note persists quote, note, tags, preserves source title and refreshes library state")
     func saveWithNotePersistsAndRefreshesLibraryState() async throws {
         let env = try makeTestEnv(extractedText: "Saved quote with note")
         defer { env.cleanup() }
@@ -86,7 +86,6 @@ struct QuickNoteCancelTests {
         #expect(env.appState.quickNoteController.currentSourceTitle == "Original Article")
 
         env.appState.quickNoteController.updateDraft(
-            sourceTitle: "Edited Article Title",
             note: "Key reflection",
             selectedTags: ["Swift"],
             tagInput: "macOS"
@@ -101,46 +100,54 @@ struct QuickNoteCancelTests {
         let saved = try #require(env.appState.recentHighlights.first)
         #expect(saved.highlight.quote == "Saved quote with note")
         #expect(saved.highlight.note == "Key reflection")
-        #expect(saved.source.title == "Edited Article Title")
+        #expect(saved.source.title == "Original Article")
         #expect(Set(saved.tags.map(\.name)) == Set(["Swift", "macOS"]))
     }
 
-    @Test("Existing renamed source prefills custom title and preserves it when unedited, or renames when edited")
-    func existingRenamedSourceTitleBehavior() async throws {
-        let env = try makeTestEnv(extractedText: "First quote")
+    @Test("Existing renamed source title remains read-only in Quick Note and never invokes renameSource")
+    func existingRenamedSourceTitleRemainsReadOnlyAndNeverCallsRenameSource() async throws {
+        var failingRepo: FailingQuickNoteRepository?
+        let env = try makeTestEnv(
+            extractedText: "First quote",
+            repositoryOverride: { base in
+                let repo = FailingQuickNoteRepository(inner: base, shouldFailSave: false, shouldFailRename: false)
+                failingRepo = repo
+                return repo
+            }
+        )
         defer { env.cleanup() }
 
         await env.appState.triggerCapture(mode: .silent)
         let existingSource = try #require(try env.repo.fetchSourceSummaries().first).source
         try env.repo.renameSource(id: existingSource.id, newTitle: "My Custom Source")
+        failingRepo?.setShouldFailRename(true)
 
-        // Second capture with note: panel must prefill custom title; saving without editing preserves it
         env.clock.advance(by: 10)
         env.extractor.setText("Second quote")
         await env.appState.triggerCapture(mode: .withNote)
         #expect(env.appState.quickNoteController.currentSourceTitle == "My Custom Source")
 
-        env.appState.quickNoteController.updateDraft(note: "Note without title change")
+        env.appState.quickNoteController.updateDraft(
+            note: "Note on custom source",
+            selectedTags: ["Swift"],
+            tagInput: "macOS"
+        )
         env.appState.quickNoteController.performSaveAction()
         await env.appState.waitForPendingCaptureCommit()
 
-        let summariesAfterUnedited = try env.repo.fetchSourceSummaries()
-        #expect(summariesAfterUnedited.count == 1)
-        #expect(summariesAfterUnedited[0].source.title == "My Custom Source")
+        let summaries = try env.repo.fetchSourceSummaries()
+        #expect(summaries.count == 1)
+        #expect(summaries[0].source.title == "My Custom Source")
         #expect(try env.repo.fetchCounts().all == 2)
 
-        // Third capture with note: editing title renames the existing source
-        env.clock.advance(by: 10)
-        env.extractor.setText("Third quote")
-        await env.appState.triggerCapture(mode: .withNote)
-        env.appState.quickNoteController.updateDraft(sourceTitle: "Updated Custom Source", note: "Renamed")
-        env.appState.quickNoteController.performSaveAction()
-        await env.appState.waitForPendingCaptureCommit()
-
-        let summariesAfterEdited = try env.repo.fetchSourceSummaries()
-        #expect(summariesAfterEdited.count == 1)
-        #expect(summariesAfterEdited[0].source.title == "Updated Custom Source")
-        #expect(try env.repo.fetchCounts().all == 3)
+        let saved = try #require(
+            try env.repo.fetchHighlights(filter: .all, searchQuery: "")
+                .first(where: { $0.highlight.quote == "Second quote" })
+        )
+        #expect(saved.highlight.note == "Note on custom source")
+        #expect(Set(saved.tags.map(\.name)) == Set(["Swift", "macOS"]))
+        #expect(saved.source.title == "My Custom Source")
+        #expect(env.appState.toastController.lastNotice == nil)
     }
 
     @Test("Re-triggering capture-with-note while panel is open discards previous unsaved draft")
@@ -211,43 +218,6 @@ struct QuickNoteCancelTests {
         let notice = try #require(env.appState.toastController.lastNotice)
         #expect(notice.isError == true)
         #expect(notice.message.contains("Simulated save failure"))
-    }
-
-    @Test("renameSource failure after saveCaptured still refreshes library state and shows error notice")
-    func renameSourceFailureAfterSaveStillRefreshesLibraryAndShowsErrorNotice() async throws {
-        var failingRepo: FailingQuickNoteRepository?
-        let env = try makeTestEnv(
-            extractedText: "Seed quote",
-            repositoryOverride: { base in
-                let repo = FailingQuickNoteRepository(inner: base, shouldFailSave: false, shouldFailRename: false)
-                failingRepo = repo
-                return repo
-            }
-        )
-        defer { env.cleanup() }
-
-        await env.appState.triggerCapture(mode: .silent)
-        let revisionAfterSeed = env.appState.libraryRevision
-        #expect(try env.repo.fetchCounts().all == 1)
-
-        failingRepo?.setShouldFailRename(true)
-        env.clock.advance(by: 10)
-        env.extractor.setText("Saved quote whose source rename fails")
-
-        await env.appState.triggerCapture(mode: .withNote)
-        env.appState.quickNoteController.updateDraft(
-            sourceTitle: "New Title That Fails Rename",
-            note: "Persisted note"
-        )
-        env.appState.quickNoteController.performSaveAction()
-        await env.appState.waitForPendingCaptureCommit()
-
-        #expect(try env.repo.fetchCounts().all == 2)
-        #expect(env.appState.libraryRevision == revisionAfterSeed + 1)
-        #expect(env.appState.recentHighlights.contains { $0.highlight.quote == "Saved quote whose source rename fails" })
-        let notice = try #require(env.appState.toastController.lastNotice)
-        #expect(notice.isError == true)
-        #expect(notice.message.contains("Simulated rename failure"))
     }
 
     // MARK: - Test Harness

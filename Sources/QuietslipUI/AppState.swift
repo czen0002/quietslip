@@ -305,10 +305,9 @@ public final class AppState: ObservableObject {
         quickNoteController.present(
             for: latestDetail,
             availableTags: availableTags
-        ) { [weak self] title, note, tagNames, mode in
+        ) { [weak self] note, tagNames, mode in
             self?.saveQuickNote(
                 for: latestDetail,
-                newTitle: title,
                 note: note,
                 tagNames: tagNames,
                 openAfterSave: mode == .saveAndOpen
@@ -327,11 +326,10 @@ public final class AppState: ObservableObject {
             payload,
             initialSourceTitle: initialSourceTitle,
             availableTags: availableTags
-        ) { [weak self] title, note, tagNames, mode in
+        ) { [weak self] note, tagNames, mode in
             self?.commitPendingQuickNote(
                 payload: payload,
                 initialSourceTitle: initialSourceTitle,
-                newTitle: title,
                 note: note,
                 tagNames: tagNames,
                 openAfterSave: mode == .saveAndOpen
@@ -526,7 +524,6 @@ public final class AppState: ObservableObject {
 
     private func saveQuickNote(
         for detail: HighlightDetail,
-        newTitle: String,
         note: String,
         tagNames: [String],
         openAfterSave: Bool
@@ -540,22 +537,9 @@ public final class AppState: ObservableObject {
                 tagNames: tagNames
             )
 
-            var renameError: Error?
-            let trimmedTitle = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedTitle.isEmpty && trimmedTitle != latest.source.title {
-                do {
-                    try repository.renameSource(id: latest.source.id, newTitle: trimmedTitle)
-                } catch {
-                    renameError = error
-                }
-            }
-
             refreshLibraryState()
             if openAfterSave {
                 openAndFocusHighlight(id: latest.id)
-            }
-            if let renameError {
-                toastController.showNotice(renameError.localizedDescription, isError: true)
             }
         } catch {
             toastController.showNotice(error.localizedDescription, isError: true)
@@ -565,14 +549,10 @@ public final class AppState: ObservableObject {
     private func commitPendingQuickNote(
         payload: CapturedPayload,
         initialSourceTitle: String,
-        newTitle: String,
         note: String,
         tagNames: [String],
         openAfterSave: Bool
     ) {
-        let trimmedTitle = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedInitialTitle = initialSourceTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let didEditSourceTitle = !trimmedTitle.isEmpty && trimmedTitle != normalizedInitialTitle
         let token = UUID()
         pendingCaptureCommitToken = token
         let previousTask = pendingCaptureCommitTask
@@ -589,23 +569,14 @@ public final class AppState: ObservableObject {
             do {
                 let saved = try await self.coordinator.commitPendingCapture(
                     payload,
-                    sourceTitle: trimmedTitle,
+                    sourceTitle: initialSourceTitle,
                     note: note,
                     tagNames: tagNames,
-                    didEditSourceTitle: didEditSourceTitle
+                    didEditSourceTitle: false
                 )
                 self.refreshLibraryState()
                 if openAfterSave {
                     self.openAndFocusHighlight(id: saved.id)
-                }
-            } catch let error as PendingCaptureCommitError {
-                switch error {
-                case .sourceRenameFailed(let detail, _):
-                    self.refreshLibraryState()
-                    if openAfterSave {
-                        self.openAndFocusHighlight(id: detail.id)
-                    }
-                    self.toastController.showNotice(error.localizedDescription, isError: true)
                 }
             } catch {
                 self.toastController.showNotice(error.localizedDescription, isError: true)

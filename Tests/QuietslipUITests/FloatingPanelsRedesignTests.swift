@@ -491,7 +491,7 @@ struct FloatingPanelsRedesignTests {
         controller.visibleFrameProvider = { _ in standardFrame }
 
         let (detail, tags) = makeRichQuickNoteDetail(longQuote: false)
-        controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+        controller.present(for: detail, availableTags: tags) { _, _, _ in }
 
         let panel = try #require(controller.currentPanel)
         let contentView = try #require(panel.contentView)
@@ -546,7 +546,7 @@ struct FloatingPanelsRedesignTests {
         controller.visibleFrameProvider = { _ in standardFrame }
 
         let (detail, tags) = makeRichQuickNoteDetail(longQuote: false)
-        controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+        controller.present(for: detail, availableTags: tags) { _, _, _ in }
 
         let panel = try #require(controller.currentPanel)
         let contentView = try #require(panel.contentView)
@@ -587,7 +587,7 @@ struct FloatingPanelsRedesignTests {
             controller.visibleFrameProvider = { _ in standardFrame }
 
             let (detail, tags) = makeRichQuickNoteDetail(longQuote: true, heavyWrappingTags: false)
-            controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+            controller.present(for: detail, availableTags: tags) { _, _, _ in }
 
             let panel = try #require(controller.currentPanel)
             let contentView = try #require(panel.contentView)
@@ -656,7 +656,7 @@ struct FloatingPanelsRedesignTests {
             controller.visibleFrameProvider = { _ in standardFrame }
 
             let (detail, tags) = makeRichQuickNoteDetail(longQuote: true, heavyWrappingTags: true)
-            controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+            controller.present(for: detail, availableTags: tags) { _, _, _ in }
 
             let panel = try #require(controller.currentPanel)
             let contentView = try #require(panel.contentView)
@@ -699,7 +699,7 @@ struct FloatingPanelsRedesignTests {
 
         var savedCount = 0
         let (detail, tags) = makeRichQuickNoteDetail(longQuote: true)
-        controller.present(for: detail, availableTags: tags) { _, _, _, mode in
+        controller.present(for: detail, availableTags: tags) { _, _, mode in
             if mode == .saveOnly {
                 savedCount += 1
             }
