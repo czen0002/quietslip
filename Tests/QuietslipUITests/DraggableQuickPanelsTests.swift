@@ -430,8 +430,8 @@ struct DraggableQuickPanelsTests {
             }
         }
 
-        // Header hit-testing across icon, title/source stack, and trailing empty space
-        let headerY = contentView.bounds.maxY - 30
+        // Header hit-testing across icon, title, and trailing empty space
+        let headerY = contentView.bounds.maxY - 26
         for headerX in [36.0, 120.0, contentView.bounds.width - 50] {
             let hit = contentView.hitTest(NSPoint(x: headerX, y: headerY))
             #expect(
@@ -462,7 +462,7 @@ struct DraggableQuickPanelsTests {
         #expect(dragCalls.last?.0 === panel)
         #expect(dragCalls.last?.1 === headerDown)
 
-        // Footer hit-testing: empty left region hits WindowTitlebarInteractionNSView; buttons do not
+        // Footer hit-testing: open spacer gap between left Cancel and right Save Changes hits WindowTitlebarInteractionNSView; buttons do not
         let footerProxies = hostedActionProxies(in: panel)
             .filter { $0.convert($0.bounds, to: nil).minY < 64 }
             .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
@@ -470,7 +470,10 @@ struct DraggableQuickPanelsTests {
         let cancelFrame = footerProxies[0].convert(footerProxies[0].bounds, to: nil)
         let saveFrame = footerProxies[1].convert(footerProxies[1].bounds, to: nil)
 
-        let footerEmptyPoint = NSPoint(x: 60, y: cancelFrame.midY)
+        let footerEmptyPoint = NSPoint(
+            x: (cancelFrame.maxX + saveFrame.minX) / 2,
+            y: cancelFrame.midY
+        )
         let footerEmptyHit = contentView.hitTest(footerEmptyPoint)
         #expect(footerEmptyHit is WindowTitlebarInteractionNSView)
 
@@ -595,10 +598,10 @@ struct DraggableQuickPanelsTests {
         #expect(parentWindow.childWindows?.contains(panel) != true)
     }
 
-    // MARK: - 6. QuickEditPanel Compact Clamping & Dynamic Tag Resize
+    // MARK: - 6. QuickEditPanel Compact Clamping & Stable Height on Tag Overflow
 
-    @Test("QuickEditPanel clamps strictly inside compact visibleFrame without clipping footer buttons and preserves dragged anchor on dynamic tag growth")
-    func quickEditPanelCompactClampingAndDynamicResizeAnchor() throws {
+    @Test("QuickEditPanel clamps strictly inside compact visibleFrame without clipping footer buttons and keeps stable height on tag overflow")
+    func quickEditPanelCompactClampingAndStableHeightOnTagOverflow() throws {
         _ = NSApplication.shared
         let baseOrigin = NSScreen.main?.visibleFrame.origin ?? NSPoint(x: 100, y: 100)
 
@@ -641,7 +644,7 @@ struct DraggableQuickPanelsTests {
             #expect(saveCount == 1)
         }
 
-        // Part 2: Repositioning panel (simulated drag) and adding wrapping tags grows height while preserving top-center anchor
+        // Part 2: Repositioning panel (simulated drag) and adding wrapping tags keeps height and dragged anchor stable
         do {
             let controller = QuickEditPanelController()
             defer { controller.dismiss() }
@@ -668,7 +671,7 @@ struct DraggableQuickPanelsTests {
             panel.setFrameOrigin(draggedOrigin)
             let draggedFrame = panel.frame
 
-            // Enter multiple long tags via tag NSTextField to trigger tag chip rows & dynamic height increase
+            // Enter multiple long tags via tag NSTextField; Tags ScrollView absorbs overflow without resizing the panel
             let tagField = try #require(
                 descendants(of: contentView, matching: NSTextField.self).first(where: { $0.isEditable })
             )
@@ -677,10 +680,17 @@ struct DraggableQuickPanelsTests {
             renderWindow(panel)
             renderWindow(panel)
 
-            #expect(panel.frame.height > draggedFrame.height)
-            #expect(abs(panel.frame.midX - draggedFrame.midX) <= 1.5)
-            #expect(abs(panel.frame.maxY - draggedFrame.maxY) <= 1.5)
+            #expect(abs(panel.frame.height - draggedFrame.height) <= 0.5)
+            #expect(abs(panel.frame.minX - draggedFrame.minX) <= 0.5)
+            #expect(abs(panel.frame.maxY - draggedFrame.maxY) <= 0.5)
             #expect(largeFrame.contains(panel.frame))
+
+            let footerProxies = hostedFooterActionProxies(in: panel)
+            #expect(footerProxies.count == 2)
+            for proxy in footerProxies {
+                let frame = proxy.convert(proxy.bounds, to: nil)
+                #expect(contentView.bounds.contains(frame), "Footer button clipped after tag overflow: \(frame) vs \(contentView.bounds)")
+            }
         }
     }
 

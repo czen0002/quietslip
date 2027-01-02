@@ -118,7 +118,6 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
     private var onDismissHandler: (() -> Void)?
     private var didFinish = true
     private var activeDetailID: UUID?
-    private var presentationToken = UUID()
 
     internal var visibleFrameProvider: ((NSPanel) -> NSRect)?
 
@@ -154,8 +153,6 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
         onSave: @escaping (_ quote: String, _ note: String, _ tagNames: [String]) -> Void,
         onDismiss: @escaping () -> Void
     ) {
-        let token = UUID()
-        presentationToken = token
         activeDetailID = detail.id
         onDismissHandler = onDismiss
         didFinish = false
@@ -179,15 +176,6 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
             onSave: onSave
         )
         .enablesCancelKeyboardShortcut(false)
-        .onPreferredHeightChange { [weak self] desiredHeight in
-            guard let controller = self else { return }
-            RunLoop.main.perform(inModes: [.common]) {
-                MainActor.assumeIsolated {
-                    guard controller.presentationToken == token else { return }
-                    controller.resizePanel(toDesiredHeight: desiredHeight, animated: true)
-                }
-            }
-        }
         .frame(width: Self.panelWidth)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(cardShape.fill(SageColors.surface))
@@ -300,27 +288,6 @@ public final class QuickEditPanelController: NSObject, NSWindowDelegate, Observa
             NotificationCenter.default.removeObserver(observer)
             parentWindowCloseObserver = nil
         }
-    }
-
-    private func resizePanel(toDesiredHeight desiredHeight: CGFloat, animated: Bool) {
-        guard !didFinish, let panel else { return }
-        let desiredSize = NSSize(
-            width: Self.panelWidth,
-            height: max(1, ceil(desiredHeight))
-        )
-        let visibleFrame = currentVisibleFrame(for: panel, preferredParent: nil)
-        let nextFrame = Self.clampedPanelFrame(
-            for: desiredSize,
-            in: visibleFrame,
-            existingFrame: panel.frame
-        )
-        guard abs(nextFrame.height - panel.frame.height) > 0.5
-            || abs(nextFrame.origin.y - panel.frame.origin.y) > 0.5
-            || abs(nextFrame.origin.x - panel.frame.origin.x) > 0.5 else {
-            return
-        }
-        panel.setFrame(nextFrame, display: true, animate: animated)
-        panel.invalidateShadow()
     }
 
     private func ensurePanel() -> QuickEditPanel {

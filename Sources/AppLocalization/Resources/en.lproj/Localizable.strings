@@ -249,8 +249,6 @@
 
 /* Quick Edit Sheet */
 "quick_edit.title" = "Quick Edit Slip";
-"quick_edit.note.optional" = "Optional";
-"quick_edit.tags.placeholder" = "Add tag (Return or comma to confirm)…";
 "quick_edit.tags.suggested_label" = "Suggested:";
 "quick_edit.action.save_changes" = "Save Changes";
 

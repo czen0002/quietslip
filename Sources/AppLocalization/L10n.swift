@@ -1012,14 +1012,6 @@ public enum L10n {
             AppLocalization.string("quick_edit.title", language: language)
         }
 
-        public static func noteOptional(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_edit.note.optional", language: language)
-        }
-
-        public static func tagsPlaceholder(language: ResolvedLanguage? = nil) -> String {
-            AppLocalization.string("quick_edit.tags.placeholder", language: language)
-        }
-
         public static func tagsSuggestedLabel(language: ResolvedLanguage? = nil) -> String {
             AppLocalization.string("quick_edit.tags.suggested_label", language: language)
         }

@@ -249,8 +249,6 @@
 
 /* 快速编辑弹窗 */
 "quick_edit.title" = "快速编辑摘录";
-"quick_edit.note.optional" = "可选";
-"quick_edit.tags.placeholder" = "添加标签（回车或逗号确认）…";
 "quick_edit.tags.suggested_label" = "推荐标签：";
 "quick_edit.action.save_changes" = "保存更改";
 

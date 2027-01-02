@@ -2,77 +2,35 @@ import AppKit
 import AppLocalization
 import CaptureCoordinator
 import CoreModel
-import os
 import SwiftUI
 
-private struct QuickEditHeightReporterLayout: Layout {
-    let minExpectedWidth: CGFloat
-    let onMeasure: @Sendable (CGFloat) -> Void
+internal enum QuickEditLayoutRegionID: Hashable, Sendable {
+    case quoteSection
+    case noteSection
+    case tagsSection
+}
 
-    func sizeThatFits(
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        let size = child.sizeThatFits(proposal)
-        if size.width >= minExpectedWidth && size.height > 0 {
-            onMeasure(size.height)
-        }
-        return size
-    }
+internal struct QuickEditLayoutRegionFramesKey: PreferenceKey {
+    static let defaultValue: [QuickEditLayoutRegionID: CGRect] = [:]
 
-    func placeSubviews(
-        in bounds: CGRect,
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
+    static func reduce(
+        value: inout [QuickEditLayoutRegionID: CGRect],
+        nextValue: () -> [QuickEditLayoutRegionID: CGRect]
     ) {
-        subviews.first?.place(
-            at: bounds.origin,
-            proposal: ProposedViewSize(bounds.size)
-        )
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
-private final class QuickEditHeightTracker: Sendable {
-    private struct Measurements {
-        var header: CGFloat = 0
-        var body: CGFloat = 0
-        var footer: CGFloat = 0
-        var lastReportedTotal: CGFloat = 0
-    }
-
-    private let state = OSAllocatedUnfairLock(initialState: Measurements())
-
-    func update(
-        header: CGFloat? = nil,
-        body: CGFloat? = nil,
-        footer: CGFloat? = nil
-    ) -> CGFloat? {
-        state.withLock { measurements in
-            if let header, header > 0 {
-                measurements.header = header
+private extension View {
+    func reportQuickEditLayoutRegionFrame(_ id: QuickEditLayoutRegionID) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: QuickEditLayoutRegionFramesKey.self,
+                    value: [id: proxy.frame(in: .global)]
+                )
             }
-            if let body, body > 0 {
-                measurements.body = body
-            }
-            if let footer, footer > 0 {
-                measurements.footer = footer
-            }
-            guard measurements.header > 0, measurements.body > 0, measurements.footer > 0 else {
-                return nil
-            }
-            let total = measurements.header
-                + measurements.body
-                + measurements.footer
-                + SageBorder.hairline * 2
-            guard abs(total - measurements.lastReportedTotal) > 0.5 else {
-                return nil
-            }
-            measurements.lastReportedTotal = total
-            return total
-        }
+        )
     }
 }
 
@@ -83,7 +41,6 @@ public struct QuickEditHighlightSheet: View {
     public let onSave: (_ quote: String, _ note: String, _ tagNames: [String]) -> Void
 
     private let shortcutStore: AppShortcutStore
-    private var onPreferredHeightChange: (@Sendable (CGFloat) -> Void)?
     private var enablesCancelKeyboardShortcut: Bool = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
@@ -92,7 +49,6 @@ public struct QuickEditHighlightSheet: View {
     @State private var noteDraft: String
     @State private var tagNamesDraft: [String]
     @State private var newTagInput: String = ""
-    @State private var heightTracker = QuickEditHeightTracker()
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -114,18 +70,9 @@ public struct QuickEditHighlightSheet: View {
         self.shortcutStore = shortcutStore ?? AppShortcutStore.makeEphemeralDefault()
         self.onDismiss = onDismiss
         self.onSave = onSave
-        self.onPreferredHeightChange = nil
         _quoteDraft = State(initialValue: detail.highlight.quote)
         _noteDraft = State(initialValue: detail.highlight.note)
         _tagNamesDraft = State(initialValue: detail.tags.map(\.name))
-    }
-
-    internal func onPreferredHeightChange(
-        _ handler: @escaping @Sendable (CGFloat) -> Void
-    ) -> Self {
-        var copy = self
-        copy.onPreferredHeightChange = handler
-        return copy
     }
 
     internal func enablesCancelKeyboardShortcut(_ enabled: Bool) -> Self {
@@ -144,46 +91,24 @@ public struct QuickEditHighlightSheet: View {
     }
 
     public var body: some View {
-        let tracker = heightTracker
-        let callback = onPreferredHeightChange
-        let expectedWidth = QuickEditPanelController.panelWidth - 1
-
         VStack(alignment: .leading, spacing: 0) {
-            QuickEditHeightReporterLayout(
-                minExpectedWidth: 1,
-                onMeasure: { newHeight in
-                    if let total = tracker.update(header: newHeight) {
-                        callback?(total)
-                    }
-                }
-            ) {
-                headerSection
-            }
+            headerSection
+                .fixedSize(horizontal: false, vertical: true)
 
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
 
-            middleBodyContainer(
-                tracker: tracker,
-                callback: callback,
-                expectedWidth: expectedWidth
-            )
+            bodyFields
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(SageColors.surface)
 
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
 
-            QuickEditHeightReporterLayout(
-                minExpectedWidth: 1,
-                onMeasure: { newHeight in
-                    if let total = tracker.update(footer: newHeight) {
-                        callback?(total)
-                    }
-                }
-            ) {
-                footerSection
-            }
+            footerSection
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: QuickEditPanelController.panelWidth)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -209,72 +134,56 @@ public struct QuickEditHighlightSheet: View {
 
     // MARK: - Sections
 
-    private func middleBodyContainer(
-        tracker: QuickEditHeightTracker,
-        callback: (@Sendable (CGFloat) -> Void)?,
-        expectedWidth: CGFloat
-    ) -> some View {
-        let measuredBody = QuickEditHeightReporterLayout(
-            minExpectedWidth: expectedWidth,
-            onMeasure: { newHeight in
-                if let total = tracker.update(body: newHeight) {
-                    callback?(total)
-                }
-            }
-        ) {
-            bodyFields
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        return ViewThatFits(in: .vertical) {
-            measuredBody
-
-            ScrollView(.vertical, showsIndicators: true) {
-                measuredBody
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(SageColors.surface)
-    }
-
     private var bodyFields: some View {
-        VStack(alignment: .leading, spacing: SageSpacing.gutterXL) {
-            quoteSection
-            noteSection
-            tagsSection
+        VStack(alignment: .leading, spacing: SageSpacing.gutterLG) {
+            sourceTitleSection
+                .fixedSize(horizontal: false, vertical: true)
+
+            QuickNoteProportionalSectionsLayout(
+                weights: [
+                    QuickNoteLayoutMetrics.quoteWeight,
+                    QuickNoteLayoutMetrics.noteWeight,
+                    QuickNoteLayoutMetrics.tagsWeight,
+                ],
+                baseSectionsTotalHeight: QuickNoteLayoutMetrics.baseSectionsTotalHeight,
+                spacing: SageSpacing.gutterLG
+            ) {
+                quoteSection
+                    .reportQuickEditLayoutRegionFrame(.quoteSection)
+
+                noteSection
+                    .reportQuickEditLayoutRegionFrame(.noteSection)
+
+                tagsSection
+                    .reportQuickEditLayoutRegionFrame(.tagsSection)
+            }
         }
         .padding(SageSpacing.gutterXL)
         .frame(width: QuickEditPanelController.panelWidth, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private var headerSection: some View {
-        HStack(spacing: SageSpacing.gutterMD) {
+    internal var headerSection: some View {
+        HStack(spacing: SageSpacing.gutterSM) {
             RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
                 .fill(SageColors.primary)
-                .frame(width: 32, height: 32)
+                .frame(width: 28, height: 28)
                 .overlay {
-                    Image(systemName: detail.source.displaySymbolName)
-                        .font(.system(size: 16, weight: .medium))
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(SageColors.onPrimary)
                 }
                 .allowsHitTesting(false)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.QuickEdit.title(language: language))
-                    .sageText(.titleMd, color: SageColors.onSurface)
-                    .lineLimit(1)
+            Text(L10n.QuickEdit.title(language: language))
+                .sageText(.titleMd, color: SageColors.onSurface)
+                .lineLimit(1)
+                .allowsHitTesting(false)
 
-                Text(detail.source.title)
-                    .sageText(.labelSm, color: SageColors.onSurfaceVariant)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .allowsHitTesting(false)
-
-            Spacer(minLength: 0)
+            Spacer(minLength: SageSpacing.gutterSM)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
-        .padding(.vertical, SageSpacing.gutterLG)
+        .padding(.vertical, SageSpacing.gutterMD)
         .background {
             ZStack {
                 SageColors.surfaceContainerLow
@@ -283,12 +192,41 @@ public struct QuickEditHighlightSheet: View {
         }
     }
 
-    private var quoteSection: some View {
+    internal var sourceTitleSection: some View {
+        let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
+
+        return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
+            SageSectionHeader(L10n.QuickNote.sourceTitleLabel(language: language))
+
+            HStack(spacing: SageSpacing.gutterSM) {
+                Image(systemName: detail.source.displaySymbolName)
+                    .font(.system(size: 14))
+                    .foregroundStyle(SageColors.onSurfaceVariant)
+
+                Text(detail.source.title)
+                    .sageText(.bodyMd, color: SageColors.onSurface)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, SageSpacing.gutterMD)
+            .padding(.vertical, SageSpacing.gutterSM)
+            .background(shape.fill(SageColors.surfaceContainerLow))
+            .overlay(
+                shape.strokeBorder(
+                    SageColors.outlineVariant,
+                    lineWidth: SageBorder.hairline
+                )
+            )
+        }
+    }
+
+    internal var quoteSection: some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
         let isFocused = focusedField == .quote
         let verticalInset = SageTextStyle.quoteMd.cjkTopOverflowInset
 
-        return VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
+        return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
             SageSectionHeader(L10n.Inspector.quoteTitle(language: language))
 
             TextEditor(text: $quoteDraft)
@@ -297,10 +235,10 @@ public struct QuickEditHighlightSheet: View {
                 .lineSpacing(SageTextStyle.quoteMd.lineSpacing)
                 .scrollContentBackground(.hidden)
                 .focused($focusedField, equals: .quote)
-                .frame(minHeight: 108 + verticalInset * 2, maxHeight: 164 + verticalInset * 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .sageTextEditorVerticalInset(verticalInset)
-                .padding(.horizontal, SageSpacing.gutterLG)
-                .padding(.vertical, max(0, SageSpacing.gutterLG - verticalInset))
+                .padding(.horizontal, SageSpacing.gutterMD)
+                .padding(.vertical, max(0, SageSpacing.gutterMD - verticalInset))
                 .background(shape.fill(SageColors.surfaceContainerLowest))
                 .overlay(
                     shape.strokeBorder(
@@ -310,23 +248,15 @@ public struct QuickEditHighlightSheet: View {
                 )
                 .animation(SageMotion.stateChange, value: isFocused)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var noteSection: some View {
+    internal var noteSection: some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
         let isFocused = focusedField == .note
 
-        return VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
-            HStack(spacing: SageSpacing.gutterSM) {
-                SageSectionHeader(L10n.Inspector.noteTitle(language: language))
-
-                Spacer(minLength: SageSpacing.gutterSM)
-
-                Text(L10n.QuickEdit.noteOptional(language: language))
-                    .sageText(.monoSm, color: SageColors.onSurfaceVariant)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
+        return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
+            SageSectionHeader(L10n.Inspector.noteTitle(language: language))
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $noteDraft)
@@ -335,17 +265,18 @@ public struct QuickEditHighlightSheet: View {
                     .lineSpacing(SageTextStyle.bodyMd.lineSpacing)
                     .scrollContentBackground(.hidden)
                     .focused($focusedField, equals: .note)
-                    .frame(minHeight: 80, maxHeight: 132)
-                    .padding(SageSpacing.gutterLG)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(SageSpacing.gutterMD)
 
                 if noteDraft.isEmpty {
                     Text(L10n.Inspector.notePlaceholder(language: language))
                         .sageText(.bodyMd, color: SageColors.onSurfaceVariant.opacity(0.65))
-                        .padding(.horizontal, SageSpacing.gutterLG + 5)
-                        .padding(.vertical, SageSpacing.gutterLG + 1)
+                        .padding(.horizontal, SageSpacing.gutterMD + 5)
+                        .padding(.vertical, SageSpacing.gutterMD + 1)
                         .allowsHitTesting(false)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(shape.fill(SageColors.surfaceContainerLowest))
             .overlay(
                 shape.strokeBorder(
@@ -355,101 +286,99 @@ public struct QuickEditHighlightSheet: View {
             )
             .animation(SageMotion.stateChange, value: isFocused)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var tagsSection: some View {
-        let inputShape = RoundedRectangle(cornerRadius: SageRadius.defaultRadius, style: .continuous)
+    internal var tagsSection: some View {
         let isInputFocused = focusedField == .tagInput
 
-        return VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
+        return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
             SageSectionHeader(L10n.Inspector.tagsTitle(language: language))
 
-            if !tagNamesDraft.isEmpty {
-                SageFlowLayout(
-                    horizontalSpacing: SageSpacing.gutterSM,
-                    verticalSpacing: SageSpacing.gutterSM
-                ) {
-                    ForEach(tagNamesDraft, id: \.self) { tagName in
-                        SageTagChip(
-                            name: tagName,
-                            onRemove: {
-                                removeTag(tagName)
-                            }
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
+                    SageFlowLayout(
+                        horizontalSpacing: SageSpacing.gutterSM,
+                        verticalSpacing: SageSpacing.gutterSM
+                    ) {
+                        ForEach(tagNamesDraft, id: \.self) { tagName in
+                            SageTagChip(
+                                name: tagName,
+                                onRemove: {
+                                    removeTag(tagName)
+                                }
+                            )
+                        }
+
+                        TextField(
+                            L10n.QuickNote.tagsPlaceholder(language: language),
+                            text: $newTagInput,
+                            prompt: Text(L10n.QuickNote.tagsPlaceholder(language: language))
+                                .font(SageTypography.font(for: .labelMd))
+                                .foregroundStyle(SageColors.onSurfaceVariant.opacity(0.75))
                         )
+                        .textFieldStyle(.plain)
+                        .sageText(.labelMd, color: SageColors.onSurface)
+                        .focused($focusedField, equals: .tagInput)
+                        .frame(minWidth: 108, idealWidth: 132, maxWidth: 180)
+                        .padding(.horizontal, SageSpacing.gutterMD)
+                        .padding(.vertical, SageSpacing.gutterXS)
+                        .background(Capsule().fill(SageColors.surfaceContainerLowest))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                isInputFocused ? SageColors.primary : SageColors.outlineVariant,
+                                lineWidth: SageBorder.hairline
+                            )
+                        )
+                        .animation(SageMotion.stateChange, value: isInputFocused)
+                        .onSubmit {
+                            commitPendingTagInput()
+                        }
+                        .onChange(of: newTagInput) { _, newValue in
+                            if newValue.contains(",") || newValue.contains("，") {
+                                commitPendingTagInput()
+                            }
+                        }
                     }
-                }
-            }
 
-            HStack(spacing: SageSpacing.gutterSM) {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isInputFocused ? SageColors.primary : SageColors.onSurfaceVariant)
+                    if !unselectedSuggestions.isEmpty {
+                        SageFlowLayout(
+                            horizontalSpacing: SageSpacing.gutterXS,
+                            verticalSpacing: SageSpacing.gutterXS
+                        ) {
+                            Text(L10n.QuickEdit.tagsSuggestedLabel(language: language))
+                                .sageText(.labelSm, color: SageColors.onSurfaceVariant)
+                                .padding(.trailing, SageSpacing.gutterXS)
 
-                TextField(
-                    L10n.QuickEdit.tagsPlaceholder(language: language),
-                    text: $newTagInput,
-                    prompt: Text(L10n.QuickEdit.tagsPlaceholder(language: language))
-                        .font(SageTypography.font(for: .bodySm))
-                        .foregroundStyle(SageColors.onSurfaceVariant.opacity(0.75))
-                )
-                .textFieldStyle(.plain)
-                .sageText(.bodySm, color: SageColors.onSurface)
-                .focused($focusedField, equals: .tagInput)
-                .onSubmit {
-                    commitPendingTagInput()
-                }
-                .onChange(of: newTagInput) { _, newValue in
-                    if newValue.contains(",") || newValue.contains("，") {
-                        commitPendingTagInput()
-                    }
-                }
-            }
-            .padding(.horizontal, SageSpacing.gutterMD)
-            .padding(.vertical, SageSpacing.gutterSM)
-            .background(inputShape.fill(SageColors.surfaceContainerLowest))
-            .overlay(
-                inputShape.strokeBorder(
-                    isInputFocused ? SageColors.primary : SageColors.outlineVariant,
-                    lineWidth: SageBorder.hairline
-                )
-            )
-            .animation(SageMotion.stateChange, value: isInputFocused)
-
-            if !unselectedSuggestions.isEmpty {
-                SageFlowLayout(
-                    horizontalSpacing: SageSpacing.gutterXS,
-                    verticalSpacing: SageSpacing.gutterXS
-                ) {
-                    Text(L10n.QuickEdit.tagsSuggestedLabel(language: language))
-                        .sageText(.labelSm, color: SageColors.onSurfaceVariant)
-                        .padding(.trailing, SageSpacing.gutterXS)
-
-                    ForEach(unselectedSuggestions.prefix(8)) { tag in
-                        SageSuggestionChip(name: tag.name) {
-                            addTag(tag.name)
+                            ForEach(unselectedSuggestions.prefix(8)) { tag in
+                                SageSuggestionChip(name: tag.name) {
+                                    addTag(tag.name)
+                                }
+                            }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var footerSection: some View {
+    internal var footerSection: some View {
         HStack(spacing: SageSpacing.gutterMD) {
+            cancelButton
+
             Spacer(minLength: SageSpacing.gutterSM)
 
-            HStack(spacing: SageSpacing.gutterSM) {
-                cancelButton
-
-                Button(L10n.QuickEdit.saveChanges(language: language)) {
-                    save()
-                }
-                .buttonStyle(SagePrimaryButtonStyle())
-                .disabled(!canSave)
+            Button(L10n.QuickEdit.saveChanges(language: language)) {
+                save()
             }
+            .buttonStyle(SagePrimaryButtonStyle())
+            .disabled(!canSave)
         }
         .padding(.horizontal, SageSpacing.gutterXL)
-        .padding(.vertical, SageSpacing.gutterLG)
+        .padding(.vertical, SageSpacing.gutterMD)
         .background {
             ZStack {
                 SageColors.surfaceContainerLow
