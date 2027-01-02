@@ -11,180 +11,51 @@ import Testing
 @Suite("HighlightList Selection Style", .serialized)
 @MainActor
 struct HighlightListSelectionStyleTests {
-    @Test("Light mode: selected highlight row disables system selection highlight in unemphasized and emphasized states")
-    func lightModeSelectedRowHasNoSystemSelectionBackground() async throws {
-        let (appState, _, highlightIDs, cleanup) = try makeAppState(initialQuoteCount: 2)
-        defer { cleanup() }
+    // MARK: - Live Right-Click & Visual Chrome Verification
 
-        let session = MainWindowSession(appState: appState)
-        let window = await makeOffscreenWindow(
-            rootView: MainWindowContentView(
-                appState: appState,
-                vm: session.vm,
-                revisionBridge: session.revisionBridge
-            ),
-            size: NSSize(width: 1080, height: 700),
-            appearance: NSAppearance(named: .aqua)
-        )
-        defer { window.close() }
-
-        let firstID = try #require(session.vm.highlights.first?.id)
-        #expect(highlightIDs.contains(firstID))
-        session.vm.selectedHighlightIDs = [firstID]
-        await settleLayout(in: window)
-
-        let table = try #require(
-            locateMiddlePaneTableView(in: window),
-            "Expected to locate middle pane NSTableView inside MainWindowContentView"
-        )
-        #expect(table.numberOfRows == 2)
-        #expect(table.selectionHighlightStyle == .none)
-
-        let selectedRowView = try #require(
-            table.rowView(atRow: 0, makeIfNecessary: false),
-            "Expected row 0 view to be materialized"
-        )
-        let unselectedRowView = try #require(
-            table.rowView(atRow: 1, makeIfNecessary: false),
-            "Expected row 1 view to be materialized"
-        )
-
-        let unselectedSample = try assertRowVisuals(
-            unselectedRowView,
-            expectSelected: false,
-            emphasized: false,
-            context: "Light unselected row 1"
-        )
-        let selectedUnemphasizedSample = try assertRowVisuals(
-            selectedRowView,
-            expectSelected: true,
-            emphasized: false,
-            context: "Light selected row 0 (unemphasized)"
-        )
-        let selectedEmphasizedSample = try assertRowVisuals(
-            selectedRowView,
-            expectSelected: true,
-            emphasized: true,
-            context: "Light selected row 0 (emphasized)"
-        )
-
-        #expect(
-            selectedUnemphasizedSample.topMarginAlpha == unselectedSample.topMarginAlpha,
-            "Unemphasized selected row outer margin alpha (\(selectedUnemphasizedSample.topMarginAlpha)) should match unselected row (\(unselectedSample.topMarginAlpha))"
-        )
-        #expect(
-            selectedEmphasizedSample.topMarginAlpha == unselectedSample.topMarginAlpha,
-            "Emphasized selected row outer margin alpha (\(selectedEmphasizedSample.topMarginAlpha)) should match unselected row (\(unselectedSample.topMarginAlpha))"
+    @Test("Light mode: unselected and selected cards have no NSTableView, no NSMenuHighlightView on right-click, and clean outer margins")
+    func lightModeCardsAndRightClickHaveNoTableOrMenuHighlightChrome() throws {
+        try assertCardsAndLiveRightClickChrome(
+            appearanceName: .aqua,
+            label: "Light"
         )
     }
 
-    @Test("Dark mode: selected row has no selection background (unemphasized & emphasized) and native selection updates vm")
-    func darkModeSelectedRowAndSelectionChangeHaveNoSystemSelectionBackground() async throws {
-        let (appState, _, _, cleanup) = try makeAppState(initialQuoteCount: 2)
-        defer { cleanup() }
-
-        let session = MainWindowSession(appState: appState)
-        let window = await makeOffscreenWindow(
-            rootView: MainWindowContentView(
-                appState: appState,
-                vm: session.vm,
-                revisionBridge: session.revisionBridge
-            ),
-            size: NSSize(width: 1080, height: 700),
-            appearance: NSAppearance(named: .darkAqua)
+    @Test("Dark mode: unselected and selected cards have no NSTableView, no NSMenuHighlightView on right-click, and clean outer margins")
+    func darkModeCardsAndRightClickHaveNoTableOrMenuHighlightChrome() throws {
+        try assertCardsAndLiveRightClickChrome(
+            appearanceName: .darkAqua,
+            label: "Dark"
         )
-        defer { window.close() }
-
-        #expect(session.vm.highlights.count == 2)
-        let row0ID = session.vm.highlights[0].id
-        let row1ID = session.vm.highlights[1].id
-
-        session.vm.selectedHighlightIDs = [row0ID]
-        await settleLayout(in: window)
-
-        let table = try #require(
-            locateMiddlePaneTableView(in: window),
-            "Expected to locate middle pane NSTableView inside MainWindowContentView"
-        )
-        #expect(table.numberOfRows == 2)
-        #expect(table.selectionHighlightStyle == .none)
-
-        let row0View = try #require(table.rowView(atRow: 0, makeIfNecessary: false))
-        _ = try assertRowVisuals(
-            row0View,
-            expectSelected: true,
-            emphasized: false,
-            context: "Dark initial selected row 0 (unemphasized)"
-        )
-        _ = try assertRowVisuals(
-            row0View,
-            expectSelected: true,
-            emphasized: true,
-            context: "Dark initial selected row 0 (emphasized)"
-        )
-
-        // Drive native NSTableView selection to row 1 and verify both SwiftUI binding and transparent outer margin.
-        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-        await settleLayout(in: window)
-
-        #expect(
-            session.vm.selectedHighlightIDs == [row1ID],
-            "Selecting row 1 via NSTableView must update session.vm.selectedHighlightIDs"
-        )
-        #expect(table.selectionHighlightStyle == .none)
-
-        let row1View = try #require(table.rowView(atRow: 1, makeIfNecessary: false))
-        _ = try assertRowVisuals(
-            row1View,
-            expectSelected: true,
-            emphasized: false,
-            context: "Dark changed selected row 1 (unemphasized)"
-        )
-        _ = try assertRowVisuals(
-            row1View,
-            expectSelected: true,
-            emphasized: true,
-            context: "Dark changed selected row 1 (emphasized)"
-        )
-
-        // Verify multi-selection still works natively and keeps transparent outer margins on both rows.
-        table.selectRowIndexes(IndexSet([0, 1]), byExtendingSelection: false)
-        await settleLayout(in: window)
-
-        #expect(
-            session.vm.selectedHighlightIDs == Set([row0ID, row1ID]),
-            "Multi-selecting rows 0 and 1 via NSTableView must update session.vm.selectedHighlightIDs"
-        )
-        for row in 0..<2 {
-            let multiRowView = try #require(table.rowView(atRow: row, makeIfNecessary: false))
-            _ = try assertRowVisuals(
-                multiRowView,
-                expectSelected: true,
-                emphasized: true,
-                context: "Dark multi-selected row \(row) (emphasized)"
-            )
-        }
     }
 
-    @Test("Empty to non-empty transition applies selectionHighlightStyle .none to newly mounted NSTableView")
-    func emptyToNonEmptyTransitionDisablesSelectionHighlightStyle() async throws {
+    @Test("Empty to non-empty transition mounts ScrollView without NSTableView and keeps right-click clean")
+    func emptyToNonEmptyTransitionMountsCleanScrollView() throws {
         let (appState, source, _, cleanup) = try makeAppState(initialQuoteCount: 0)
         defer { cleanup() }
 
         let session = MainWindowSession(appState: appState)
-        let window = await makeOffscreenWindow(
+        let cardFramesBox = CardFramesBox()
+        let window = makeOffscreenWindow(
             rootView: MainWindowContentView(
                 appState: appState,
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
-            ),
+            )
+            .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
+                cardFramesBox.frames = frames
+            },
             size: NSSize(width: 1080, height: 700),
             appearance: NSAppearance(named: .darkAqua)
         )
-        defer { window.close() }
+        defer {
+            window.orderOut(nil)
+            window.contentViewController = nil
+        }
 
         #expect(session.vm.highlights.isEmpty)
-        #expect(locateMiddlePaneTableView(in: window) == nil)
+        let middlePaneEmpty = try #require(locateMiddlePaneView(in: window))
+        #expect(descendants(of: middlePaneEmpty, matching: NSTableView.self).isEmpty)
 
         let saved = try appState.repository.saveCaptured(
             CapturedPayload(
@@ -196,65 +67,64 @@ struct HighlightListSelectionStyleTests {
             tagNames: []
         )
         appState.refreshLibraryState()
-        await settleLayout(in: window)
+        settleLayout(in: window)
 
         session.vm.selectedHighlightIDs = [saved.id]
-        await settleLayout(in: window)
+        settleLayout(in: window)
 
-        let table = try #require(
-            locateMiddlePaneTableView(in: window),
-            "Expected newly mounted middle pane NSTableView after inserting first highlight"
-        )
-        #expect(table.numberOfRows == 1)
-        #expect(table.selectionHighlightStyle == .none)
+        let middlePane = try #require(locateMiddlePaneView(in: window))
+        #expect(descendants(of: middlePane, matching: NSTableView.self).isEmpty)
+        #expect(!descendants(of: middlePane, matching: NSScrollView.self).isEmpty)
 
-        let rowView = try #require(table.rowView(atRow: 0, makeIfNecessary: false))
-        _ = try assertRowVisuals(
-            rowView,
-            expectSelected: true,
-            emphasized: false,
-            context: "Empty-to-non-empty row 0 (unemphasized)"
+        let cardFrame = try #require(
+            cardFramesBox.frames[saved.id],
+            "Expected newly inserted highlight card frame to be reported"
         )
-        _ = try assertRowVisuals(
-            rowView,
-            expectSelected: true,
-            emphasized: true,
-            context: "Empty-to-non-empty row 0 (emphasized)"
+        #expect(cardFrame.width > 120 && cardFrame.height > 60)
+
+        let appearance = try #require(NSAppearance(named: .darkAqua))
+        let expectedCardFillHex = try resolveHexRGB(SageNSColors.surfaceContainerLowest, in: appearance)
+
+        try assertCleanRightClickMenuResolution(
+            onCardFrame: cardFrame,
+            in: window,
+            middlePane: middlePane,
+            expectedCardFillHex: expectedCardFillHex,
+            context: "Empty-to-non-empty dark selected card"
         )
     }
 
-    @Test("Prepending a highlight into an already-mounted non-empty list keeps selectionHighlightStyle .none on newly materialized row")
-    func prependingIntoAlreadyMountedNonEmptyListKeepsSelectionHighlightStyleNone() async throws {
+    @Test("Prepending a highlight into an already-mounted non-empty list keeps outer margins and right-click clean")
+    func prependingIntoAlreadyMountedNonEmptyListKeepsChromeClean() throws {
         let (appState, source, _, cleanup) = try makeAppState(initialQuoteCount: 2)
         defer { cleanup() }
 
         let session = MainWindowSession(appState: appState)
-        let window = await makeOffscreenWindow(
+        let cardFramesBox = CardFramesBox()
+        let window = makeOffscreenWindow(
             rootView: MainWindowContentView(
                 appState: appState,
                 vm: session.vm,
                 revisionBridge: session.revisionBridge
-            ),
+            )
+            .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
+                cardFramesBox.frames = frames
+            },
             size: NSSize(width: 1080, height: 700),
             appearance: NSAppearance(named: .darkAqua)
         )
-        defer { window.close() }
+        defer {
+            window.orderOut(nil)
+            window.contentViewController = nil
+        }
 
         let initialFirstID = try #require(session.vm.highlights.first?.id)
         session.vm.selectedHighlightIDs = [initialFirstID]
-        await settleLayout(in: window)
+        settleLayout(in: window)
 
-        let table = try #require(
-            locateMiddlePaneTableView(in: window),
-            "Expected middle pane NSTableView to be mounted for non-empty list"
-        )
-        #expect(table.numberOfRows == 2)
-        #expect(table.selectionHighlightStyle == .none)
-
-        // Prepend a new highlight into the already-mounted non-empty list.
         let prepended = try appState.repository.saveCaptured(
             CapturedPayload(
-                quote: "Newly prepended highlight materialized into an already-mounted NSTableView.",
+                quote: "Newly prepended highlight materialized into an already-mounted ScrollView.",
                 source: source,
                 capturedAt: Date(timeIntervalSince1970: 1_700_000_900)
             ),
@@ -262,31 +132,31 @@ struct HighlightListSelectionStyleTests {
             tagNames: ["new"]
         )
         appState.refreshLibraryState()
-        await settleLayout(in: window)
+        settleLayout(in: window)
 
-        #expect(table.numberOfRows == 3)
+        #expect(session.vm.highlights.count == 3)
         #expect(session.vm.highlights.first?.id == prepended.id)
+        #expect(session.vm.selectedHighlightIDs == [initialFirstID])
 
-        // Select the newly materialized row 0 and verify both unemphasized and emphasized states.
         session.vm.selectedHighlightIDs = [prepended.id]
-        await settleLayout(in: window)
+        settleLayout(in: window)
 
-        #expect(table.selectionHighlightStyle == .none)
-        let newRowView = try #require(
-            table.rowView(atRow: 0, makeIfNecessary: false),
-            "Expected newly prepended row 0 view to be materialized"
+        let middlePane = try #require(locateMiddlePaneView(in: window))
+        #expect(descendants(of: middlePane, matching: NSTableView.self).isEmpty)
+
+        let prependedFrame = try #require(
+            cardFramesBox.frames[prepended.id],
+            "Expected newly prepended card frame to be reported"
         )
-        _ = try assertRowVisuals(
-            newRowView,
-            expectSelected: true,
-            emphasized: false,
-            context: "Prepended row 0 in mounted list (unemphasized)"
-        )
-        _ = try assertRowVisuals(
-            newRowView,
-            expectSelected: true,
-            emphasized: true,
-            context: "Prepended row 0 in mounted list (emphasized)"
+        let appearance = try #require(NSAppearance(named: .darkAqua))
+        let expectedCardFillHex = try resolveHexRGB(SageNSColors.surfaceContainerLowest, in: appearance)
+
+        try assertCleanRightClickMenuResolution(
+            onCardFrame: prependedFrame,
+            in: window,
+            middlePane: middlePane,
+            expectedCardFillHex: expectedCardFillHex,
+            context: "Prepended dark selected card"
         )
     }
 
@@ -321,13 +191,674 @@ struct HighlightListSelectionStyleTests {
         #expect(darkCardFillHex == 0x0C0F0D)
     }
 
-    // MARK: - Window & Rendering Helpers
+    // MARK: - HighlightListInteractionResolver Unit Tests
+
+    @Test("Plain click selects clicked card and keeps already-selected card selected")
+    func plainClickSelectsAndKeepsSelected() {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let ordered = [idA, idB, idC]
+
+        let clickA = HighlightListInteractionResolver.nextSelection(
+            current: [],
+            clickedID: idA,
+            orderedIDs: ordered,
+            modifiers: [],
+            anchorID: nil
+        )
+        #expect(clickA == HighlightListSelectionResult(selectedIDs: [idA], anchorID: idA, focusID: idA))
+
+        let clickAAgain = HighlightListInteractionResolver.nextSelection(
+            current: [idA],
+            clickedID: idA,
+            orderedIDs: ordered,
+            modifiers: [],
+            anchorID: idA
+        )
+        #expect(clickAAgain == HighlightListSelectionResult(selectedIDs: [idA], anchorID: idA, focusID: idA))
+
+        let collapseMulti = HighlightListInteractionResolver.nextSelection(
+            current: [idA, idB, idC],
+            clickedID: idB,
+            orderedIDs: ordered,
+            modifiers: [],
+            anchorID: idA
+        )
+        #expect(collapseMulti == HighlightListSelectionResult(selectedIDs: [idB], anchorID: idB, focusID: idB))
+    }
+
+    @Test("Command-click toggles membership and maintains sensible anchor and focus")
+    func commandClickTogglesMembership() {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let ordered = [idA, idB, idC]
+
+        let addB = HighlightListInteractionResolver.nextSelection(
+            current: [idA],
+            clickedID: idB,
+            orderedIDs: ordered,
+            modifiers: .command,
+            anchorID: idA
+        )
+        #expect(addB == HighlightListSelectionResult(selectedIDs: [idA, idB], anchorID: idB, focusID: idB))
+
+        let addC = HighlightListInteractionResolver.nextSelection(
+            current: addB.selectedIDs,
+            clickedID: idC,
+            orderedIDs: ordered,
+            modifiers: .command,
+            anchorID: addB.anchorID
+        )
+        #expect(addC == HighlightListSelectionResult(selectedIDs: [idA, idB, idC], anchorID: idC, focusID: idC))
+
+        // Removing non-anchor preserves anchor
+        let removeB = HighlightListInteractionResolver.nextSelection(
+            current: addC.selectedIDs,
+            clickedID: idB,
+            orderedIDs: ordered,
+            modifiers: .command,
+            anchorID: idC
+        )
+        #expect(removeB == HighlightListSelectionResult(selectedIDs: [idA, idC], anchorID: idC, focusID: idC))
+
+        // Removing current anchor falls back to first selected in orderedIDs
+        let removeAnchor = HighlightListInteractionResolver.nextSelection(
+            current: removeB.selectedIDs,
+            clickedID: idC,
+            orderedIDs: ordered,
+            modifiers: .command,
+            anchorID: idC
+        )
+        #expect(removeAnchor == HighlightListSelectionResult(selectedIDs: [idA], anchorID: idA, focusID: idA))
+
+        // Removing last item clears selection, anchor, and focus
+        let removeLast = HighlightListInteractionResolver.nextSelection(
+            current: [idA],
+            clickedID: idA,
+            orderedIDs: ordered,
+            modifiers: .command,
+            anchorID: idA
+        )
+        #expect(removeLast == HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil))
+    }
+
+    @Test("Shift-click selects contiguous range and Command+Shift unions range while keeping anchor fixed")
+    func shiftAndCommandShiftRangeSelection() {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let idD = UUID()
+        let ordered = [idA, idB, idC, idD]
+
+        // Forward Shift-click
+        let forward = HighlightListInteractionResolver.nextSelection(
+            current: [idA],
+            clickedID: idC,
+            orderedIDs: ordered,
+            modifiers: .shift,
+            anchorID: idA
+        )
+        #expect(forward == HighlightListSelectionResult(selectedIDs: [idA, idB, idC], anchorID: idA, focusID: idC))
+
+        // Reverse Shift-click keeps anchor fixed
+        let reverse = HighlightListInteractionResolver.nextSelection(
+            current: [idC],
+            clickedID: idA,
+            orderedIDs: ordered,
+            modifiers: .shift,
+            anchorID: idC
+        )
+        #expect(reverse == HighlightListSelectionResult(selectedIDs: [idA, idB, idC], anchorID: idC, focusID: idA))
+
+        // Nil anchor falls back to first selected in orderedIDs
+        let fallbackToSelected = HighlightListInteractionResolver.nextSelection(
+            current: [idB],
+            clickedID: idD,
+            orderedIDs: ordered,
+            modifiers: .shift,
+            anchorID: nil
+        )
+        #expect(fallbackToSelected == HighlightListSelectionResult(selectedIDs: [idB, idC, idD], anchorID: idB, focusID: idD))
+
+        // Nil anchor with empty selection falls back to clickedID
+        let fallbackToClicked = HighlightListInteractionResolver.nextSelection(
+            current: [],
+            clickedID: idC,
+            orderedIDs: ordered,
+            modifiers: .shift,
+            anchorID: nil
+        )
+        #expect(fallbackToClicked == HighlightListSelectionResult(selectedIDs: [idC], anchorID: idC, focusID: idC))
+
+        // Command+Shift unions range with existing selection
+        let unionRange = HighlightListInteractionResolver.nextSelection(
+            current: [idA, idC],
+            clickedID: idD,
+            orderedIDs: ordered,
+            modifiers: [.command, .shift],
+            anchorID: idC
+        )
+        #expect(unionRange == HighlightListSelectionResult(selectedIDs: [idA, idC, idD], anchorID: idC, focusID: idD))
+    }
+
+    @Test("External selection sync reconciles anchor and focus cleanly")
+    func externalSelectionAnchorSync() {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let staleID = UUID()
+        let ordered = [idA, idB, idC]
+
+        let emptySync = HighlightListInteractionResolver.syncedAnchorAndFocus(
+            currentAnchor: idA,
+            currentFocus: idB,
+            selectedIDs: [],
+            orderedIDs: ordered
+        )
+        #expect(emptySync.anchorID == nil && emptySync.focusID == nil)
+
+        let singleSync = HighlightListInteractionResolver.syncedAnchorAndFocus(
+            currentAnchor: idA,
+            currentFocus: idA,
+            selectedIDs: [idC],
+            orderedIDs: ordered
+        )
+        #expect(singleSync.anchorID == idC && singleSync.focusID == idC)
+
+        let preservedMulti = HighlightListInteractionResolver.syncedAnchorAndFocus(
+            currentAnchor: idB,
+            currentFocus: idC,
+            selectedIDs: [idB, idC],
+            orderedIDs: ordered
+        )
+        #expect(preservedMulti.anchorID == idB && preservedMulti.focusID == idC)
+
+        let staleAnchorReplaced = HighlightListInteractionResolver.syncedAnchorAndFocus(
+            currentAnchor: staleID,
+            currentFocus: idC,
+            selectedIDs: [idB, idC],
+            orderedIDs: ordered
+        )
+        #expect(staleAnchorReplaced.anchorID == idB && staleAnchorReplaced.focusID == idC)
+
+        let staleFocusFallsBackToAnchor = HighlightListInteractionResolver.syncedAnchorAndFocus(
+            currentAnchor: idC,
+            currentFocus: staleID,
+            selectedIDs: [idB, idC],
+            orderedIDs: ordered
+        )
+        #expect(staleFocusFallsBackToAnchor.anchorID == idC && staleFocusFallsBackToAnchor.focusID == idC)
+    }
+
+    @Test("Arrow key navigation handles empty list, initial selection, clamping, Shift-extend, and Select All")
+    func arrowKeyNavigationAndSelectAll() {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let ordered = [idA, idB, idC]
+
+        // Empty list
+        let emptyDown = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .down,
+            current: [],
+            orderedIDs: [],
+            isShiftPressed: false,
+            anchorID: nil,
+            focusID: nil
+        )
+        #expect(emptyDown == HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil))
+
+        // Initial selection from empty
+        let initialDown = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .down,
+            current: [],
+            orderedIDs: ordered,
+            isShiftPressed: false,
+            anchorID: nil,
+            focusID: nil
+        )
+        #expect(initialDown == HighlightListSelectionResult(selectedIDs: [idA], anchorID: idA, focusID: idA))
+
+        let initialUp = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .up,
+            current: [],
+            orderedIDs: ordered,
+            isShiftPressed: false,
+            anchorID: nil,
+            focusID: nil
+        )
+        #expect(initialUp == HighlightListSelectionResult(selectedIDs: [idC], anchorID: idC, focusID: idC))
+
+        // Step down and clamp at end
+        let stepToB = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .down,
+            current: [idA],
+            orderedIDs: ordered,
+            isShiftPressed: false,
+            anchorID: idA,
+            focusID: idA
+        )
+        #expect(stepToB == HighlightListSelectionResult(selectedIDs: [idB], anchorID: idB, focusID: idB))
+
+        let clampBottom = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .down,
+            current: [idC],
+            orderedIDs: ordered,
+            isShiftPressed: false,
+            anchorID: idC,
+            focusID: idC
+        )
+        #expect(clampBottom == HighlightListSelectionResult(selectedIDs: [idC], anchorID: idC, focusID: idC))
+
+        // Clamp at top
+        let clampTop = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .up,
+            current: [idA],
+            orderedIDs: ordered,
+            isShiftPressed: false,
+            anchorID: idA,
+            focusID: idA
+        )
+        #expect(clampTop == HighlightListSelectionResult(selectedIDs: [idA], anchorID: idA, focusID: idA))
+
+        // Shift+Down extends, Shift+Up shrinks back toward anchor
+        let shiftExtend = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .down,
+            current: [idA],
+            orderedIDs: ordered,
+            isShiftPressed: true,
+            anchorID: idA,
+            focusID: idA
+        )
+        #expect(shiftExtend == HighlightListSelectionResult(selectedIDs: [idA, idB], anchorID: idA, focusID: idB))
+
+        let shiftExtendMore = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .down,
+            current: shiftExtend.selectedIDs,
+            orderedIDs: ordered,
+            isShiftPressed: true,
+            anchorID: shiftExtend.anchorID,
+            focusID: shiftExtend.focusID
+        )
+        #expect(shiftExtendMore == HighlightListSelectionResult(selectedIDs: [idA, idB, idC], anchorID: idA, focusID: idC))
+
+        let shiftShrink = HighlightListInteractionResolver.nextSelectionForArrowKey(
+            direction: .up,
+            current: shiftExtendMore.selectedIDs,
+            orderedIDs: ordered,
+            isShiftPressed: true,
+            anchorID: shiftExtendMore.anchorID,
+            focusID: shiftExtendMore.focusID
+        )
+        #expect(shiftShrink == HighlightListSelectionResult(selectedIDs: [idA, idB], anchorID: idA, focusID: idB))
+
+        // Select All
+        let allSelected = HighlightListInteractionResolver.selectAll(orderedIDs: ordered)
+        #expect(allSelected == HighlightListSelectionResult(selectedIDs: [idA, idB, idC], anchorID: idA, focusID: idC))
+
+        let emptySelectAll = HighlightListInteractionResolver.selectAll(orderedIDs: [])
+        #expect(emptySelectAll == HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil))
+    }
+
+    @Test("Context menu target resolution handles single, multi-hit, multi-miss, and stale IDs")
+    func contextMenuTargetResolution() {
+        let idA = UUID()
+        let idB = UUID()
+        let idC = UUID()
+        let staleID = UUID()
+        let ordered = [idA, idB, idC]
+
+        // Single unselected
+        #expect(
+            HighlightListInteractionResolver.contextMenuTargetIDs(
+                forClickedID: idB,
+                selectedIDs: [idA],
+                orderedIDs: ordered
+            ) == [idB]
+        )
+
+        // Single selected
+        #expect(
+            HighlightListInteractionResolver.contextMenuTargetIDs(
+                forClickedID: idA,
+                selectedIDs: [idA],
+                orderedIDs: ordered
+            ) == [idA]
+        )
+
+        // Multi-selected hit
+        #expect(
+            HighlightListInteractionResolver.contextMenuTargetIDs(
+                forClickedID: idB,
+                selectedIDs: [idA, idB],
+                orderedIDs: ordered
+            ) == [idA, idB]
+        )
+
+        // Multi-selected miss
+        #expect(
+            HighlightListInteractionResolver.contextMenuTargetIDs(
+                forClickedID: idC,
+                selectedIDs: [idA, idB],
+                orderedIDs: ordered
+            ) == [idC]
+        )
+
+        // Stale IDs filtered down to 1 -> returns [clickedID]
+        #expect(
+            HighlightListInteractionResolver.contextMenuTargetIDs(
+                forClickedID: idA,
+                selectedIDs: [idA, staleID],
+                orderedIDs: ordered
+            ) == [idA]
+        )
+
+        // Stale IDs filtered while >= 2 valid remain -> returns valid intersection
+        #expect(
+            HighlightListInteractionResolver.contextMenuTargetIDs(
+                forClickedID: idA,
+                selectedIDs: [idA, idB, staleID],
+                orderedIDs: ordered
+            ) == [idA, idB]
+        )
+    }
+
+    // MARK: - Window, Rendering & Live Right-Click Helpers
+
+    @MainActor
+    private final class CardFramesBox {
+        var frames: [UUID: CGRect] = [:]
+    }
+
+    private func assertCardsAndLiveRightClickChrome(
+        appearanceName: NSAppearance.Name,
+        label: String
+    ) throws {
+        let (appState, _, _, cleanup) = try makeAppState(initialQuoteCount: 2)
+        defer { cleanup() }
+
+        let appearance = try #require(NSAppearance(named: appearanceName))
+        let expectedCardFillHex = try resolveHexRGB(SageNSColors.surfaceContainerLowest, in: appearance)
+
+        let session = MainWindowSession(appState: appState)
+        let cardFramesBox = CardFramesBox()
+        let window = makeOffscreenWindow(
+            rootView: MainWindowContentView(
+                appState: appState,
+                vm: session.vm,
+                revisionBridge: session.revisionBridge
+            )
+            .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
+                cardFramesBox.frames = frames
+            },
+            size: NSSize(width: 1080, height: 700),
+            appearance: appearance
+        )
+        defer {
+            window.orderOut(nil)
+            window.contentViewController = nil
+        }
+
+        #expect(session.vm.highlights.count == 2)
+        let card0ID = session.vm.highlights[0].id
+        let card1ID = session.vm.highlights[1].id
+
+        session.vm.selectedHighlightIDs = [card0ID]
+        settleLayout(in: window)
+
+        let middlePane = try #require(
+            locateMiddlePaneView(in: window),
+            "\(label): expected to locate middle pane inside MainWindowContentView"
+        )
+        #expect(
+            descendants(of: middlePane, matching: NSTableView.self).isEmpty,
+            "\(label): middle pane must not contain any NSTableView"
+        )
+
+        let card0Frame = try #require(cardFramesBox.frames[card0ID], "\(label): expected card 0 frame")
+        let card1Frame = try #require(cardFramesBox.frames[card1ID], "\(label): expected card 1 frame")
+
+        // 1. Right-click already-selected card 0: menu resolves cleanly, no NSTableView/NSMenuHighlightView, clean outer margins, selection preserved.
+        let selectedMenu = try assertCleanRightClickMenuResolution(
+            onCardFrame: card0Frame,
+            in: window,
+            middlePane: middlePane,
+            expectedCardFillHex: expectedCardFillHex,
+            context: "\(label) selected card 0"
+        )
+        let selectedActions = selectedMenu.items.filter { !$0.isSeparatorItem }
+        let selectedHasDivider = selectedMenu.items.contains(where: { $0.isSeparatorItem })
+        #expect(selectedActions.count == 3, "\(label) selected card 0: expected Merge, Copy Quote, and Delete Slip items")
+        #expect(selectedHasDivider, "\(label) selected card 0: expected divider separator")
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "\(label): right-clicking already-selected card must preserve selection"
+        )
+
+        // 2. Right-click unselected card 1: menu resolves cleanly, no NSMenuHighlightView, clean outer margins, selection NOT mutated.
+        let unselectedMenu = try assertCleanRightClickMenuResolution(
+            onCardFrame: card1Frame,
+            in: window,
+            middlePane: middlePane,
+            expectedCardFillHex: expectedCardFillHex,
+            context: "\(label) unselected card 1"
+        )
+        let unselectedActions = unselectedMenu.items.filter { !$0.isSeparatorItem }
+        #expect(unselectedActions.count == 3, "\(label) unselected card 1: expected Merge, Copy Quote, and Delete Slip items")
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "\(label): right-clicking an unselected card must not mutate vm.selectedHighlightIDs"
+        )
+
+        // 3. Multi-select both cards and right-click card 0: menu resolves cleanly with multi-selection items and clean margins.
+        session.vm.selectedHighlightIDs = [card0ID, card1ID]
+        settleLayout(in: window)
+        let multiMenu = try assertCleanRightClickMenuResolution(
+            onCardFrame: card0Frame,
+            in: window,
+            middlePane: middlePane,
+            expectedCardFillHex: expectedCardFillHex,
+            context: "\(label) multi-selected card 0"
+        )
+        let multiActions = multiMenu.items.filter { !$0.isSeparatorItem }
+        let multiHasDivider = multiMenu.items.contains(where: { $0.isSeparatorItem })
+        #expect(multiActions.count == 2, "\(label) multi-selected card 0: expected Merge Selected and Delete Selected Slips items")
+        #expect(multiHasDivider, "\(label) multi-selected card 0: expected divider separator")
+        #expect(
+            session.vm.selectedHighlightIDs == Set([card0ID, card1ID]),
+            "\(label): right-clicking a multi-selected card must preserve multi-selection"
+        )
+    }
+
+    /// Resolves the live AppKit `NSMenu` for a real `rightMouseDown` event on the card via the
+    /// exact view-hierarchy `menu(for:)` chain (without entering `NSMenuTrackingSession`, whose
+    /// `HIToolbox` `_DPSNextEvent` bridge installs a `CFRunLoopStop` source that terminates
+    /// `swiftpm-testing-helper`'s `CFMainExecutor.run()` on subsequent async tests).
+    @discardableResult
+    private func assertCleanRightClickMenuResolution(
+        onCardFrame cardFrame: CGRect,
+        in window: NSWindow,
+        middlePane: NSView,
+        expectedCardFillHex: UInt32,
+        context: String
+    ) throws -> NSMenu {
+        let contentView = try #require(window.contentView)
+        let contentHeight = contentView.bounds.height
+
+        let beforeSamples = try sampleCardAndOuterMarginHexColors(
+            cardFrameInGlobal: cardFrame,
+            in: window
+        )
+        #expect(
+            beforeSamples.top == beforeSamples.paneBackground,
+            "\(context) idle: outer top margin (\(hexString(beforeSamples.top))) must match middle pane background (\(hexString(beforeSamples.paneBackground)))"
+        )
+        #expect(
+            beforeSamples.leading == beforeSamples.paneBackground,
+            "\(context) idle: outer leading margin (\(hexString(beforeSamples.leading))) must match middle pane background (\(hexString(beforeSamples.paneBackground)))"
+        )
+        #expect(
+            beforeSamples.trailing == beforeSamples.paneBackground,
+            "\(context) idle: outer trailing margin (\(hexString(beforeSamples.trailing))) must match middle pane background (\(hexString(beforeSamples.paneBackground)))"
+        )
+
+        // Convert SwiftUI .global top-down coordinates to AppKit window coordinates (bottom-left origin).
+        let clickPointInWindow = NSPoint(
+            x: cardFrame.midX,
+            y: contentHeight - cardFrame.midY
+        )
+        let rightClick = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown,
+                location: clickPointInWindow,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1.0
+            )
+        )
+
+        let hitView = try #require(
+            contentView.hitTest(clickPointInWindow),
+            "\(context): expected hitTest to resolve a view inside the highlight card"
+        )
+        let resolvedMenu = try #require(
+            resolveContextMenu(from: hitView, event: rightClick),
+            "\(context): expected SwiftUI .contextMenu to produce a live NSMenu for rightMouseDown"
+        )
+
+        let menuHighlightViews = descendantViewClassNames(in: middlePane)
+            .filter { $0.contains("MenuHighlight") }
+        let tableViews = descendants(of: middlePane, matching: NSTableView.self)
+
+        #expect(
+            menuHighlightViews.isEmpty,
+            "\(context): right-clicking must not insert NSMenuHighlightView, found: \(menuHighlightViews)"
+        )
+        #expect(
+            tableViews.isEmpty,
+            "\(context): middle pane must not contain NSTableView, found \(tableViews.count)"
+        )
+
+        let afterSamples = try sampleCardAndOuterMarginHexColors(
+            cardFrameInGlobal: cardFrame,
+            in: window
+        )
+        #expect(
+            afterSamples.top == beforeSamples.paneBackground,
+            "\(context): outer top margin after right-click menu resolution (\(hexString(afterSamples.top))) must match clean pane background (\(hexString(beforeSamples.paneBackground)))"
+        )
+        #expect(
+            afterSamples.leading == beforeSamples.paneBackground,
+            "\(context): outer leading margin after right-click menu resolution (\(hexString(afterSamples.leading))) must match clean pane background (\(hexString(beforeSamples.paneBackground)))"
+        )
+        #expect(
+            afterSamples.trailing == beforeSamples.paneBackground,
+            "\(context): outer trailing margin after right-click menu resolution (\(hexString(afterSamples.trailing))) must match clean pane background (\(hexString(beforeSamples.paneBackground)))"
+        )
+        // Positive control: verify card interior rendered its card fill and is distinct from outer margin.
+        #expect(
+            colorsAreClose(afterSamples.interior, expectedCardFillHex),
+            "\(context): positive control card interior (\(hexString(afterSamples.interior))) must match card fill (\(hexString(expectedCardFillHex)))"
+        )
+        #expect(
+            afterSamples.interior != afterSamples.top,
+            "\(context): positive control card interior must differ from outer margin background"
+        )
+
+        return resolvedMenu
+    }
+
+    private func resolveContextMenu(from view: NSView, event: NSEvent) -> NSMenu? {
+        var current: NSView? = view
+        while let candidate = current {
+            if let menu = candidate.menu(for: event) {
+                return menu
+            }
+            current = candidate.superview
+        }
+        return nil
+    }
+
+    private struct CardMarginHexSample {
+        let top: UInt32
+        let leading: UInt32
+        let trailing: UInt32
+        let interior: UInt32
+        let paneBackground: UInt32
+    }
+
+    private func sampleCardAndOuterMarginHexColors(
+        cardFrameInGlobal cardFrame: CGRect,
+        in window: NSWindow
+    ) throws -> CardMarginHexSample {
+        let contentView = try #require(window.contentView)
+        let bounds = contentView.bounds
+        let rep = try #require(contentView.bitmapImageRepForCachingDisplay(in: bounds))
+        contentView.cacheDisplay(in: bounds, to: rep)
+
+        // NSBitmapImageRep colorAt(x:y:) uses y=0 at top of bitmap, matching SwiftUI .global Y.
+        let topMarginPoint = NSPoint(x: cardFrame.midX, y: cardFrame.minY - 6)
+        let leadingMarginPoint = NSPoint(x: cardFrame.minX - 8, y: cardFrame.midY)
+        let trailingMarginPoint = NSPoint(x: cardFrame.maxX + 8, y: cardFrame.midY)
+        // Sample inside card bottom-right corner padding area (free of text) for card fill positive control.
+        let interiorPoint = NSPoint(x: cardFrame.maxX - 8, y: cardFrame.maxY - 8)
+        // Sample empty middle pane background near bottom of window, well below the cards.
+        let paneBackgroundPoint = NSPoint(x: cardFrame.midX, y: bounds.height - 24)
+
+        return CardMarginHexSample(
+            top: try pixelHexRGB(in: rep, bounds: bounds, atTopDownPoint: topMarginPoint),
+            leading: try pixelHexRGB(in: rep, bounds: bounds, atTopDownPoint: leadingMarginPoint),
+            trailing: try pixelHexRGB(in: rep, bounds: bounds, atTopDownPoint: trailingMarginPoint),
+            interior: try pixelHexRGB(in: rep, bounds: bounds, atTopDownPoint: interiorPoint),
+            paneBackground: try pixelHexRGB(in: rep, bounds: bounds, atTopDownPoint: paneBackgroundPoint)
+        )
+    }
+
+    private func pixelHexRGB(
+        in rep: NSBitmapImageRep,
+        bounds: NSRect,
+        atTopDownPoint point: NSPoint
+    ) throws -> UInt32 {
+        let scaleX = CGFloat(rep.pixelsWide) / max(bounds.width, 1)
+        let scaleY = CGFloat(rep.pixelsHigh) / max(bounds.height, 1)
+        let pixelX = min(max(Int((point.x * scaleX).rounded(.down)), 0), rep.pixelsWide - 1)
+        let pixelY = min(max(Int((point.y * scaleY).rounded(.down)), 0), rep.pixelsHigh - 1)
+        let rawColor = try #require(
+            rep.colorAt(x: pixelX, y: pixelY),
+            "Expected color at pixel (\(pixelX), \(pixelY))"
+        )
+        let srgb = try #require(rawColor.usingColorSpace(.sRGB))
+        let r = UInt32((srgb.redComponent * 255.0).rounded())
+        let g = UInt32((srgb.greenComponent * 255.0).rounded())
+        let b = UInt32((srgb.blueComponent * 255.0).rounded())
+        return (r << 16) | (g << 8) | b
+    }
+
+    private func colorsAreClose(_ lhs: UInt32, _ rhs: UInt32, tolerance: Int = 6) -> Bool {
+        let lr = Int((lhs >> 16) & 0xFF)
+        let lg = Int((lhs >> 8) & 0xFF)
+        let lb = Int(lhs & 0xFF)
+        let rr = Int((rhs >> 16) & 0xFF)
+        let rg = Int((rhs >> 8) & 0xFF)
+        let rb = Int(rhs & 0xFF)
+        return abs(lr - rr) <= tolerance && abs(lg - rg) <= tolerance && abs(lb - rb) <= tolerance
+    }
+
+    private func hexString(_ value: UInt32) -> String {
+        String(format: "#%06X", value)
+    }
 
     private func makeOffscreenWindow<Content: View>(
         rootView: Content,
         size: NSSize,
         appearance: NSAppearance?
-    ) async -> NSWindow {
+    ) -> NSWindow {
         _ = NSApplication.shared
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sceneBridgingOptions = .all
@@ -342,119 +873,18 @@ struct HighlightListSelectionStyleTests {
         window.contentViewController = hostingController
         window.setContentSize(size)
         window.orderBack(nil)
-        await settleLayout(in: window)
+        settleLayout(in: window)
         return window
     }
 
-    private func settleLayout(in window: NSWindow) async {
+    private func settleLayout(in window: NSWindow) {
         for _ in 0..<3 {
             window.layoutIfNeeded()
             window.displayIfNeeded()
-            try? await Task.sleep(for: .milliseconds(80))
+            _ = CFRunLoopRunInMode(.defaultMode, 0.08, false)
         }
         window.layoutIfNeeded()
         window.displayIfNeeded()
-    }
-
-    private struct RowPixelSample {
-        let interiorAlpha: CGFloat
-        let topMarginAlpha: CGFloat
-        let leadingMarginAlpha: CGFloat
-    }
-
-    private func assertRowVisuals(
-        _ rowView: NSTableRowView,
-        expectSelected: Bool,
-        emphasized: Bool,
-        context: String
-    ) throws -> RowPixelSample {
-        let previousEmphasized = rowView.isEmphasized
-        rowView.isEmphasized = emphasized
-        defer {
-            rowView.isEmphasized = previousEmphasized
-        }
-        rowView.needsDisplay = true
-        rowView.displayIfNeeded()
-
-        #expect(
-            rowView.isSelected == expectSelected,
-            "\(context): expected isSelected == \(expectSelected), got \(rowView.isSelected)"
-        )
-        #expect(
-            rowView.isEmphasized == emphasized,
-            "\(context): expected isEmphasized == \(emphasized), got \(rowView.isEmphasized)"
-        )
-        #expect(
-            rowView.selectionHighlightStyle == .none,
-            "\(context): expected rowView.selectionHighlightStyle == .none"
-        )
-        #expect(
-            rowView.interiorBackgroundStyle == .normal,
-            "\(context): expected interiorBackgroundStyle == .normal, got \(rowView.interiorBackgroundStyle)"
-        )
-
-        let bounds = rowView.bounds
-        #expect(
-            bounds.width > 32 && bounds.height > 12,
-            "\(context): expected row bounds wider than 32pt and taller than 12pt for listRowInsets margin sampling, got \(bounds)"
-        )
-
-        let rep = try #require(
-            rowView.bitmapImageRepForCachingDisplay(in: bounds),
-            "\(context): expected bitmapImageRepForCachingDisplay for row view"
-        )
-        rowView.cacheDisplay(in: bounds, to: rep)
-
-        let interiorAlpha = try pixelAlpha(
-            in: rep,
-            bounds: bounds,
-            at: NSPoint(x: bounds.midX, y: bounds.midY)
-        )
-        let topMarginAlpha = try pixelAlpha(
-            in: rep,
-            bounds: bounds,
-            at: NSPoint(x: bounds.midX, y: 2)
-        )
-        let leadingMarginAlpha = try pixelAlpha(
-            in: rep,
-            bounds: bounds,
-            at: NSPoint(x: 6, y: bounds.midY)
-        )
-
-        #expect(
-            interiorAlpha > 0.99,
-            "\(context): positive control card interior pixel must be opaque (alpha > 0.99), got \(interiorAlpha)"
-        )
-        #expect(
-            topMarginAlpha == 0,
-            "\(context): outer top inset margin must be transparent (alpha 0), got \(topMarginAlpha)"
-        )
-        #expect(
-            leadingMarginAlpha == 0,
-            "\(context): outer leading inset margin must be transparent (alpha 0), got \(leadingMarginAlpha)"
-        )
-
-        return RowPixelSample(
-            interiorAlpha: interiorAlpha,
-            topMarginAlpha: topMarginAlpha,
-            leadingMarginAlpha: leadingMarginAlpha
-        )
-    }
-
-    private func pixelAlpha(
-        in rep: NSBitmapImageRep,
-        bounds: NSRect,
-        at point: NSPoint
-    ) throws -> CGFloat {
-        let scaleX = CGFloat(rep.pixelsWide) / max(bounds.width, 1)
-        let scaleY = CGFloat(rep.pixelsHigh) / max(bounds.height, 1)
-        let pixelX = min(max(Int((point.x * scaleX).rounded(.down)), 0), rep.pixelsWide - 1)
-        let pixelY = min(max(Int((point.y * scaleY).rounded(.down)), 0), rep.pixelsHigh - 1)
-        let color = try #require(
-            rep.colorAt(x: pixelX, y: pixelY),
-            "Expected color at pixel (\(pixelX), \(pixelY))"
-        )
-        return color.alphaComponent
     }
 
     private func resolveHexRGB(_ color: NSColor, in appearance: NSAppearance) throws -> UInt32 {
@@ -469,14 +899,21 @@ struct HighlightListSelectionStyleTests {
         return (r << 16) | (g << 8) | b
     }
 
-    private func locateMiddlePaneTableView(in window: NSWindow) -> NSTableView? {
+    private func locateMiddlePaneView(in window: NSWindow) -> NSView? {
         guard let rootView = window.contentView else { return nil }
         let splitViews = descendants(of: rootView, matching: NSSplitView.self)
         guard let masterDetailSplitView = splitViews.last(where: { $0.arrangedSubviews.count >= 2 }) else {
             return nil
         }
-        let highlightListPaneView = masterDetailSplitView.arrangedSubviews[0]
-        return descendants(of: highlightListPaneView, matching: NSTableView.self).first
+        return masterDetailSplitView.arrangedSubviews[0]
+    }
+
+    private func descendantViewClassNames(in view: NSView) -> [String] {
+        var result: [String] = [NSStringFromClass(type(of: view))]
+        for subview in view.subviews {
+            result.append(contentsOf: descendantViewClassNames(in: subview))
+        }
+        return result
     }
 
     private func descendants<T: NSView>(of view: NSView, matching type: T.Type) -> [T] {

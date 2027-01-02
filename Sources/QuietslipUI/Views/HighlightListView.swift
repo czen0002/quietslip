@@ -43,6 +43,17 @@ struct WorkspacePaneHeaderFramesKey: PreferenceKey {
     }
 }
 
+internal struct HighlightListCardFramesKey: PreferenceKey {
+    static let defaultValue: [UUID: CGRect] = [:]
+
+    static func reduce(
+        value: inout [UUID: CGRect],
+        nextValue: () -> [UUID: CGRect]
+    ) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 extension View {
     func reportWorkspacePaneHeaderFrame(_ id: WorkspacePaneHeaderID) -> some View {
         background(
@@ -53,6 +64,239 @@ extension View {
                 )
             }
         )
+    }
+
+    func reportHighlightListCardFrame(_ id: UUID) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: HighlightListCardFramesKey.self,
+                    value: [id: proxy.frame(in: .global)]
+                )
+            }
+        )
+    }
+}
+
+// MARK: - Highlight List Interaction Resolution
+
+internal struct HighlightListSelectionResult: Equatable, Sendable {
+    let selectedIDs: Set<UUID>
+    let anchorID: UUID?
+    let focusID: UUID?
+}
+
+internal enum HighlightListNavigationDirection: Equatable, Sendable {
+    case up
+    case down
+}
+
+internal enum HighlightListInteractionResolver {
+    static func nextSelection(
+        current: Set<UUID>,
+        clickedID: UUID,
+        orderedIDs: [UUID],
+        modifiers: NSEvent.ModifierFlags,
+        anchorID: UUID?
+    ) -> HighlightListSelectionResult {
+        let isShift = modifiers.contains(.shift)
+        let isCommand = modifiers.contains(.command)
+
+        if isShift {
+            let effectiveAnchorID: UUID
+            if let anchorID, orderedIDs.contains(anchorID) {
+                effectiveAnchorID = anchorID
+            } else if let firstSelected = orderedIDs.first(where: { current.contains($0) }) {
+                effectiveAnchorID = firstSelected
+            } else {
+                effectiveAnchorID = clickedID
+            }
+
+            if let anchorIndex = orderedIDs.firstIndex(of: effectiveAnchorID),
+               let clickedIndex = orderedIDs.firstIndex(of: clickedID) {
+                let lower = min(anchorIndex, clickedIndex)
+                let upper = max(anchorIndex, clickedIndex)
+                let rangeIDs = Set(orderedIDs[lower...upper])
+                let targetIDs = isCommand ? current.union(rangeIDs) : rangeIDs
+                return HighlightListSelectionResult(
+                    selectedIDs: targetIDs,
+                    anchorID: effectiveAnchorID,
+                    focusID: clickedID
+                )
+            }
+
+            let targetIDs = isCommand ? current.union([clickedID]) : [clickedID]
+            return HighlightListSelectionResult(
+                selectedIDs: targetIDs,
+                anchorID: clickedID,
+                focusID: clickedID
+            )
+        }
+
+        if isCommand {
+            var nextSelectedIDs = current
+            let wasPresent = nextSelectedIDs.contains(clickedID)
+            if wasPresent {
+                nextSelectedIDs.remove(clickedID)
+            } else {
+                nextSelectedIDs.insert(clickedID)
+            }
+
+            let nextAnchor: UUID?
+            let nextFocus: UUID?
+            if !wasPresent {
+                nextAnchor = clickedID
+                nextFocus = clickedID
+            } else if nextSelectedIDs.isEmpty {
+                nextAnchor = nil
+                nextFocus = nil
+            } else if let anchorID, nextSelectedIDs.contains(anchorID) {
+                nextAnchor = anchorID
+                nextFocus = anchorID
+            } else {
+                let fallback = orderedIDs.first(where: { nextSelectedIDs.contains($0) })
+                    ?? nextSelectedIDs.first
+                nextAnchor = fallback
+                nextFocus = fallback
+            }
+
+            return HighlightListSelectionResult(
+                selectedIDs: nextSelectedIDs,
+                anchorID: nextAnchor,
+                focusID: nextFocus
+            )
+        }
+
+        return HighlightListSelectionResult(
+            selectedIDs: [clickedID],
+            anchorID: clickedID,
+            focusID: clickedID
+        )
+    }
+
+    static func contextMenuTargetIDs(
+        forClickedID clickedID: UUID,
+        selectedIDs: Set<UUID>,
+        orderedIDs: [UUID]
+    ) -> Set<UUID> {
+        if selectedIDs.count > 1 && selectedIDs.contains(clickedID) {
+            let validSelected = selectedIDs.intersection(orderedIDs)
+            if validSelected.count > 1 {
+                return validSelected
+            }
+        }
+        return [clickedID]
+    }
+
+    static func nextSelectionForArrowKey(
+        direction: HighlightListNavigationDirection,
+        current: Set<UUID>,
+        orderedIDs: [UUID],
+        isShiftPressed: Bool,
+        anchorID: UUID?,
+        focusID: UUID?
+    ) -> HighlightListSelectionResult {
+        guard !orderedIDs.isEmpty else {
+            return HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil)
+        }
+
+        let currentFocusIndex: Int?
+        if let focusID, current.contains(focusID), let idx = orderedIDs.firstIndex(of: focusID) {
+            currentFocusIndex = idx
+        } else if let anchorID, current.contains(anchorID), let idx = orderedIDs.firstIndex(of: anchorID) {
+            currentFocusIndex = idx
+        } else if !current.isEmpty {
+            switch direction {
+            case .down:
+                currentFocusIndex = orderedIDs.lastIndex(where: { current.contains($0) })
+            case .up:
+                currentFocusIndex = orderedIDs.firstIndex(where: { current.contains($0) })
+            }
+        } else {
+            currentFocusIndex = nil
+        }
+
+        guard let startIndex = currentFocusIndex else {
+            let initialID: UUID = switch direction {
+            case .down: orderedIDs[0]
+            case .up: orderedIDs[orderedIDs.count - 1]
+            }
+            return HighlightListSelectionResult(
+                selectedIDs: [initialID],
+                anchorID: initialID,
+                focusID: initialID
+            )
+        }
+
+        let targetIndex: Int = switch direction {
+        case .up: max(0, startIndex - 1)
+        case .down: min(orderedIDs.count - 1, startIndex + 1)
+        }
+        let targetID = orderedIDs[targetIndex]
+
+        if isShiftPressed {
+            let effectiveAnchorID: UUID
+            if let anchorID, current.contains(anchorID), orderedIDs.contains(anchorID) {
+                effectiveAnchorID = anchorID
+            } else {
+                effectiveAnchorID = orderedIDs[startIndex]
+            }
+            let anchorIndex = orderedIDs.firstIndex(of: effectiveAnchorID) ?? startIndex
+            let lower = min(anchorIndex, targetIndex)
+            let upper = max(anchorIndex, targetIndex)
+            let rangeIDs = Set(orderedIDs[lower...upper])
+            return HighlightListSelectionResult(
+                selectedIDs: rangeIDs,
+                anchorID: effectiveAnchorID,
+                focusID: targetID
+            )
+        }
+
+        return HighlightListSelectionResult(
+            selectedIDs: [targetID],
+            anchorID: targetID,
+            focusID: targetID
+        )
+    }
+
+    static func selectAll(orderedIDs: [UUID]) -> HighlightListSelectionResult {
+        guard let firstID = orderedIDs.first, let lastID = orderedIDs.last else {
+            return HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil)
+        }
+        return HighlightListSelectionResult(
+            selectedIDs: Set(orderedIDs),
+            anchorID: firstID,
+            focusID: lastID
+        )
+    }
+
+    static func syncedAnchorAndFocus(
+        currentAnchor: UUID?,
+        currentFocus: UUID?,
+        selectedIDs: Set<UUID>,
+        orderedIDs: [UUID]
+    ) -> (anchorID: UUID?, focusID: UUID?) {
+        let validOrderedSelected = orderedIDs.filter { selectedIDs.contains($0) }
+        guard !validOrderedSelected.isEmpty else {
+            return (nil, nil)
+        }
+        if validOrderedSelected.count == 1, let onlyID = validOrderedSelected.first {
+            return (onlyID, onlyID)
+        }
+        let validSet = Set(validOrderedSelected)
+        let resolvedAnchor: UUID
+        if let currentAnchor, validSet.contains(currentAnchor) {
+            resolvedAnchor = currentAnchor
+        } else {
+            resolvedAnchor = validOrderedSelected[0]
+        }
+        let resolvedFocus: UUID
+        if let currentFocus, validSet.contains(currentFocus) {
+            resolvedFocus = currentFocus
+        } else {
+            resolvedFocus = resolvedAnchor
+        }
+        return (resolvedAnchor, resolvedFocus)
     }
 }
 
@@ -66,6 +310,9 @@ public struct HighlightListView: View {
 
     @State private var pendingDeleteIDs: Set<UUID> = []
     @State private var isConfirmingDelete: Bool = false
+    @State private var anchorHighlightID: UUID?
+    @State private var focusHighlightID: UUID?
+    @FocusState private var isListFocused: Bool
 
     @MainActor
     public init(
@@ -165,56 +412,189 @@ public struct HighlightListView: View {
     }
 
     private var streamListView: some View {
-        ScrollViewReader { scrollProxy in
-            List(vm.highlights, selection: $vm.selectedHighlightIDs) { detail in
-                HighlightListCardView(
-                    detail: detail,
-                    isSelected: vm.selectedHighlightIDs.contains(detail.id)
-                )
-                .id(detail.id)
-                .tag(detail.id)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                .listRowBackground(Color.clear)
+        let orderedHighlightIDs = vm.highlights.map(\.id)
+
+        return ScrollViewReader { scrollProxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(vm.highlights) { detail in
+                        let isSelected = vm.selectedHighlightIDs.contains(detail.id)
+                        HighlightListCardView(
+                            detail: detail,
+                            isSelected: isSelected
+                        )
+                        .id(detail.id)
+                        .reportHighlightListCardFrame(detail.id)
+                        .onTapGesture {
+                            isListFocused = true
+                            handleCardClick(detail.id, orderedHighlightIDs: orderedHighlightIDs)
+                        }
+                        .contextMenu {
+                            let targetIDs = HighlightListInteractionResolver.contextMenuTargetIDs(
+                                forClickedID: detail.id,
+                                selectedIDs: vm.selectedHighlightIDs,
+                                orderedIDs: orderedHighlightIDs
+                            )
+                            highlightContextMenu(for: targetIDs)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .contentMargins(.vertical, 10, for: .scrollContent)
-            .background(HighlightListRowHeightRefresher(rowIDs: vm.highlights.map(\.id)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(SageColors.surfaceContainerLow)
+            .focusable()
+            .focused($isListFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: .down) { keyPress in
+                handleKeyPress(keyPress, orderedHighlightIDs: orderedHighlightIDs, scrollProxy: scrollProxy)
+            }
+            .background {
+                if isListFocused && !orderedHighlightIDs.isEmpty {
+                    Button(action: {
+                        handleSelectAll(orderedHighlightIDs: orderedHighlightIDs)
+                    }) {
+                        EmptyView()
+                    }
+                    .keyboardShortcut("a", modifiers: .command)
+                    .opacity(0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
             .onAppear {
+                syncAnchorAndFocus(orderedHighlightIDs: orderedHighlightIDs)
                 handlePendingScrollIfNeeded(using: scrollProxy)
             }
             .onChange(of: vm.scrollRequest) { _, _ in
                 handlePendingScrollIfNeeded(using: scrollProxy)
             }
-            .contextMenu(forSelectionType: UUID.self) { selectedIDs in
-                Button(L10n.HighlightList.mergeSelected(language: language)) {
-                    vm.selectedHighlightIDs = selectedIDs
-                    vm.mergeSelected(undoManager: undoManager)
-                }
-                .disabled(!vm.canMerge(ids: selectedIDs))
-
-                if selectedIDs.count == 1, let id = selectedIDs.first {
-                    Divider()
-
-                    Button(L10n.HighlightList.copyText(language: language)) {
-                        _ = vm.copyHighlightText(id: id)
-                    }
-
-                    Button(L10n.HighlightList.deleteHighlight(language: language), role: .destructive) {
-                        pendingDeleteIDs = [id]
-                        isConfirmingDelete = true
-                    }
-                } else if selectedIDs.count > 1 {
-                    Divider()
-
-                    Button(L10n.HighlightList.deleteSelectedHighlights(language: language), role: .destructive) {
-                        pendingDeleteIDs = selectedIDs
-                        isConfirmingDelete = true
-                    }
-                }
+            .onChange(of: vm.selectedHighlightIDs) { _, _ in
+                syncAnchorAndFocus(orderedHighlightIDs: vm.highlights.map(\.id))
+            }
+            .onChange(of: orderedHighlightIDs) { _, newIDs in
+                syncAnchorAndFocus(orderedHighlightIDs: newIDs)
             }
         }
+    }
+
+    @ViewBuilder
+    private func highlightContextMenu(for targetIDs: Set<UUID>) -> some View {
+        Button(L10n.HighlightList.mergeSelected(language: language)) {
+            vm.selectedHighlightIDs = targetIDs
+            vm.mergeSelected(undoManager: undoManager)
+        }
+        .disabled(!vm.canMerge(ids: targetIDs))
+
+        if targetIDs.count == 1, let id = targetIDs.first {
+            Divider()
+
+            Button(L10n.HighlightList.copyText(language: language)) {
+                _ = vm.copyHighlightText(id: id)
+            }
+
+            Button(L10n.HighlightList.deleteHighlight(language: language), role: .destructive) {
+                pendingDeleteIDs = [id]
+                isConfirmingDelete = true
+            }
+        } else if targetIDs.count > 1 {
+            Divider()
+
+            Button(L10n.HighlightList.deleteSelectedHighlights(language: language), role: .destructive) {
+                pendingDeleteIDs = targetIDs
+                isConfirmingDelete = true
+            }
+        }
+    }
+
+    private func handleCardClick(_ highlightID: UUID, orderedHighlightIDs: [UUID]) {
+        let result = HighlightListInteractionResolver.nextSelection(
+            current: vm.selectedHighlightIDs,
+            clickedID: highlightID,
+            orderedIDs: orderedHighlightIDs,
+            modifiers: NSEvent.modifierFlags,
+            anchorID: anchorHighlightID
+        )
+        applySelectionResult(result)
+    }
+
+    private func handleKeyPress(
+        _ keyPress: KeyPress,
+        orderedHighlightIDs: [UUID],
+        scrollProxy: ScrollViewProxy
+    ) -> KeyPress.Result {
+        guard isListFocused, !isTextInputFirstResponder else {
+            return .ignored
+        }
+
+        if keyPress.key == .upArrow {
+            let result = HighlightListInteractionResolver.nextSelectionForArrowKey(
+                direction: .up,
+                current: vm.selectedHighlightIDs,
+                orderedIDs: orderedHighlightIDs,
+                isShiftPressed: keyPress.modifiers.contains(.shift),
+                anchorID: anchorHighlightID,
+                focusID: focusHighlightID
+            )
+            applySelectionResult(result)
+            if let focusID = result.focusID {
+                scrollProxy.scrollTo(focusID)
+            }
+            return .handled
+        }
+
+        if keyPress.key == .downArrow {
+            let result = HighlightListInteractionResolver.nextSelectionForArrowKey(
+                direction: .down,
+                current: vm.selectedHighlightIDs,
+                orderedIDs: orderedHighlightIDs,
+                isShiftPressed: keyPress.modifiers.contains(.shift),
+                anchorID: anchorHighlightID,
+                focusID: focusHighlightID
+            )
+            applySelectionResult(result)
+            if let focusID = result.focusID {
+                scrollProxy.scrollTo(focusID)
+            }
+            return .handled
+        }
+
+        if keyPress.modifiers == .command && keyPress.characters.lowercased() == "a" {
+            handleSelectAll(orderedHighlightIDs: orderedHighlightIDs)
+            return .handled
+        }
+
+        return .ignored
+    }
+
+    private func handleSelectAll(orderedHighlightIDs: [UUID]) {
+        guard isListFocused, !isTextInputFirstResponder else { return }
+        let result = HighlightListInteractionResolver.selectAll(orderedIDs: orderedHighlightIDs)
+        applySelectionResult(result)
+    }
+
+    private var isTextInputFirstResponder: Bool {
+        NSApp?.keyWindow?.firstResponder is NSTextView
+    }
+
+    private func applySelectionResult(_ result: HighlightListSelectionResult) {
+        anchorHighlightID = result.anchorID
+        focusHighlightID = result.focusID
+        if vm.selectedHighlightIDs != result.selectedIDs {
+            vm.selectedHighlightIDs = result.selectedIDs
+        }
+    }
+
+    private func syncAnchorAndFocus(orderedHighlightIDs: [UUID]) {
+        let synced = HighlightListInteractionResolver.syncedAnchorAndFocus(
+            currentAnchor: anchorHighlightID,
+            currentFocus: focusHighlightID,
+            selectedIDs: vm.selectedHighlightIDs,
+            orderedIDs: orderedHighlightIDs
+        )
+        anchorHighlightID = synced.anchorID
+        focusHighlightID = synced.focusID
     }
 
     private func handlePendingScrollIfNeeded(using scrollProxy: ScrollViewProxy) {
@@ -496,200 +876,5 @@ internal struct HighlightListCardView: View {
 
     private static func formatTimestamp(_ date: Date) -> String {
         dateFormatter.string(from: date)
-    }
-}
-
-/// Configures the middle `List`'s backing `NSTableView` (disabling system selection highlight chrome
-/// and invalidating AppKit's automatic row-height cache for newly inserted rows) without replacing
-/// SwiftUI's native `List` selection, focus, or context menu behavior.
-private struct HighlightListRowHeightRefresher: NSViewRepresentable {
-    let rowIDs: [UUID]
-
-    final class AnchorView: NSView {
-        var onWindowAttached: ((NSView) -> Void)?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard window != nil else { return }
-            onWindowAttached?(self)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeNSView(context: Context) -> AnchorView {
-        let view = AnchorView(frame: .zero)
-        view.isHidden = true
-        let coordinator = context.coordinator
-        view.onWindowAttached = { [weak coordinator] anchorView in
-            coordinator?.configureSelectionStyle(anchorView: anchorView, scheduleFollowUp: true)
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: AnchorView, context: Context) {
-        context.coordinator.update(rowIDs: rowIDs, anchorView: nsView)
-    }
-
-    @MainActor
-    final class Coordinator {
-        private var lastRowIDs: [UUID] = []
-        private var pendingInsertedIDs: Set<UUID> = []
-        private var isRefreshScheduled = false
-        private var isSelectionStylePassScheduled = false
-
-        func update(rowIDs: [UUID], anchorView: NSView) {
-            let rowsChanged = rowIDs != lastRowIDs
-            configureSelectionStyle(anchorView: anchorView, scheduleFollowUp: rowsChanged)
-            if rowsChanged {
-                recordRowIDs(rowIDs, anchorView: anchorView)
-            }
-        }
-
-        func configureSelectionStyle(anchorView: NSView, scheduleFollowUp: Bool) {
-            let applied = applySelectionStyleIfAvailable(anchorView: anchorView)
-            guard (scheduleFollowUp || !applied), !isSelectionStylePassScheduled else {
-                return
-            }
-            isSelectionStylePassScheduled = true
-
-            DispatchQueue.main.async { [weak self, weak anchorView] in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.isSelectionStylePassScheduled = false
-                    guard let anchorView else { return }
-                    _ = self.applySelectionStyleIfAvailable(anchorView: anchorView)
-                }
-            }
-        }
-
-        @discardableResult
-        private func applySelectionStyleIfAvailable(anchorView: NSView) -> Bool {
-            guard anchorView.window != nil,
-                  let tableView = HighlightListRowHeightHelper.locateEnclosingTableView(from: anchorView) else {
-                return false
-            }
-
-            applySelectionStyle(to: tableView)
-            return true
-        }
-
-        private func applySelectionStyle(to tableView: NSTableView) {
-            if tableView.selectionHighlightStyle != .none {
-                tableView.selectionHighlightStyle = .none
-            }
-
-            tableView.enumerateAvailableRowViews { rowView, _ in
-                if rowView.selectionHighlightStyle != .none {
-                    rowView.selectionHighlightStyle = .none
-                }
-            }
-        }
-
-        private func recordRowIDs(_ rowIDs: [UUID], anchorView: NSView) {
-            let insertedIDs = HighlightListRowHeightHelper.insertedRowIDs(
-                previous: lastRowIDs,
-                current: rowIDs
-            )
-            lastRowIDs = rowIDs
-
-            guard !insertedIDs.isEmpty else { return }
-            pendingInsertedIDs.formUnion(insertedIDs)
-
-            guard !isRefreshScheduled else { return }
-            isRefreshScheduled = true
-
-            DispatchQueue.main.async { [weak self, weak anchorView] in
-                MainActor.assumeIsolated {
-                    self?.flushPendingRefresh(anchorView: anchorView)
-                }
-            }
-        }
-
-        private func flushPendingRefresh(anchorView: NSView?) {
-            isRefreshScheduled = false
-            let pendingIDs = pendingInsertedIDs
-            pendingInsertedIDs.removeAll()
-
-            guard let anchorView,
-                  anchorView.window != nil,
-                  let tableView = HighlightListRowHeightHelper.locateEnclosingTableView(from: anchorView) else {
-                return
-            }
-
-            let indexes = HighlightListRowHeightHelper.resolvedRowIndexes(
-                for: pendingIDs,
-                in: lastRowIDs,
-                rowCount: tableView.numberOfRows
-            )
-            if !indexes.isEmpty {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0
-                    context.allowsImplicitAnimation = false
-                    tableView.noteHeightOfRows(withIndexesChanged: indexes)
-                }
-            }
-
-            applySelectionStyle(to: tableView)
-        }
-    }
-}
-
-enum HighlightListRowHeightHelper {
-    static func insertedRowIDs(previous: [UUID], current: [UUID]) -> Set<UUID> {
-        guard !previous.isEmpty else { return [] }
-        return Set(current).subtracting(previous)
-    }
-
-    static func resolvedRowIndexes(
-        for pendingIDs: Set<UUID>,
-        in currentRowIDs: [UUID],
-        rowCount: Int
-    ) -> IndexSet {
-        guard !pendingIDs.isEmpty, rowCount > 0 else { return IndexSet() }
-        var indexes = IndexSet()
-        let upperBound = min(currentRowIDs.count, rowCount)
-        for index in 0..<upperBound where pendingIDs.contains(currentRowIDs[index]) {
-            indexes.insert(index)
-        }
-        return indexes
-    }
-
-    @MainActor
-    static func locateEnclosingTableView(from anchorView: NSView) -> NSTableView? {
-        var current = anchorView.superview
-        while let container = current {
-            if container is NSSplitView {
-                return nil
-            }
-            let tables = descendantTableViews(in: container)
-            if tables.count == 1 {
-                return tables[0]
-            }
-            if tables.count > 1 {
-                return nil
-            }
-            current = container.superview
-        }
-        return nil
-    }
-
-    @MainActor
-    private static func descendantTableViews(in root: NSView) -> [NSTableView] {
-        var result: [NSTableView] = []
-        var stack: [NSView] = [root]
-        while let view = stack.popLast() {
-            if view is NSSplitView {
-                continue
-            }
-            if let tableView = view as? NSTableView {
-                result.append(tableView)
-                continue
-            }
-            stack.append(contentsOf: view.subviews)
-        }
-        return result
     }
 }

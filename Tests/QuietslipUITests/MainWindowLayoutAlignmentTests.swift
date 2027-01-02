@@ -158,7 +158,8 @@ struct MainWindowLayoutAlignmentTests {
         let expandedSplitWidth = splitView.bounds.width
         #expect(splitView.arrangedSubviews[0].bounds.width >= 300)
         #expect(splitView.arrangedSubviews[1].bounds.width >= 380)
-        #expect(!descendants(of: splitView.arrangedSubviews[0], matching: NSTableView.self).isEmpty)
+        #expect(!descendants(of: splitView.arrangedSubviews[0], matching: NSScrollView.self).isEmpty)
+        #expect(descendants(of: splitView.arrangedSubviews[0], matching: NSTableView.self).isEmpty)
 
         // Collapse sidebar: switches to collapsed topbar filter bar and widens Master-Detail workspace
         session.vm.toggleSidebar()
