@@ -371,7 +371,7 @@ struct QuickNoteSaveAndViewTests {
 
         let initialSize = NSSize(
             width: QuickNotePanelController.panelWidth,
-            height: QuickNotePanelController.defaultPanelHeight
+            height: 660
         )
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sceneBridgingOptions = .all
