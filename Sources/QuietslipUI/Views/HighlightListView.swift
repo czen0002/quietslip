@@ -1015,8 +1015,9 @@ private struct HighlightListCardClickTargetView: NSViewRepresentable {
     }
 }
 
-private final class HighlightListClickGestureRecognizer: NSGestureRecognizer {
+internal final class HighlightListClickGestureRecognizer: NSGestureRecognizer {
     var onClick: (@MainActor (NSPoint, NSEvent.ModifierFlags) -> Void)?
+    internal private(set) var lastCompletedState: NSGestureRecognizer.State?
     private var mouseDownLocationInWindow: NSPoint?
 
     override func reset() {
@@ -1025,9 +1026,27 @@ private final class HighlightListClickGestureRecognizer: NSGestureRecognizer {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard event.type == .leftMouseDown else { return }
+        guard event.type == .leftMouseDown,
+              !event.modifierFlags.contains(.control) else {
+            mouseDownLocationInWindow = nil
+            lastCompletedState = .failed
+            state = .failed
+            return
+        }
+        lastCompletedState = nil
         mouseDownLocationInWindow = event.locationInWindow
-        state = .began
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        mouseDownLocationInWindow = nil
+        lastCompletedState = .failed
+        state = .failed
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        mouseDownLocationInWindow = nil
+        lastCompletedState = .failed
+        state = .failed
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1036,12 +1055,16 @@ private final class HighlightListClickGestureRecognizer: NSGestureRecognizer {
         let dy = event.locationInWindow.y - start.y
         if hypot(dx, dy) > 6 {
             mouseDownLocationInWindow = nil
+            lastCompletedState = .failed
             state = .failed
         }
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let start = mouseDownLocationInWindow else {
+        guard let start = mouseDownLocationInWindow,
+              !event.modifierFlags.contains(.control) else {
+            mouseDownLocationInWindow = nil
+            lastCompletedState = .failed
             state = .failed
             return
         }
@@ -1049,9 +1072,11 @@ private final class HighlightListClickGestureRecognizer: NSGestureRecognizer {
         let dy = event.locationInWindow.y - start.y
         mouseDownLocationInWindow = nil
         if hypot(dx, dy) <= 6 {
-            state = .ended
+            lastCompletedState = .recognized
+            state = .recognized
             onClick?(event.locationInWindow, event.modifierFlags)
         } else {
+            lastCompletedState = .failed
             state = .failed
         }
     }

@@ -917,7 +917,84 @@ struct HighlightListSelectionStyleTests {
             "Shift-click in inter-card gap must preserve selection"
         )
 
-        // 6. Card context menu still resolves cleanly after empty-area click support.
+        // 6. Control + Left-Click (macOS secondary click for context menu) fails recognizer cleanly
+        // without clearing or mutating selection on either empty space or an unselected card.
+        session.vm.selectedHighlightIDs = [card0ID]
+        settleLayout(in: window)
+        let controlEmptyRecognizers = try dispatchLeftClick(
+            atTopDownPoint: belowCardsPoint,
+            modifiers: .control,
+            in: window
+        )
+        let controlEmptyClickRecognizer = try #require(
+            controlEmptyRecognizers.compactMap { $0 as? HighlightListClickGestureRecognizer }.first
+        )
+        #expect(
+            controlEmptyClickRecognizer.lastCompletedState == .failed,
+            "Control+Left-Click on empty space must fail the click recognizer cleanly"
+        )
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "Control+Left-Click on empty space must not clear existing selection"
+        )
+
+        let controlCardRecognizers = try dispatchLeftClick(
+            atTopDownPoint: NSPoint(x: card1Frame.midX, y: card1Frame.midY),
+            modifiers: .control,
+            in: window
+        )
+        let controlCardClickRecognizer = try #require(
+            controlCardRecognizers.compactMap { $0 as? HighlightListClickGestureRecognizer }.first
+        )
+        #expect(
+            controlCardClickRecognizer.lastCompletedState == .failed,
+            "Control+Left-Click on an unselected card must fail the click recognizer cleanly"
+        )
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "Control+Left-Click on an unselected card must not mutate selection"
+        )
+
+        // 7. Primary-button drag > 6pt transitions cleanly from .possible to .failed without mutating or clearing selection.
+        let cardDragRecognizers = try dispatchLeftDrag(
+            fromTopDownPoint: NSPoint(x: card1Frame.midX, y: card1Frame.midY),
+            toTopDownPoint: NSPoint(x: card1Frame.midX + 16, y: card1Frame.midY + 12),
+            in: window
+        )
+        let cardDragClickRecognizer = try #require(
+            cardDragRecognizers.compactMap { $0 as? HighlightListClickGestureRecognizer }.first
+        )
+        #expect(
+            cardDragClickRecognizer.lastCompletedState == .failed,
+            "Dragging > 6pt starting on a card must fail the click recognizer cleanly"
+        )
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "Dragging > 6pt starting on an unselected card must not mutate selection"
+        )
+
+        let emptyDragRecognizers = try dispatchLeftDrag(
+            fromTopDownPoint: belowCardsPoint,
+            toTopDownPoint: NSPoint(x: belowCardsPoint.x + 14, y: belowCardsPoint.y + 10),
+            in: window
+        )
+        let emptyDragClickRecognizer = try #require(
+            emptyDragRecognizers.compactMap { $0 as? HighlightListClickGestureRecognizer }.first
+        )
+        #expect(
+            emptyDragClickRecognizer.lastCompletedState == .failed,
+            "Dragging > 6pt starting on empty space must fail the click recognizer cleanly"
+        )
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "Dragging > 6pt starting on empty space must not clear selection"
+        )
+
+        // 8. Card context menu still resolves cleanly after empty-area click support.
         let cardMenu = try assertCleanRightClickMenuResolution(
             onCardFrame: card0Frame,
             in: window,
@@ -929,11 +1006,12 @@ struct HighlightListSelectionStyleTests {
         #expect(cardMenu.items.filter { !$0.isSeparatorItem }.count == 3)
     }
 
+    @discardableResult
     private func dispatchLeftClick(
         atTopDownPoint point: NSPoint,
         modifiers: NSEvent.ModifierFlags = [],
         in window: NSWindow
-    ) throws {
+    ) throws -> [NSGestureRecognizer] {
         let contentView = try #require(window.contentView)
         let appKitPoint = NSPoint(x: point.x, y: contentView.bounds.height - point.y)
         let hitView = try #require(
@@ -970,19 +1048,102 @@ struct HighlightListSelectionStyleTests {
 
         // Deliver through the real hitView -> superview gesture recognizer chain
         // (matching active NSWindow event dispatch without activating the test runner process).
+        let recognizers = gestureRecognizerChain(from: hitView, upTo: contentView)
+        for recognizer in recognizers {
+            recognizer.reset()
+            recognizer.state = .possible
+            recognizer.mouseDown(with: mouseDown)
+        }
+        for recognizer in recognizers where recognizer.state != .failed {
+            recognizer.mouseUp(with: mouseUp)
+        }
+        return recognizers
+    }
+
+    @discardableResult
+    private func dispatchLeftDrag(
+        fromTopDownPoint startPoint: NSPoint,
+        toTopDownPoint endPoint: NSPoint,
+        modifiers: NSEvent.ModifierFlags = [],
+        in window: NSWindow
+    ) throws -> [NSGestureRecognizer] {
+        let contentView = try #require(window.contentView)
+        let startAppKit = NSPoint(x: startPoint.x, y: contentView.bounds.height - startPoint.y)
+        let endAppKit = NSPoint(x: endPoint.x, y: contentView.bounds.height - endPoint.y)
+        let hitView = try #require(
+            contentView.hitTest(startAppKit),
+            "Expected hitTest to resolve a view at \(startAppKit)"
+        )
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let mouseDown = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: startAppKit,
+                modifierFlags: modifiers,
+                timestamp: timestamp,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: 1.0
+            )
+        )
+        let mouseDragged = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDragged,
+                location: endAppKit,
+                modifierFlags: modifiers,
+                timestamp: timestamp + 0.01,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 2,
+                clickCount: 1,
+                pressure: 1.0
+            )
+        )
+        let mouseUp = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: endAppKit,
+                modifierFlags: modifiers,
+                timestamp: timestamp + 0.02,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 3,
+                clickCount: 1,
+                pressure: 0.0
+            )
+        )
+
+        let recognizers = gestureRecognizerChain(from: hitView, upTo: contentView)
+        for recognizer in recognizers {
+            recognizer.reset()
+            recognizer.state = .possible
+            recognizer.mouseDown(with: mouseDown)
+            // Discrete recognizer must stay in .possible (never .began) on mouseDown.
+            #expect(recognizer.state == .possible)
+        }
+        for recognizer in recognizers where recognizer.state != .failed {
+            recognizer.mouseDragged(with: mouseDragged)
+        }
+        for recognizer in recognizers where recognizer.state != .failed {
+            recognizer.mouseUp(with: mouseUp)
+        }
+        return recognizers
+    }
+
+    private func gestureRecognizerChain(
+        from hitView: NSView,
+        upTo rootView: NSView
+    ) -> [NSGestureRecognizer] {
         var recognizers: [NSGestureRecognizer] = []
         var current: NSView? = hitView
         while let view = current {
             recognizers.append(contentsOf: view.gestureRecognizers)
-            if view === contentView { break }
+            if view === rootView { break }
             current = view.superview
         }
-        for recognizer in recognizers {
-            recognizer.mouseDown(with: mouseDown)
-        }
-        for recognizer in recognizers {
-            recognizer.mouseUp(with: mouseUp)
-        }
+        return recognizers
     }
 
     // MARK: - Window, Rendering & Live Right-Click Helpers
