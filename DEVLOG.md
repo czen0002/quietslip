@@ -1254,3 +1254,29 @@
   * 按项目严格串行规范在独立 worktree（`.worktrees/quick-note-layout-redesign`，分支 `feat/quick-note-layout-redesign`）逐 Task（Task 1 → Task 2 → Task 3）完成 TDD 实现与双独立 Subagent 闭环审查（3 个 Task 均一次 `Approved`），并通过独立高能力模型全分支端到端最终审查（`Ready to merge: Yes`，0 Critical / 0 Important），无冲突合入 `main`（`28f7b14`）并清理临时 worktree 与分支。
   * `main` 主目录合入后复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test --no-parallel`：**430 / 430 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 247、`AppLocalizationTests` 27），覆盖全部 48 个测试套件。
   * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
+
+
+---
+
+## 全部摘录列表右键高亮框移除、取消选择增强与分栏跳宽修复记录（2027-01-02）
+
+### 修复：迁移中栏列表为 `ScrollView` + `LazyVStack` 消除右键长方形高亮框，补齐 `Esc`/空白区取消选择，并修复切换详情态导致中栏跳宽（`27b8a5c`、`0124c66`、`bb9043e`、`90b33c4`、`02edc55`、`eb73970`）
+
+* **问题现象与根因定位**：
+  * **中栏右键出现长方形高亮框**：`HighlightListView.streamListView` 原先基于 SwiftUI `List`（底层 `SwiftUIOutlineListView` / `NSTableView`）。虽然 `selectionHighlightStyle = .none` 关闭了左键选中底色，但 AppKit 在右键弹出菜单时会动态插入私有覆盖视图 `NSMenuHighlightView`，绕过 `selectionHighlightStyle` 沿整行外框（含 `listRowInsets` 外留白）绘制一圈长方形高亮框，且公开 `NSTableView` API 无关闭项。
+  * **调窄中栏后点击摘录导致中栏突然变宽**：`HighlightInspectorView.body` 根部此前使用透明容器 `Group` 包裹空选 / 单选 / 多选三态分支，SwiftUI 将条件分支身份直接透传给外层 `HSplitView`；当用户调窄中栏后触发三态切换时，`HSplitView` 销毁并重建右栏 `_NSSplitViewItemViewWrapper`，将其 `NSSplitView.PreferredSize.1` / `FallbackSize.1` 重置为 `100pt`，随后约束求解将右栏压回 `420pt` 最小宽度并将剩余宽度回流给中栏，造成中栏瞬间跳宽。
+* **核心实现**：
+  * **迁移中栏为 `ScrollView` + `LazyVStack`（`27b8a5c`、`0124c66`）**：
+    * 在 `Sources/QuietslipUI/Views/HighlightListView.swift` 用 `ScrollViewReader` + `ScrollView` + `LazyVStack(spacing: 12)`（`16pt` 内边距）替换 `List`，彻底移除 `NSTableView`、`NSMenuHighlightView` 以及 `HighlightListRowHeightRefresher` / `HighlightListRowHeightHelper`；
+    * 新增纯函数 `HighlightListInteractionResolver`，完整保留单击、`⌘`-多选、`⇧`-连选、`⌘+⇧`-并选、键盘 `↑`/`↓`（含 `.repeat` 长按连滚、放行 `⌘`/`⌥`/`⌃` 组合键与 `⇧` 扩选）、焦点隔离的 `⌘A` 全选及单卡/多选右键菜单语义，启用 `.focusEffectDisabled()` 与 `.isSelected` 无障碍特征，并将测试用 `HighlightListCardFramesKey` 收敛至内部 `\.reportHighlightListCardFrames` 开关（生产默认关闭，零 `GeometryReader` 滚动开销）。
+  * **补齐 `Esc` 与空白区域取消选择（`bb9043e`、`90b33c4`）**：
+    * 在 `HighlightListInteractionResolver` 新增 `.clearSelection`（`Esc` 仅在列表聚焦、非文本输入、有选中项、`.down` 且无修饰键时触发）与 `nextSelectionForEmptyAreaClick`；
+    * 通过挂载在列表 `NSClipView` 上的离散主键手势识别器 `HighlightListClickGestureRecognizer`（保持 `.possible` 状态机、排除 `> 6pt` 拖拽、`NSScroller`、右键与 `Control + 左键`）配合被动 `HighlightListCardClickTargetView` 标记，实现卡片点击与空白区域（卡片下方空白、外围 `16pt` 留白、卡片间 `12pt` 缝隙）点击互斥，无修饰键点击空白区清空选中、按住 `⌘`/`⇧` 保留选中。
+  * **稳定右栏 `HSplitView` 分栏项身份（`02edc55`）**：
+    * 将 `Sources/QuietslipUI/Views/HighlightInspectorView.swift` 根部透明 `Group` 替换为具象容器 `ZStack`，跨空选 / 单选 / 多选切换时稳定复用同一右栏分栏容器与宽度约束，彻底消除中栏跳宽。
+  * **回归测试（`HighlightListSelectionStyleTests.swift`、`HighlightListRowHeightTests.swift`、`ListSplitViewAndInspectorLayoutTests.swift`、`MainWindowLayoutAlignmentTests.swift`）**：
+    * 补齐浅/深色零 `NSTableView`/零 `NSMenuHighlightView` 与实时 `NSMenu`（含 `Merge Selected` 启用态）及外留白像素校验、真实宿主窗口空白区/卡片/`Control + 左键`/超 `6pt` 拖拽点击测试、选区与键盘纯函数全分支测试、前插动态卡片无重叠与生产态零坐标上报测试，以及调窄中栏后 5 次详情三态切换与窗口微调的分栏身份/宽度守护测试。
+* **审查与验证状态**：
+  * 按项目轻量 Bug 修复流程在独立 worktree（`.worktrees/fix-highlight-list-context-menu-ring`，分支 `fix/highlight-list-context-menu-ring`）完成多轮 TDD 实现与独立 Reviewer 审查复核（三轮关键审查与终审均 `APPROVED`，0 Critical / 0 Important / 0 Minor），经真机实测全部通过后无冲突合入 `main`（`eb73970`）并清理临时 worktree 与分支。
+  * `main` 主目录复跑全量 `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk swift test -Xswiftc -strict-concurrency=complete --no-parallel`：**441 / 441 全部通过**（`CoreModelTests` 20、`StorageTests` 55、`CaptureEngineTests` 46、`CaptureCoordinatorTests` 35、`QuietslipUITests` 258、`AppLocalizationTests` 27），覆盖全部 48 个测试套件，项目源码 0 编译警告。
+  * `main` 主目录复跑 `./scripts/bundle-app.sh` 重建 `build/Quietslip.app` 并通过 `codesign --verify --deep --strict --verbose=2`。
