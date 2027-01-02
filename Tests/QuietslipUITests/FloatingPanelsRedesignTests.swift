@@ -260,12 +260,10 @@ struct FloatingPanelsRedesignTests {
 
     // MARK: - QuickNote Layout Constants & Clamping
 
-    @Test("QuickNotePanelController exposes 512pt width and clamps panel frame strictly inside visibleFrame")
+    @Test("QuickNotePanelController matches QuickEdit 560pt width and margin-only visibleFrame clamping")
     func quickNotePanelWidthAndClampedPanelFrameInvariants() {
-        #expect(QuickNotePanelController.panelWidth == 512)
-        #expect(QuickNotePanelController.defaultPanelHeight == 448)
-        #expect(QuickNotePanelController.minPanelHeight == 420)
-        #expect(QuickNotePanelController.maxPanelHeight == 580)
+        #expect(QuickNotePanelController.panelWidth == 560)
+        #expect(QuickNotePanelController.panelWidth == QuickEditPanelController.panelWidth)
 
         let store = AppShortcutStore.makeEphemeralDefault()
         #expect(store.displayString(for: .captureWithNote) == "⌥⇧N")
@@ -275,50 +273,51 @@ struct FloatingPanelsRedesignTests {
         store.set(nil, for: .captureWithNote)
         #expect(store.displayString(for: .captureWithNote) == nil)
 
-        // 1. Standard display: oversized expanded height clamps to maxPanelHeight and stays inside visibleFrame
+        // 1. Standard display: oversized desired height clamps to visibleFrame.height - 48 (852pt), NOT legacy 580pt
         let standardScreen = NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let expandedFrame = QuickNotePanelController.clampedPanelFrame(
-            for: NSSize(width: QuickNotePanelController.panelWidth, height: 760),
+        let oversizedFrame = QuickNotePanelController.clampedPanelFrame(
+            for: NSSize(width: QuickNotePanelController.panelWidth, height: 1200),
             in: standardScreen
         )
-        #expect(expandedFrame.width == 512)
-        #expect(expandedFrame.height == QuickNotePanelController.maxPanelHeight)
-        #expect(standardScreen.contains(expandedFrame))
+        #expect(oversizedFrame.width == 560)
+        #expect(oversizedFrame.height == standardScreen.height - 48)
+        #expect(standardScreen.contains(oversizedFrame))
 
-        // 2. Undersized height clamps up to minPanelHeight on normal screen
-        let compactFrame = QuickNotePanelController.clampedPanelFrame(
-            for: NSSize(width: QuickNotePanelController.panelWidth, height: 280),
+        // 2. Compact desired height preserves requested height (no legacy 420pt floor)
+        let compactDesiredFrame = QuickNotePanelController.clampedPanelFrame(
+            for: NSSize(width: QuickNotePanelController.panelWidth, height: 360),
             in: standardScreen
         )
-        #expect(compactFrame.height == QuickNotePanelController.minPanelHeight)
-        #expect(standardScreen.contains(compactFrame))
+        #expect(compactDesiredFrame.width == 560)
+        #expect(compactDesiredFrame.height == 360)
+        #expect(standardScreen.contains(compactDesiredFrame))
 
         // 3. Dynamic resize with existingFrame preserves top-edge anchor when space permits
-        let initialFrame = NSRect(x: 464, y: 300, width: 512, height: 448)
+        let initialFrame = NSRect(x: 440, y: 260, width: 560, height: 520)
         let resizedFrame = QuickNotePanelController.clampedPanelFrame(
-            for: NSSize(width: 512, height: 560),
+            for: NSSize(width: 560, height: 640),
             in: standardScreen,
             existingFrame: initialFrame
         )
-        #expect(resizedFrame.height == 560)
+        #expect(resizedFrame.height == 640)
         #expect(abs(resizedFrame.maxY - initialFrame.maxY) <= 1)
         #expect(abs(resizedFrame.midX - initialFrame.midX) <= 1)
         #expect(standardScreen.contains(resizedFrame))
 
         // 4. Dynamic resize near bottom edge shifts upward so panel never leaves visibleFrame
-        let lowExisting = NSRect(x: 464, y: 30, width: 512, height: 448)
+        let lowExisting = NSRect(x: 440, y: 30, width: 560, height: 520)
         let lowResized = QuickNotePanelController.clampedPanelFrame(
-            for: NSSize(width: 512, height: 580),
+            for: NSSize(width: 560, height: 680),
             in: standardScreen,
             existingFrame: lowExisting
         )
-        #expect(lowResized.height == 580)
+        #expect(lowResized.height == 680)
         #expect(standardScreen.contains(lowResized))
 
-        // 5. Small display smaller than minPanelHeight still stays strictly inside visibleFrame
+        // 5. Small display clamps width and height strictly inside visibleFrame
         let smallScreen = NSRect(x: 100, y: 50, width: 480, height: 380)
         let smallClamped = QuickNotePanelController.clampedPanelFrame(
-            for: NSSize(width: QuickNotePanelController.panelWidth, height: 580),
+            for: NSSize(width: QuickNotePanelController.panelWidth, height: 640),
             in: smallScreen
         )
         #expect(smallClamped.width <= smallScreen.width)
@@ -326,11 +325,12 @@ struct FloatingPanelsRedesignTests {
         #expect(smallScreen.contains(smallClamped))
     }
 
-    // MARK: - QuickNoteContentView Localization & Quote Expansion
+    // MARK: - QuickNoteContentView Localization & Proportional Sections
 
-    @Test("QuickNoteContentView renders all Stitch localized sections and Show full / Collapse labels across all languages")
-    func quickNoteContentViewRendersLocalizedCopyAndExpansionAcrossLanguages() {
+    @Test("QuickNoteContentView renders localized Source/Quote/Note/Tags sections without expand toggle across all languages")
+    func quickNoteContentViewRendersLocalizedSectionsWithoutExpandToggleAcrossLanguages() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let multiParagraphQuote = "First paragraph\n\nSecond paragraph"
         let source = Source(
             id: UUID(),
             kind: .web,
@@ -346,7 +346,7 @@ struct FloatingPanelsRedesignTests {
         let highlight = Highlight(
             id: UUID(),
             sourceID: source.id,
-            quote: "Good tools disappear into the rhythm of thought; they preserve the spark of a passage without demanding your attention or polluting your clipboard.",
+            quote: multiParagraphQuote,
             note: "Silent capture by default.",
             createdAt: now,
             updatedAt: now
@@ -354,37 +354,48 @@ struct FloatingPanelsRedesignTests {
         let workflowTag = CoreModel.Tag(id: UUID(), name: "workflow", normalizedName: "workflow")
         let typographyTag = CoreModel.Tag(id: UUID(), name: "typography", normalizedName: "typography")
         let detail = HighlightDetail(highlight: highlight, source: source, tags: [workflowTag])
+
         for lang in [ResolvedLanguage.en, .zhHans, .zhHant] {
-            let collapsedDraft = QuickNoteDraft(detail: detail, availableTags: [workflowTag, typographyTag])
-            let collapsedView = QuickNoteContentView(
-                draft: collapsedDraft,
+            let draft = QuickNoteDraft(detail: detail, availableTags: [workflowTag, typographyTag])
+            let view = QuickNoteContentView(
+                draft: draft,
                 onSave: {},
                 onSaveAndOpen: {},
                 onCancel: {}
             )
 
-            let collapsedStrings = collectSwiftUITextStrings(for: collapsedView, language: lang)
+            let rendered = collectSwiftUITextStrings(for: view, language: lang)
             let expectedTitle = L10n.QuickNote.windowTitle(language: lang)
-            #expect(collapsedStrings.contains(expectedTitle))
-            #expect(!collapsedStrings.contains("⌥⇧N"))
-            #expect(!collapsedStrings.contains("Esc"))
-            #expect(!collapsedStrings.contains("⌘↩"))
-            #expect(!collapsedStrings.contains("⇧⌘↩"))
-            #expect(containsShortcutBadge(in: collapsedView, language: lang) == false)
-            #expect(collapsedStrings.contains(L10n.QuickNote.sourceTitleLabel(language: lang)))
-            #expect(collapsedStrings.contains(L10n.Inspector.quoteTitle(language: lang)))
-            #expect(collapsedStrings.contains(L10n.QuickNote.quoteShowFull(language: lang)))
-            #expect(!collapsedStrings.contains(L10n.QuickNote.quoteCollapse(language: lang)))
-            #expect(collapsedStrings.contains(L10n.Inspector.noteTitle(language: lang)))
-            #expect(collapsedStrings.contains(L10n.QuickEdit.tagsSuggestedLabel(language: lang)))
-            #expect(collapsedStrings.contains(L10n.App.cancel(language: lang)))
-            #expect(collapsedStrings.contains(L10n.QuickNote.saveAndViewButton(language: lang)))
-            #expect(collapsedStrings.contains(L10n.App.save(language: lang)))
-            #expect(collapsedStrings.contains("#workflow"))
-            #expect(collapsedStrings.contains("#typography"))
+            #expect(rendered.contains(expectedTitle))
+            #expect(rendered.contains(L10n.QuickNote.sourceTitleLabel(language: lang)))
+            #expect(rendered.contains(L10n.Inspector.quoteTitle(language: lang)))
+            #expect(rendered.contains(L10n.Inspector.noteTitle(language: lang)))
+            #expect(rendered.contains(L10n.Inspector.tagsTitle(language: lang)))
+            #expect(rendered.contains(L10n.QuickEdit.tagsSuggestedLabel(language: lang)))
+            #expect(rendered.contains(L10n.App.cancel(language: lang)))
+            #expect(rendered.contains(L10n.QuickNote.saveAndViewButton(language: lang)))
+            #expect(rendered.contains(L10n.App.save(language: lang)))
+            #expect(rendered.contains("#workflow"))
+            #expect(rendered.contains("#typography"))
+
+            // Multi-paragraph quote preserves internal newlines instead of collapsing whitespace
+            #expect(rendered.contains(multiParagraphQuote))
+            #expect(!rendered.contains("First paragraph Second paragraph"))
+
+            // No expand/collapse toggle labels or shortcut badges
+            #expect(!rendered.contains("Show full"))
+            #expect(!rendered.contains("展开全文"))
+            #expect(!rendered.contains("展開全文"))
+            #expect(!rendered.contains("Collapse"))
+            #expect(!rendered.contains("收起"))
+            #expect(!rendered.contains("⌥⇧N"))
+            #expect(!rendered.contains("Esc"))
+            #expect(!rendered.contains("⌘↩"))
+            #expect(!rendered.contains("⇧⌘↩"))
+            #expect(containsShortcutBadge(in: view, language: lang) == false)
 
             let headerElements = inspectHeaderElements(
-                for: collapsedView.headerSection,
+                for: view.headerSection,
                 expectedTitle: expectedTitle,
                 language: lang
             )
@@ -396,89 +407,218 @@ struct FloatingPanelsRedesignTests {
                 headerElements == [.titleText, .spacer],
                 "Expected QuickNoteContentView.headerSection order [titleText, spacer], found \(headerElements)"
             )
-
-            let expandedDraft = QuickNoteDraft(detail: detail, availableTags: [workflowTag, typographyTag])
-            let expandedView = QuickNoteContentView(
-                draft: expandedDraft,
-                initialQuoteExpanded: true,
-                onSave: {},
-                onSaveAndOpen: {},
-                onCancel: {}
-            )
-            let expandedStrings = collectSwiftUITextStrings(for: expandedView, language: lang)
-            #expect(expandedStrings.contains(L10n.QuickNote.quoteCollapse(language: lang)))
-            #expect(!expandedStrings.contains(L10n.QuickNote.quoteShowFull(language: lang)))
         }
     }
 
-    @Test("QuickNoteContentView fits 512pt width and expands height smoothly when quote preview expands")
-    func quickNoteContentViewFittingHeightGrowsOnQuoteExpansion() {
-        let longQuote = Array(
-            repeating: "Good tools disappear into the rhythm of thought; they preserve the spark of a passage without demanding your attention.",
-            count: 6
-        ).joined(separator: " ")
+    @Test("QuickNote sections maintain strict 5:3:2 vertical ratio across standard and compact screens with short and overflow content")
+    func quickNoteSectionsMaintainStrictFiveThreeTwoRatioAcrossStandardAndCompactScreens() throws {
+        _ = NSApplication.shared
+        #expect(QuickNoteLayoutMetrics.baseSectionsTotalHeight == 400)
+        #expect(QuickNoteLayoutMetrics.quoteWeight == 5)
+        #expect(QuickNoteLayoutMetrics.noteWeight == 3)
+        #expect(QuickNoteLayoutMetrics.tagsWeight == 2)
+        #expect(QuickNoteLayoutMetrics.totalWeight == 10)
 
-        let payload = CapturedPayload(
-            quote: longQuote,
-            source: CapturedSource(
-                kind: .pdf,
-                title: "Quiet Margins.pdf",
-                url: nil,
-                filePath: "/books/quiet-margins.pdf",
-                appName: "Preview",
-                appBundleID: "com.apple.Preview",
-                canonicalKey: "file:/books/quiet-margins.pdf"
-            ),
-            capturedAt: Date(timeIntervalSince1970: 1_700_000_000)
-        )
-        let collapsedDraft = QuickNoteDraft(
-            payload: payload,
-            initialSourceTitle: "Quiet Margins.pdf",
-            availableTags: [
-                CoreModel.Tag(id: UUID(), name: "typography", normalizedName: "typography")
-            ]
-        )
-        let expandedDraft = QuickNoteDraft(
-            payload: payload,
-            initialSourceTitle: "Quiet Margins.pdf",
-            availableTags: [
-                CoreModel.Tag(id: UUID(), name: "typography", normalizedName: "typography")
-            ]
+        let baseOrigin = NSScreen.main?.visibleFrame.origin ?? NSPoint(x: 100, y: 100)
+        let standardScreen = NSRect(origin: baseOrigin, size: NSSize(width: 1440, height: 900))
+        let compactScreen = NSRect(
+            x: baseOrigin.x + 40,
+            y: baseOrigin.y + 40,
+            width: 800,
+            height: 460
         )
 
-        let collapsedController = NSHostingController(
-            rootView: QuickNoteContentView(
-                draft: collapsedDraft,
-                initialQuoteExpanded: false,
-                onSave: {},
-                onSaveAndOpen: {},
-                onCancel: {}
-            )
-            .environment(\.appLanguage, .en)
+        let (shortDetail, shortTags) = makeRichQuickNoteDetail(
+            longQuote: false,
+            heavyWrappingTags: false
         )
-        let expandedController = NSHostingController(
-            rootView: QuickNoteContentView(
-                draft: expandedDraft,
-                initialQuoteExpanded: true,
-                onSave: {},
-                onSaveAndOpen: {},
-                onCancel: {}
-            )
-            .environment(\.appLanguage, .en)
+        let (heavyDetail, heavyTags) = makeRichQuickNoteDetail(
+            longQuote: true,
+            heavyWrappingTags: true,
+            longSourceTitle: true
         )
 
-        let collapsedSize = collapsedController.view.fittingSize
-        let expandedSize = expandedController.view.fittingSize
+        // 1. Measure live QuickNotePanel sizes on standard screen for short vs heavy content
+        let shortStandardSize: NSSize
+        do {
+            let controller = QuickNotePanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in standardScreen }
+            controller.present(for: shortDetail, availableTags: shortTags) { _, _, _ in }
+            let panel = try #require(controller.currentPanel)
+            renderWindow(panel)
+            #expect(panel.frame.width == QuickNotePanelController.panelWidth)
+            #expect(standardScreen.contains(panel.frame))
+            shortStandardSize = panel.frame.size
+        }
 
-        #expect(abs(collapsedSize.width - QuickNotePanelController.panelWidth) <= 2)
-        #expect(abs(expandedSize.width - QuickNotePanelController.panelWidth) <= 2)
+        let heavyStandardSize: NSSize
+        do {
+            let controller = QuickNotePanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in standardScreen }
+            controller.present(for: heavyDetail, availableTags: heavyTags) { _, _, _ in }
+            let panel = try #require(controller.currentPanel)
+            renderWindow(panel)
+            #expect(panel.frame.width == QuickNotePanelController.panelWidth)
+            #expect(standardScreen.contains(panel.frame))
+            heavyStandardSize = panel.frame.size
+        }
+
         #expect(
-            expandedSize.height > collapsedSize.height + 20,
-            "Expected expanded quote view height (\(expandedSize.height)pt) to exceed collapsed height (\(collapsedSize.height)pt)"
+            abs(shortStandardSize.height - heavyStandardSize.height) <= 1,
+            "Expected standard-screen QuickNote height to stay consistent between short (\(shortStandardSize.height)pt) and heavy (\(heavyStandardSize.height)pt) content"
+        )
+
+        // 2. Measure live QuickNotePanel sizes on compact 460pt screen & verify footer interactivity
+        let shortCompactSize: NSSize
+        do {
+            let controller = QuickNotePanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in compactScreen }
+            controller.present(for: shortDetail, availableTags: shortTags) { _, _, _ in }
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            #expect(panel.frame.height <= compactScreen.height)
+            #expect(compactScreen.contains(panel.frame))
+            #expect(hostedHeaderActionProxies(in: panel).isEmpty)
+            let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
+            let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
+            #expect(contentView.bounds.contains(cancelProxy.convert(cancelProxy.bounds, to: nil)))
+            #expect(contentView.bounds.contains(saveProxy.convert(saveProxy.bounds, to: nil)))
+            shortCompactSize = panel.frame.size
+        }
+
+        let heavyCompactSize: NSSize
+        do {
+            let controller = QuickNotePanelController()
+            defer { controller.dismiss() }
+            controller.visibleFrameProvider = { _ in compactScreen }
+            var savedCount = 0
+            controller.present(for: heavyDetail, availableTags: heavyTags) { _, _, mode in
+                if mode == .saveOnly {
+                    savedCount += 1
+                }
+            }
+            let panel = try #require(controller.currentPanel)
+            let contentView = try #require(panel.contentView)
+            renderWindow(panel)
+
+            #expect(panel.frame.height <= compactScreen.height)
+            #expect(compactScreen.contains(panel.frame))
+            #expect(hostedHeaderActionProxies(in: panel).isEmpty)
+            let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
+            let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
+            #expect(contentView.bounds.contains(cancelProxy.convert(cancelProxy.bounds, to: nil)))
+            #expect(contentView.bounds.contains(saveProxy.convert(saveProxy.bounds, to: nil)))
+            heavyCompactSize = panel.frame.size
+
+            clickViewCenter(saveProxy, in: panel)
+            renderWindow(panel)
+            #expect(savedCount == 1)
+        }
+
+        // 3. Verify strict 5:3:2 ratio and vertical ordering across all 4 (content x screen) combinations
+        let cases: [(label: String, detail: HighlightDetail, tags: [CoreModel.Tag], size: NSSize)] = [
+            ("standard-short", shortDetail, shortTags, shortStandardSize),
+            ("standard-heavy", heavyDetail, heavyTags, heavyStandardSize),
+            ("compact-short", shortDetail, shortTags, shortCompactSize),
+            ("compact-heavy", heavyDetail, heavyTags, heavyCompactSize),
+        ]
+
+        for testCase in cases {
+            let capturedFrames = captureQuickNoteRegionFrames(
+                detail: testCase.detail,
+                availableTags: testCase.tags,
+                size: testCase.size
+            )
+            let quoteFrame = try #require(
+                capturedFrames[.quoteSection],
+                "Missing quoteSection frame for \(testCase.label)"
+            )
+            let noteFrame = try #require(
+                capturedFrames[.noteSection],
+                "Missing noteSection frame for \(testCase.label)"
+            )
+            let tagsFrame = try #require(
+                capturedFrames[.tagsSection],
+                "Missing tagsSection frame for \(testCase.label)"
+            )
+
+            #expect(quoteFrame.height > 0, "Expected quoteFrame.height > 0 for \(testCase.label)")
+            #expect(noteFrame.height > 0, "Expected noteFrame.height > 0 for \(testCase.label)")
+            #expect(tagsFrame.height > 0, "Expected tagsFrame.height > 0 for \(testCase.label)")
+
+            let total = quoteFrame.height + noteFrame.height + tagsFrame.height
+            #expect(
+                abs(quoteFrame.height / total - 0.5) <= 0.015,
+                "Expected Quote ratio ~0.5 for \(testCase.label), got \(quoteFrame.height / total) (\(quoteFrame.height)/\(total))"
+            )
+            #expect(
+                abs(noteFrame.height / total - 0.3) <= 0.015,
+                "Expected Note ratio ~0.3 for \(testCase.label), got \(noteFrame.height / total) (\(noteFrame.height)/\(total))"
+            )
+            #expect(
+                abs(tagsFrame.height / total - 0.2) <= 0.015,
+                "Expected Tags ratio ~0.2 for \(testCase.label), got \(tagsFrame.height / total) (\(tagsFrame.height)/\(total))"
+            )
+
+            // Non-overlapping vertical order: Quote above Note above Tags (SwiftUI global coordinates grow downward)
+            #expect(
+                quoteFrame.maxY <= noteFrame.minY + 0.5,
+                "Expected Quote above Note for \(testCase.label): quote.maxY=\(quoteFrame.maxY), note.minY=\(noteFrame.minY)"
+            )
+            #expect(
+                noteFrame.maxY <= tagsFrame.minY + 0.5,
+                "Expected Note above Tags for \(testCase.label): note.maxY=\(noteFrame.maxY), tags.minY=\(tagsFrame.minY)"
+            )
+        }
+    }
+
+    @Test("QuickNote Quote box uses read-only surfaceContainerLow distinct from editable white Note editor")
+    func quickNoteQuoteBoxUsesReadOnlySurfaceDistinctFromEditableNoteEditor() throws {
+        let (detail, tags) = makeRichQuickNoteDetail(longQuote: true, heavyWrappingTags: false)
+        let draft = QuickNoteDraft(detail: detail, availableTags: tags)
+        let view = QuickNoteContentView(
+            draft: draft,
+            onSave: {},
+            onSaveAndOpen: {},
+            onCancel: {}
+        )
+
+        let sourceColors = collectSwiftUIColors(for: view.sourceTitleSection, language: .en)
+        let quoteColors = collectSwiftUIColors(for: view.capturedPassageSection, language: .en)
+        let noteColors = collectSwiftUIColors(for: view.noteSection, language: .en)
+
+        #expect(sourceColors.contains(SageColors.surfaceContainerLow))
+        #expect(quoteColors.contains(SageColors.surfaceContainerLow))
+        #expect(!quoteColors.contains(SageColors.surfaceContainerLowest))
+        #expect(noteColors.contains(SageColors.surfaceContainerLowest))
+
+        let window = makeHostedWindow(
+            rootView: view.environment(\.appLanguage, .en),
+            size: NSSize(width: QuickNotePanelController.panelWidth, height: 660)
+        )
+        defer { window.close() }
+
+        let contentView = try #require(window.contentView)
+        let editableTextViews = descendants(of: contentView, matching: NSTextView.self)
+            .filter(\.isEditable)
+
+        #expect(
+            editableTextViews.count == 1,
+            "Expected only Note section to host an editable NSTextView, found \(editableTextViews.count)"
+        )
+        #expect(editableTextViews.first?.string == detail.highlight.note)
+        #expect(
+            editableTextViews.allSatisfy { !$0.string.contains("Good tools disappear") },
+            "Quote text must never be rendered inside an editable NSTextView"
         )
     }
 
-    // MARK: - Live QuickNotePanel Safe-Area, Clamping & Dynamic Resize Regressions
+    // MARK: - Live QuickNotePanel Safe-Area & Clamping Regressions
 
     @Test("Live QuickNotePanel uses borderless style mask with zero chrome delta, zero safe-area insets, and stable height across layout cycles")
     func liveQuickNotePanelUsesBorderlessStyleMaskAndStaysHeightStableAcrossLayoutCycles() throws {
@@ -491,7 +631,7 @@ struct FloatingPanelsRedesignTests {
         controller.visibleFrameProvider = { _ in standardFrame }
 
         let (detail, tags) = makeRichQuickNoteDetail(longQuote: false)
-        controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+        controller.present(for: detail, availableTags: tags) { _, _, _ in }
 
         let panel = try #require(controller.currentPanel)
         let contentView = try #require(panel.contentView)
@@ -506,7 +646,7 @@ struct FloatingPanelsRedesignTests {
             origin: .zero,
             size: NSSize(
                 width: QuickNotePanelController.panelWidth,
-                height: QuickNotePanelController.defaultPanelHeight
+                height: panel.frame.height
             )
         )
         #expect(panel.frameRect(forContentRect: contentRect).size == contentRect.size)
@@ -546,7 +686,7 @@ struct FloatingPanelsRedesignTests {
         controller.visibleFrameProvider = { _ in standardFrame }
 
         let (detail, tags) = makeRichQuickNoteDetail(longQuote: false)
-        controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
+        controller.present(for: detail, availableTags: tags) { _, _, _ in }
 
         let panel = try #require(controller.currentPanel)
         let contentView = try #require(panel.contentView)
@@ -574,114 +714,6 @@ struct FloatingPanelsRedesignTests {
         #expect(controller.isPresented == false)
     }
 
-    @Test("Live QuickNotePanel clamps expanded long quote and wrapping tags to maxPanelHeight and shrinks back on collapse")
-    func liveQuickNotePanelClampsExpansionToMaxHeightAndShrinksOnCollapse() throws {
-        _ = NSApplication.shared
-        let baseOrigin = NSScreen.main?.visibleFrame.origin ?? NSPoint(x: 100, y: 100)
-        let standardFrame = NSRect(origin: baseOrigin, size: NSSize(width: 1440, height: 900))
-
-        // Part 1: Typical tag count + long quote starts below maxPanelHeight, grows and clamps on expand, shrinks back on collapse
-        do {
-            let controller = QuickNotePanelController()
-            defer { controller.dismiss() }
-            controller.visibleFrameProvider = { _ in standardFrame }
-
-            let (detail, tags) = makeRichQuickNoteDetail(longQuote: true, heavyWrappingTags: false)
-            controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
-
-            let panel = try #require(controller.currentPanel)
-            let contentView = try #require(panel.contentView)
-            renderWindow(panel)
-
-            let collapsedHeight = panel.frame.height
-            #expect(
-                collapsedHeight < QuickNotePanelController.maxPanelHeight,
-                "Expected collapsed panel with standard tags (\(collapsedHeight)pt) to fit below maxPanelHeight (\(QuickNotePanelController.maxPanelHeight)pt)"
-            )
-            #expect(standardFrame.contains(panel.frame))
-
-            let toggleProxy = try #require(
-                hostedQuoteToggleProxy(in: panel),
-                "Expected Show full toggle button proxy in live QuickNotePanel"
-            )
-
-            // Expand the long quote
-            clickViewCenter(toggleProxy, in: panel)
-            renderWindow(panel)
-            renderWindow(panel)
-            #expect(
-                controller.isQuoteExpanded == true,
-                "Expected clicking Show full toggle (frame: \(toggleProxy.convert(toggleProxy.bounds, to: nil))) to set isQuoteExpanded = true"
-            )
-
-            let expandedHeight = panel.frame.height
-            #expect(
-                expandedHeight <= QuickNotePanelController.maxPanelHeight,
-                "Expected expanded QuickNotePanel height (\(expandedHeight)pt) to clamp at <= \(QuickNotePanelController.maxPanelHeight)pt"
-            )
-            #expect(
-                expandedHeight > collapsedHeight,
-                "Expected expanded height (\(expandedHeight)pt) to grow beyond collapsed height (\(collapsedHeight)pt)"
-            )
-            #expect(standardFrame.contains(panel.frame))
-
-            // Header must remain flush with zero close button, and footer Cancel/Save buttons must stay strictly inside panel bounds
-            #expect(hostedHeaderActionProxies(in: panel).isEmpty)
-            #expect(contentView.safeAreaInsets.top == 0)
-            let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
-            let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
-            let cancelFrame = cancelProxy.convert(cancelProxy.bounds, to: nil)
-            let saveFrame = saveProxy.convert(saveProxy.bounds, to: nil)
-            #expect(contentView.bounds.contains(cancelFrame), "Footer Cancel button clipped: \(cancelFrame) vs \(contentView.bounds)")
-            #expect(contentView.bounds.contains(saveFrame), "Footer Save button clipped: \(saveFrame) vs \(contentView.bounds)")
-
-            // Collapse the quote back and verify panel shrinks cleanly
-            let collapseProxy = try #require(hostedQuoteToggleProxy(in: panel))
-            clickViewCenter(collapseProxy, in: panel)
-            renderWindow(panel)
-            renderWindow(panel)
-
-            let recollapsedHeight = panel.frame.height
-            #expect(
-                recollapsedHeight < expandedHeight,
-                "Expected re-collapsed QuickNotePanel height (\(recollapsedHeight)pt) to shrink below expanded height (\(expandedHeight)pt)"
-            )
-            #expect(abs(recollapsedHeight - collapsedHeight) <= 2)
-        }
-
-        // Part 2: Heavy wrapping tags + expanded long quote must stay strictly clamped <= maxPanelHeight without clipping header/footer
-        do {
-            let controller = QuickNotePanelController()
-            defer { controller.dismiss() }
-            controller.visibleFrameProvider = { _ in standardFrame }
-
-            let (detail, tags) = makeRichQuickNoteDetail(longQuote: true, heavyWrappingTags: true)
-            controller.present(for: detail, availableTags: tags) { _, _, _, _ in }
-
-            let panel = try #require(controller.currentPanel)
-            let contentView = try #require(panel.contentView)
-            renderWindow(panel)
-
-            #expect(panel.frame.height <= QuickNotePanelController.maxPanelHeight)
-            #expect(standardFrame.contains(panel.frame))
-
-            let toggleProxy = try #require(hostedQuoteToggleProxy(in: panel))
-            clickViewCenter(toggleProxy, in: panel)
-            renderWindow(panel)
-            renderWindow(panel)
-
-            #expect(panel.frame.height <= QuickNotePanelController.maxPanelHeight)
-            #expect(standardFrame.contains(panel.frame))
-
-            #expect(hostedHeaderActionProxies(in: panel).isEmpty)
-            #expect(contentView.safeAreaInsets.top == 0)
-            let cancelProxy = try #require(hostedBottomLeftActionProxy(in: panel))
-            let saveProxy = try #require(hostedBottomRightActionProxy(in: panel))
-            #expect(contentView.bounds.contains(cancelProxy.convert(cancelProxy.bounds, to: nil)))
-            #expect(contentView.bounds.contains(saveProxy.convert(saveProxy.bounds, to: nil)))
-        }
-    }
-
     @Test("Live QuickNotePanel clamps strictly within compact 460pt visibleFrame without clipping header or footer")
     func liveQuickNotePanelClampsToCompactVisibleFrameWithoutClippingChrome() throws {
         _ = NSApplication.shared
@@ -699,7 +731,7 @@ struct FloatingPanelsRedesignTests {
 
         var savedCount = 0
         let (detail, tags) = makeRichQuickNoteDetail(longQuote: true)
-        controller.present(for: detail, availableTags: tags) { _, _, _, mode in
+        controller.present(for: detail, availableTags: tags) { _, _, mode in
             if mode == .saveOnly {
                 savedCount += 1
             }
@@ -846,14 +878,18 @@ struct FloatingPanelsRedesignTests {
 
     private func makeRichQuickNoteDetail(
         longQuote: Bool,
-        heavyWrappingTags: Bool = true
+        heavyWrappingTags: Bool = true,
+        longSourceTitle: Bool = false
     ) -> (HighlightDetail, [CoreModel.Tag]) {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let title = longSourceTitle
+            ? (String(repeating: "QuietMarginsSourceTitle-", count: 5) + "01234567890123456789")
+            : "Tools for Thought & Quiet Margins"
         let source = Source(
             id: UUID(),
             kind: .web,
             canonicalKey: "web:https://quietmargins.org/essays/tools-for-thought",
-            title: "Tools for Thought & Quiet Margins",
+            title: title,
             url: "https://quietmargins.org/essays/tools-for-thought",
             filePath: nil,
             appName: "Safari",
@@ -866,7 +902,7 @@ struct FloatingPanelsRedesignTests {
             quoteText = Array(
                 repeating: "Good tools disappear into the rhythm of thought; they preserve the spark of a passage without demanding your attention or polluting your clipboard across deep archival sessions.",
                 count: 6
-            ).joined(separator: " ")
+            ).joined(separator: "\n\n")
         } else {
             quoteText = "Good tools disappear into the rhythm of thought."
         }
@@ -1034,21 +1070,85 @@ struct FloatingPanelsRedesignTests {
             }
     }
 
-    private func hostedQuoteToggleProxy(in window: NSWindow) -> NSView? {
-        guard let contentView = window.contentView else { return nil }
-        let topLimit = contentView.bounds.maxY - 56
-        let bottomLimit = contentView.bounds.minY + 120
-        return hostedActionProxies(in: window)
-            .filter { view in
-                let frame = view.convert(view.bounds, to: nil)
-                return frame.maxY < topLimit
-                    && frame.minY > bottomLimit
-                    && frame.midX > contentView.bounds.midX
-                    && frame.height <= 30
+    private func captureQuickNoteRegionFrames(
+        detail: HighlightDetail,
+        availableTags: [CoreModel.Tag],
+        size: NSSize
+    ) -> [QuickNoteLayoutRegionID: CGRect] {
+        final class FrameBox {
+            var frames: [QuickNoteLayoutRegionID: CGRect] = [:]
+        }
+
+        let box = FrameBox()
+        let draft = QuickNoteDraft(detail: detail, availableTags: availableTags)
+        let rootView = QuickNoteContentView(
+            draft: draft,
+            onSave: {},
+            onSaveAndOpen: {},
+            onCancel: {}
+        )
+        .onPreferenceChange(QuickNoteLayoutRegionFramesKey.self) { frames in
+            box.frames = frames
+        }
+        .environment(\.appLanguage, .en)
+
+        let window = makeHostedWindow(rootView: rootView, size: size)
+        defer { window.close() }
+        renderWindow(window)
+        return box.frames
+    }
+
+    private func collectSwiftUIColors<V: View>(
+        for view: @autoclosure () -> V,
+        language: ResolvedLanguage
+    ) -> [Color] {
+        AppLocalization.withLanguage(language) {
+            var colors: [Color] = []
+            walkSwiftUIColors(view(), depth: 0, into: &colors)
+            return colors
+        }
+    }
+
+    private func walkSwiftUIColors(_ value: Any, depth: Int, into result: inout [Color]) {
+        guard depth < 120 else { return }
+
+        if let color = value as? Color {
+            result.append(color)
+            return
+        }
+
+        if value is QuickNoteDraft || value is LibraryViewModel || value is Image {
+            return
+        }
+
+        if let view = value as? any View {
+            if expandCompositeViewForColors(view, depth: depth, into: &result) {
+                return
             }
-            .max { lhs, rhs in
-                lhs.convert(lhs.bounds, to: nil).maxY < rhs.convert(rhs.bounds, to: nil).maxY
+        }
+
+        for child in Mirror(reflecting: value).children {
+            if child.label == "action"
+                || child.label == "onSave"
+                || child.label == "onSaveAndOpen"
+                || child.label == "onCancel"
+                || child.label == "onRemove" {
+                continue
             }
+            walkSwiftUIColors(child.value, depth: depth + 1, into: &result)
+        }
+    }
+
+    private func expandCompositeViewForColors<V: View>(
+        _ view: V,
+        depth: Int,
+        into result: inout [Color]
+    ) -> Bool {
+        guard V.Body.self != Never.self else { return false }
+        let typeName = String(reflecting: V.self)
+        guard typeName.hasPrefix("QuietslipUI.") else { return false }
+        walkSwiftUIColors(view.body, depth: depth + 1, into: &result)
+        return true
     }
 
     private func clickViewCenter(_ view: NSView, in window: NSWindow) {
@@ -1201,8 +1301,7 @@ struct FloatingPanelsRedesignTests {
                 || child.label == "onSave"
                 || child.label == "onSaveAndOpen"
                 || child.label == "onCancel"
-                || child.label == "onRemove"
-                || child.label == "onPreferredHeightChange" {
+                || child.label == "onRemove" {
                 continue
             }
             walkForShortcutBadge(child.value, depth: depth + 1, found: &found)
@@ -1268,8 +1367,7 @@ struct FloatingPanelsRedesignTests {
                 || child.label == "onSave"
                 || child.label == "onSaveAndOpen"
                 || child.label == "onCancel"
-                || child.label == "onRemove"
-                || child.label == "onPreferredHeightChange" {
+                || child.label == "onRemove" {
                 continue
             }
             walkSwiftUIValue(child.value, depth: depth + 1, into: &result)

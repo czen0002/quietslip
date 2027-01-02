@@ -229,8 +229,8 @@ struct CJKQuoteTopClippingTests {
         #expect(sampleTextView.textContainerInset.height == SageTextStyle.quoteMd.cjkTopOverflowInset)
     }
 
-    @Test("QuickNoteContentView expanded Chinese quote inside ScrollView clears CJK top overflow")
-    func quickNoteExpandedChineseQuoteInsideScrollViewClearsTopOverflow() throws {
+    @Test("QuickNoteContentView scrollable Chinese quote clears CJK top overflow")
+    func quickNoteScrollableChineseQuoteClearsTopOverflow() throws {
         let longChineseQuote = Array(repeating: Self.sampleChineseQuote, count: 14).joined(separator: "\n")
         let payload = CapturedPayload(
             quote: longChineseQuote,
@@ -254,30 +254,33 @@ struct CJKQuoteTopClippingTests {
         let window = makeHostedWindow(
             rootView: QuickNoteContentView(
                 draft: draft,
-                initialQuoteExpanded: true,
                 onSave: {},
                 onSaveAndOpen: {},
                 onCancel: {}
             )
             .environment(\.appLanguage, .zhHans),
-            size: NSSize(width: QuickNotePanelController.panelWidth, height: QuickNotePanelController.maxPanelHeight)
+            size: NSSize(width: QuickNotePanelController.panelWidth, height: 660)
         )
         defer { window.close() }
 
         let rootView = try #require(window.contentView)
         let quoteScrollView = try #require(
-            descendants(of: rootView, matching: NSScrollView.self).first(where: { scrollView in
-                !(scrollView.documentView is NSTextView)
-                    && abs(scrollView.bounds.height - 148) <= 4
-            }),
-            "Expected expanded quote NSScrollView (~148pt tall) in QuickNoteContentView"
+            descendants(of: rootView, matching: NSScrollView.self)
+                .filter { scrollView in
+                    !(scrollView.documentView is NSTextView)
+                        && scrollView.bounds.height > 140
+                }
+                .max { lhs, rhs in
+                    lhs.convert(lhs.bounds, to: nil).maxY < rhs.convert(rhs.bounds, to: nil).maxY
+                },
+            "Expected topmost non-NSTextView quote NSScrollView (>140pt tall) in QuickNoteContentView"
         )
 
         let clipView = quoteScrollView.contentView
         let clipBounds = clipView.bounds
         let rep = try #require(
             clipView.bitmapImageRepForCachingDisplay(in: clipBounds),
-            "Expected bitmap representation for QuickNote expanded quote ScrollView"
+            "Expected bitmap representation for QuickNote scrollable quote ScrollView"
         )
         clipView.cacheDisplay(in: clipBounds, to: rep)
 
@@ -303,11 +306,11 @@ struct CJKQuoteTopClippingTests {
 
         let topInkRow = try #require(
             firstInkRow,
-            "Expected rendered Chinese quote glyph pixels inside QuickNote expanded ScrollView"
+            "Expected rendered Chinese quote glyph pixels inside QuickNote scrollable quote ScrollView"
         )
         #expect(
             topInkRow > 0,
-            "QuickNoteContentView expanded Chinese quote glyphs hit/clip at the top ScrollView clip edge (firstInkRow=\(topInkRow)px)"
+            "QuickNoteContentView scrollable Chinese quote glyphs hit/clip at the top ScrollView clip edge (firstInkRow=\(topInkRow)px)"
         )
     }
 

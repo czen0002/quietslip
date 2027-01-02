@@ -171,7 +171,7 @@ struct DraggableQuickPanelsTests {
 
         var savedModes: [QuickNoteSaveMode] = []
         let (detail, tags) = makeSampleDetailAndTags()
-        controller.present(for: detail, availableTags: tags) { _, _, _, mode in
+        controller.present(for: detail, availableTags: tags) { _, _, mode in
             savedModes.append(mode)
         }
 

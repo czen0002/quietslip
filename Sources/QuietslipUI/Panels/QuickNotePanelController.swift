@@ -3,7 +3,6 @@ import AppLocalization
 import CaptureCoordinator
 import CaptureEngine
 import CoreModel
-import os
 import SwiftUI
 
 public enum QuickNoteSaveMode: Equatable, Sendable {
@@ -112,20 +111,17 @@ private final class QuickNotePanel: NSPanel {
 
 @MainActor
 internal final class QuickNoteDraft: ObservableObject {
-    @Published var sourceTitle: String
     @Published var note: String
     @Published var tagInput = ""
     @Published var selectedTags: [String]
-    @Published var isQuoteExpanded = false
 
+    let sourceTitle: String
     let quote: String
     let sourceDisplayCategory: SourceDisplayCategory
-    let originalSourceTitle: String
     let availableTags: [Tag]
 
     init(detail: HighlightDetail, availableTags: [Tag]) {
         self.sourceTitle = detail.source.title
-        self.originalSourceTitle = detail.source.title
         self.note = detail.highlight.note
         self.selectedTags = detail.tags.map(\.name)
         self.quote = detail.highlight.quote
@@ -135,7 +131,6 @@ internal final class QuickNoteDraft: ObservableObject {
 
     init(payload: CapturedPayload, initialSourceTitle: String, availableTags: [Tag]) {
         self.sourceTitle = initialSourceTitle
-        self.originalSourceTitle = initialSourceTitle
         self.note = ""
         self.selectedTags = []
         self.quote = payload.quote
@@ -171,20 +166,15 @@ internal final class QuickNoteDraft: ObservableObject {
         selectedTags.removeAll { Tag.normalize($0)?.normalized == target }
     }
 
-    func finalizedPayload() -> (title: String, note: String, tags: [String]) {
+    func finalizedPayload() -> (note: String, tags: [String]) {
         commitPendingTagInput()
-        let trimmedTitle = sourceTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalTitle = trimmedTitle.isEmpty ? originalSourceTitle : trimmedTitle
-        return (title: finalTitle, note: note, tags: selectedTags)
+        return (note: note, tags: selectedTags)
     }
 }
 
 @MainActor
 public final class QuickNotePanelController: NSObject, NSWindowDelegate {
-    internal static let panelWidth: CGFloat = 512
-    internal static let defaultPanelHeight: CGFloat = 448
-    internal static let minPanelHeight: CGFloat = 420
-    internal static let maxPanelHeight: CGFloat = 580
+    internal nonisolated static let panelWidth: CGFloat = 560
 
     private static let screenMargin: CGFloat = 24
 
@@ -199,8 +189,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         let maxAvailableHeight = max(1, floor(visibleFrame.height - verticalMargin * 2))
 
         let width = min(round(max(1, desiredSize.width)), maxAvailableWidth)
-        let clampedDesiredHeight = min(max(round(desiredSize.height), minPanelHeight), maxPanelHeight)
-        let height = min(clampedDesiredHeight, maxAvailableHeight)
+        let height = min(round(max(1, desiredSize.height)), maxAvailableHeight)
 
         let rawOriginX: CGFloat
         let rawOriginY: CGFloat
@@ -246,9 +235,8 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     private let shortcutStore: AppShortcutStore
     private var panel: QuickNotePanel?
     private var draft: QuickNoteDraft?
-    private var onSaveHandler: ((_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void)?
+    private var onSaveHandler: ((_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void)?
     private var didFinish = false
-    private var presentationToken = UUID()
 
     internal var visibleFrameProvider: ((NSPanel) -> NSRect)?
 
@@ -264,7 +252,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     public func present(
         for detail: HighlightDetail,
         availableTags: [Tag],
-        onSave: @escaping (_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
+        onSave: @escaping (_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
     ) {
         let newDraft = QuickNoteDraft(detail: detail, availableTags: availableTags)
         presentDraft(newDraft, onSave: onSave)
@@ -274,7 +262,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         _ payload: CapturedPayload,
         initialSourceTitle: String,
         availableTags: [Tag],
-        onSave: @escaping (_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
+        onSave: @escaping (_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
     ) {
         let newDraft = QuickNoteDraft(
             payload: payload,
@@ -316,20 +304,12 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         draft?.quote
     }
 
-    internal var isQuoteExpanded: Bool {
-        draft?.isQuoteExpanded ?? false
-    }
-
     internal func updateDraft(
-        sourceTitle: String? = nil,
         note: String? = nil,
         selectedTags: [String]? = nil,
         tagInput: String? = nil
     ) {
         guard !didFinish, let draft else { return }
-        if let sourceTitle {
-            draft.sourceTitle = sourceTitle
-        }
         if let note {
             draft.note = note
         }
@@ -353,10 +333,8 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
 
     private func presentDraft(
         _ newDraft: QuickNoteDraft,
-        onSave: @escaping (_ title: String, _ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
+        onSave: @escaping (_ note: String, _ tags: [String], _ mode: QuickNoteSaveMode) -> Void
     ) {
-        let token = UUID()
-        presentationToken = token
         draft = newDraft
         onSaveHandler = onSave
         didFinish = false
@@ -392,15 +370,6 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
             },
             onCancel: { [weak self] in
                 self?.dismiss()
-            },
-            onPreferredHeightChange: { [weak self] desiredHeight in
-                guard let controller = self else { return }
-                RunLoop.main.perform(inModes: [.common]) {
-                    MainActor.assumeIsolated {
-                        guard controller.presentationToken == token else { return }
-                        controller.resizePanel(toDesiredHeight: desiredHeight, animated: true)
-                    }
-                }
             }
         )
         .environment(\.appLanguage, language)
@@ -417,7 +386,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
 
         let desiredSize = NSSize(
             width: Self.panelWidth,
-            height: max(Self.defaultPanelHeight, fittedHeight)
+            height: max(1, fittedHeight)
         )
         let visibleFrame = currentVisibleFrame(for: targetPanel)
         let frame = Self.clampedPanelFrame(for: desiredSize, in: visibleFrame)
@@ -431,27 +400,6 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         targetPanel.makeKeyAndOrderFront(nil)
     }
 
-    private func resizePanel(toDesiredHeight desiredHeight: CGFloat, animated: Bool) {
-        guard !didFinish, let panel else { return }
-        let desiredSize = NSSize(
-            width: Self.panelWidth,
-            height: max(Self.defaultPanelHeight, ceil(desiredHeight))
-        )
-        let visibleFrame = currentVisibleFrame(for: panel)
-        let nextFrame = Self.clampedPanelFrame(
-            for: desiredSize,
-            in: visibleFrame,
-            existingFrame: panel.frame
-        )
-        guard abs(nextFrame.height - panel.frame.height) > 0.5
-            || abs(nextFrame.origin.y - panel.frame.origin.y) > 0.5
-            || abs(nextFrame.origin.x - panel.frame.origin.x) > 0.5 else {
-            return
-        }
-        panel.setFrame(nextFrame, display: true, animate: animated)
-        panel.invalidateShadow()
-    }
-
     private func commitSave(mode: QuickNoteSaveMode) {
         guard !didFinish, let draft else { return }
         panel?.makeFirstResponder(nil)
@@ -462,7 +410,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         self.draft = nil
         panel?.orderOut(nil)
         panel?.contentView = nil
-        handler?(payload.title, payload.note, payload.tags, mode)
+        handler?(payload.note, payload.tags, mode)
     }
 
     private func ensurePanel() -> QuickNotePanel {
@@ -472,7 +420,7 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
         let created = QuickNotePanel(
             contentRect: NSRect(
                 origin: .zero,
-                size: NSSize(width: Self.panelWidth, height: Self.defaultPanelHeight)
+                size: NSSize(width: Self.panelWidth, height: 600)
             )
         )
         created.delegate = self
@@ -491,23 +439,63 @@ public final class QuickNotePanelController: NSObject, NSWindowDelegate {
     }
 }
 
-// MARK: - SwiftUI Content View
+// MARK: - Proportional Layout & Region Measurement
 
-private struct QuickNoteHeightReporterLayout: Layout {
-    let minExpectedWidth: CGFloat
-    let onMeasure: @Sendable (CGFloat) -> Void
+internal enum QuickNoteLayoutMetrics {
+    static let baseSectionsTotalHeight: CGFloat = 400
+    static let quoteWeight: CGFloat = 5
+    static let noteWeight: CGFloat = 3
+    static let tagsWeight: CGFloat = 2
+    static let totalWeight: CGFloat = 10
+}
+
+internal enum QuickNoteLayoutRegionID: Hashable, Sendable {
+    case quoteSection
+    case noteSection
+    case tagsSection
+}
+
+internal struct QuickNoteLayoutRegionFramesKey: PreferenceKey {
+    static let defaultValue: [QuickNoteLayoutRegionID: CGRect] = [:]
+
+    static func reduce(
+        value: inout [QuickNoteLayoutRegionID: CGRect],
+        nextValue: () -> [QuickNoteLayoutRegionID: CGRect]
+    ) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private extension View {
+    func reportQuickNoteLayoutRegionFrame(_ id: QuickNoteLayoutRegionID) -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: QuickNoteLayoutRegionFramesKey.self,
+                    value: [id: proxy.frame(in: .global)]
+                )
+            }
+        )
+    }
+}
+
+internal struct QuickNoteProportionalSectionsLayout: Layout {
+    let weights: [CGFloat]
+    let baseSectionsTotalHeight: CGFloat
+    let spacing: CGFloat
 
     func sizeThatFits(
         proposal: ProposedViewSize,
         subviews: Subviews,
         cache: inout ()
     ) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        let size = child.sizeThatFits(proposal)
-        if size.width >= minExpectedWidth && size.height > 0 {
-            onMeasure(size.height)
+        let width = proposal.width ?? QuickNotePanelController.panelWidth
+        let totalSpacing = spacing * CGFloat(max(0, subviews.count - 1))
+        let idealHeight = baseSectionsTotalHeight + totalSpacing
+        if let proposedHeight = proposal.height, proposedHeight.isFinite {
+            return CGSize(width: width, height: max(0, proposedHeight))
         }
-        return size
+        return CGSize(width: width, height: idealHeight)
     }
 
     func placeSubviews(
@@ -516,69 +504,44 @@ private struct QuickNoteHeightReporterLayout: Layout {
         subviews: Subviews,
         cache: inout ()
     ) {
-        subviews.first?.place(
-            at: bounds.origin,
-            proposal: ProposedViewSize(bounds.size)
-        )
-    }
-}
+        guard !subviews.isEmpty else { return }
+        let totalSpacing = spacing * CGFloat(max(0, subviews.count - 1))
+        let availableHeight = max(0, bounds.height - totalSpacing)
+        let weightSum = weights.prefix(subviews.count).reduce(0, +)
+        var cursorY = bounds.minY
+        var remainingHeight = availableHeight
 
-private final class QuickNoteHeightTracker: Sendable {
-    private struct Measurements {
-        var header: CGFloat = 0
-        var body: CGFloat = 0
-        var footer: CGFloat = 0
-        var lastReportedTotal: CGFloat = 0
-    }
-
-    private let state = OSAllocatedUnfairLock(initialState: Measurements())
-
-    func update(
-        header: CGFloat? = nil,
-        body: CGFloat? = nil,
-        footer: CGFloat? = nil
-    ) -> CGFloat? {
-        state.withLock { measurements in
-            if let header, header > 0 {
-                measurements.header = header
+        for (index, subview) in subviews.enumerated() {
+            let allocatedHeight: CGFloat
+            if index == subviews.count - 1 {
+                allocatedHeight = max(0, remainingHeight)
+            } else {
+                let weight = index < weights.count ? weights[index] : 1
+                let fraction = weightSum > 0 ? (weight / weightSum) : (1 / CGFloat(subviews.count))
+                allocatedHeight = max(0, floor(availableHeight * fraction))
+                remainingHeight -= allocatedHeight
             }
-            if let body, body > 0 {
-                measurements.body = body
-            }
-            if let footer, footer > 0 {
-                measurements.footer = footer
-            }
-            guard measurements.header > 0, measurements.body > 0, measurements.footer > 0 else {
-                return nil
-            }
-            let total = measurements.header
-                + measurements.body
-                + measurements.footer
-                + SageBorder.hairline * 2
-            guard abs(total - measurements.lastReportedTotal) > 0.5 else {
-                return nil
-            }
-            measurements.lastReportedTotal = total
-            return total
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: cursorY),
+                proposal: ProposedViewSize(width: bounds.width, height: allocatedHeight)
+            )
+            cursorY += allocatedHeight + spacing
         }
     }
 }
 
-internal struct QuickNoteContentView: View {
-    private static let expandedQuoteMaxHeight: CGFloat = 148
+// MARK: - SwiftUI Content View
 
+internal struct QuickNoteContentView: View {
     @ObservedObject var draft: QuickNoteDraft
     let onSave: () -> Void
     let onSaveAndOpen: () -> Void
     let onCancel: () -> Void
-    let onPreferredHeightChange: (@Sendable (CGFloat) -> Void)?
 
     @Environment(\.appLanguage) private var language
     @FocusState private var focusedField: FocusField?
-    @State private var heightTracker = QuickNoteHeightTracker()
 
     private enum FocusField: Hashable {
-        case sourceTitle
         case note
         case tagInput
     }
@@ -586,62 +549,37 @@ internal struct QuickNoteContentView: View {
     @MainActor
     init(
         draft: QuickNoteDraft,
-        initialQuoteExpanded: Bool = false,
         onSave: @escaping () -> Void,
         onSaveAndOpen: @escaping () -> Void,
-        onCancel: @escaping () -> Void,
-        onPreferredHeightChange: (@Sendable (CGFloat) -> Void)? = nil
+        onCancel: @escaping () -> Void
     ) {
         self.draft = draft
         self.onSave = onSave
         self.onSaveAndOpen = onSaveAndOpen
         self.onCancel = onCancel
-        self.onPreferredHeightChange = onPreferredHeightChange
-        draft.isQuoteExpanded = initialQuoteExpanded
     }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: SageRadius.lg, style: .continuous)
-        let tracker = heightTracker
-        let callback = onPreferredHeightChange
-        let expectedWidth = QuickNotePanelController.panelWidth - 1
 
         VStack(alignment: .leading, spacing: 0) {
-            QuickNoteHeightReporterLayout(
-                minExpectedWidth: 1,
-                onMeasure: { newHeight in
-                    if let total = tracker.update(header: newHeight) {
-                        callback?(total)
-                    }
-                }
-            ) {
-                headerSection
-            }
+            headerSection
+                .fixedSize(horizontal: false, vertical: true)
 
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
 
-            middleBodyContainer(
-                tracker: tracker,
-                callback: callback,
-                expectedWidth: expectedWidth
-            )
+            bodyFields
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(SageColors.surface)
 
             Rectangle()
                 .fill(SageColors.outlineVariant)
                 .frame(height: SageBorder.hairline)
 
-            QuickNoteHeightReporterLayout(
-                minExpectedWidth: 1,
-                onMeasure: { newHeight in
-                    if let total = tracker.update(footer: newHeight) {
-                        callback?(total)
-                    }
-                }
-            ) {
-                footerSection
-            }
+            footerSection
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: QuickNotePanelController.panelWidth)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -660,43 +598,33 @@ internal struct QuickNoteContentView: View {
 
     // MARK: - Sections
 
-    private func middleBodyContainer(
-        tracker: QuickNoteHeightTracker,
-        callback: (@Sendable (CGFloat) -> Void)?,
-        expectedWidth: CGFloat
-    ) -> some View {
-        let measuredBody = QuickNoteHeightReporterLayout(
-            minExpectedWidth: expectedWidth,
-            onMeasure: { newHeight in
-                if let total = tracker.update(body: newHeight) {
-                    callback?(total)
-                }
-            }
-        ) {
-            bodyFields
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        return ViewThatFits(in: .vertical) {
-            measuredBody
-
-            ScrollView(.vertical, showsIndicators: true) {
-                measuredBody
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(SageColors.surface)
-    }
-
     private var bodyFields: some View {
         VStack(alignment: .leading, spacing: SageSpacing.gutterLG) {
             sourceTitleSection
-            capturedPassageSection
-            noteSection
-            tagsSection
+                .fixedSize(horizontal: false, vertical: true)
+
+            QuickNoteProportionalSectionsLayout(
+                weights: [
+                    QuickNoteLayoutMetrics.quoteWeight,
+                    QuickNoteLayoutMetrics.noteWeight,
+                    QuickNoteLayoutMetrics.tagsWeight,
+                ],
+                baseSectionsTotalHeight: QuickNoteLayoutMetrics.baseSectionsTotalHeight,
+                spacing: SageSpacing.gutterLG
+            ) {
+                capturedPassageSection
+                    .reportQuickNoteLayoutRegionFrame(.quoteSection)
+
+                noteSection
+                    .reportQuickNoteLayoutRegionFrame(.noteSection)
+
+                tagsSection
+                    .reportQuickNoteLayoutRegionFrame(.tagsSection)
+            }
         }
         .padding(SageSpacing.gutterXL)
         .frame(width: QuickNotePanelController.panelWidth, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     internal var headerSection: some View {
@@ -728,9 +656,8 @@ internal struct QuickNoteContentView: View {
         }
     }
 
-    private var sourceTitleSection: some View {
+    internal var sourceTitleSection: some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
-        let isFocused = focusedField == .sourceTitle
 
         return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
             SageSectionHeader(L10n.QuickNote.sourceTitleLabel(language: language))
@@ -738,100 +665,53 @@ internal struct QuickNoteContentView: View {
             HStack(spacing: SageSpacing.gutterSM) {
                 Image(systemName: draft.sourceDisplayCategory.symbolName)
                     .font(.system(size: 14))
-                    .foregroundStyle(isFocused ? SageColors.primary : SageColors.onSurfaceVariant)
+                    .foregroundStyle(SageColors.onSurfaceVariant)
 
-                TextField(
-                    L10n.QuickNote.sourceTitlePlaceholder(language: language),
-                    text: $draft.sourceTitle,
-                    prompt: Text(L10n.QuickNote.sourceTitlePlaceholder(language: language))
-                        .font(SageTypography.font(for: .bodyMd))
-                        .foregroundStyle(SageColors.onSurfaceVariant.opacity(0.75))
-                )
-                .textFieldStyle(.plain)
-                .sageText(.bodyMd, color: SageColors.onSurface)
-                .focused($focusedField, equals: .sourceTitle)
+                Text(draft.sourceTitle)
+                    .sageText(.bodyMd, color: SageColors.onSurface)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, SageSpacing.gutterMD)
             .padding(.vertical, SageSpacing.gutterSM)
-            .background(shape.fill(SageColors.surfaceContainerLowest))
+            .background(shape.fill(SageColors.surfaceContainerLow))
             .overlay(
                 shape.strokeBorder(
-                    isFocused ? SageColors.primary : SageColors.outlineVariant,
+                    SageColors.outlineVariant,
                     lineWidth: SageBorder.hairline
                 )
             )
-            .animation(SageMotion.stateChange, value: isFocused)
         }
     }
 
-    private var capturedPassageSection: some View {
+    internal var capturedPassageSection: some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
 
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: SageSpacing.gutterSM) {
-                SageSectionHeader(L10n.Inspector.quoteTitle(language: language))
+        return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
+            SageSectionHeader(L10n.Inspector.quoteTitle(language: language))
 
-                Spacer(minLength: SageSpacing.gutterSM)
-
-                Button {
-                    withAnimation(SageMotion.stateChange) {
-                        draft.isQuoteExpanded.toggle()
-                    }
-                } label: {
-                    HStack(spacing: SageSpacing.gutterXS) {
-                        Text(
-                            draft.isQuoteExpanded
-                                ? L10n.QuickNote.quoteCollapse(language: language)
-                                : L10n.QuickNote.quoteShowFull(language: language)
-                        )
-                        .sageText(.labelSm, color: SageColors.primary)
-
-                        Image(systemName: draft.isQuoteExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(SageColors.primary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("quick-note-toggle-quote")
-            }
-
-            if draft.isQuoteExpanded {
-                ViewThatFits(in: .vertical) {
-                    Text(expandedQuote)
-                        .sageText(.quoteMd, color: SageColors.onSurface)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    ScrollView(.vertical, showsIndicators: true) {
-                        Text(expandedQuote)
-                            .sageText(.quoteMd, color: SageColors.onSurface)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, SageTextStyle.quoteMd.cjkTopOverflowInset)
-                    }
-                    .frame(height: Self.expandedQuoteMaxHeight)
-                }
-                .frame(maxHeight: Self.expandedQuoteMaxHeight)
-            } else {
-                Text(collapsedQuote)
+            ScrollView(.vertical, showsIndicators: true) {
+                Text(displayQuote)
                     .sageText(.quoteMd, color: SageColors.onSurface)
-                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, SageSpacing.gutterMD)
+                    .padding(.top, max(SageSpacing.gutterMD, SageTextStyle.quoteMd.cjkTopOverflowInset))
+                    .padding(.bottom, SageSpacing.gutterMD)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(shape.fill(SageColors.surfaceContainerLow))
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
+            )
         }
-        .padding(SageSpacing.gutterMD)
-        .background(shape.fill(SageColors.surfaceContainerLow))
-        .overlay(
-            shape.strokeBorder(SageColors.outlineVariant, lineWidth: SageBorder.hairline)
-        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var noteSection: some View {
+    internal var noteSection: some View {
         let shape = RoundedRectangle(cornerRadius: SageRadius.md, style: .continuous)
         let isFocused = focusedField == .note
 
@@ -845,7 +725,7 @@ internal struct QuickNoteContentView: View {
                     .lineSpacing(SageTextStyle.bodyMd.lineSpacing)
                     .scrollContentBackground(.hidden)
                     .focused($focusedField, equals: .note)
-                    .frame(height: 76)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(SageSpacing.gutterMD)
 
                 if draft.note.isEmpty {
@@ -856,6 +736,7 @@ internal struct QuickNoteContentView: View {
                         .allowsHitTesting(false)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(shape.fill(SageColors.surfaceContainerLowest))
             .overlay(
                 shape.strokeBorder(
@@ -865,73 +746,83 @@ internal struct QuickNoteContentView: View {
             )
             .animation(SageMotion.stateChange, value: isFocused)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var tagsSection: some View {
         let isInputFocused = focusedField == .tagInput
 
-        return VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
-            SageFlowLayout(
-                horizontalSpacing: SageSpacing.gutterSM,
-                verticalSpacing: SageSpacing.gutterSM
-            ) {
-                ForEach(draft.selectedTags, id: \.self) { tagName in
-                    SageTagChip(
-                        name: tagName,
-                        onRemove: {
-                            draft.removeTag(tagName)
+        return VStack(alignment: .leading, spacing: SageSpacing.gutterXS) {
+            SageSectionHeader(L10n.Inspector.tagsTitle(language: language))
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: SageSpacing.gutterSM) {
+                    SageFlowLayout(
+                        horizontalSpacing: SageSpacing.gutterSM,
+                        verticalSpacing: SageSpacing.gutterSM
+                    ) {
+                        ForEach(draft.selectedTags, id: \.self) { tagName in
+                            SageTagChip(
+                                name: tagName,
+                                onRemove: {
+                                    draft.removeTag(tagName)
+                                }
+                            )
                         }
-                    )
-                }
 
-                TextField(
-                    L10n.QuickNote.tagsPlaceholder(language: language),
-                    text: $draft.tagInput,
-                    prompt: Text(L10n.QuickNote.tagsPlaceholder(language: language))
-                        .font(SageTypography.font(for: .labelMd))
-                        .foregroundStyle(SageColors.onSurfaceVariant.opacity(0.75))
-                )
-                .textFieldStyle(.plain)
-                .sageText(.labelMd, color: SageColors.onSurface)
-                .focused($focusedField, equals: .tagInput)
-                .frame(minWidth: 108, idealWidth: 132, maxWidth: 180)
-                .padding(.horizontal, SageSpacing.gutterMD)
-                .padding(.vertical, SageSpacing.gutterXS)
-                .background(Capsule().fill(SageColors.surfaceContainerLowest))
-                .overlay(
-                    Capsule().strokeBorder(
-                        isInputFocused ? SageColors.primary : SageColors.outlineVariant,
-                        lineWidth: SageBorder.hairline
-                    )
-                )
-                .animation(SageMotion.stateChange, value: isInputFocused)
-                .onSubmit {
-                    draft.commitPendingTagInput()
-                }
-                .onChange(of: draft.tagInput) { _, newValue in
-                    if newValue.contains(",") || newValue.contains("，") {
-                        draft.commitPendingTagInput()
-                    }
-                }
-            }
-
-            if !draft.unselectedAvailableTags.isEmpty {
-                SageFlowLayout(
-                    horizontalSpacing: SageSpacing.gutterXS,
-                    verticalSpacing: SageSpacing.gutterXS
-                ) {
-                    Text(L10n.QuickEdit.tagsSuggestedLabel(language: language))
-                        .sageText(.labelSm, color: SageColors.onSurfaceVariant)
-                        .padding(.trailing, SageSpacing.gutterXS)
-
-                    ForEach(draft.unselectedAvailableTags.prefix(8)) { tag in
-                        SageSuggestionChip(name: tag.name) {
-                            draft.addTag(tag.name)
+                        TextField(
+                            L10n.QuickNote.tagsPlaceholder(language: language),
+                            text: $draft.tagInput,
+                            prompt: Text(L10n.QuickNote.tagsPlaceholder(language: language))
+                                .font(SageTypography.font(for: .labelMd))
+                                .foregroundStyle(SageColors.onSurfaceVariant.opacity(0.75))
+                        )
+                        .textFieldStyle(.plain)
+                        .sageText(.labelMd, color: SageColors.onSurface)
+                        .focused($focusedField, equals: .tagInput)
+                        .frame(minWidth: 108, idealWidth: 132, maxWidth: 180)
+                        .padding(.horizontal, SageSpacing.gutterMD)
+                        .padding(.vertical, SageSpacing.gutterXS)
+                        .background(Capsule().fill(SageColors.surfaceContainerLowest))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                isInputFocused ? SageColors.primary : SageColors.outlineVariant,
+                                lineWidth: SageBorder.hairline
+                            )
+                        )
+                        .animation(SageMotion.stateChange, value: isInputFocused)
+                        .onSubmit {
+                            draft.commitPendingTagInput()
+                        }
+                        .onChange(of: draft.tagInput) { _, newValue in
+                            if newValue.contains(",") || newValue.contains("，") {
+                                draft.commitPendingTagInput()
+                            }
                         }
                     }
+
+                    if !draft.unselectedAvailableTags.isEmpty {
+                        SageFlowLayout(
+                            horizontalSpacing: SageSpacing.gutterXS,
+                            verticalSpacing: SageSpacing.gutterXS
+                        ) {
+                            Text(L10n.QuickEdit.tagsSuggestedLabel(language: language))
+                                .sageText(.labelSm, color: SageColors.onSurfaceVariant)
+                                .padding(.trailing, SageSpacing.gutterXS)
+
+                            ForEach(draft.unselectedAvailableTags.prefix(8)) { tag in
+                                SageSuggestionChip(name: tag.name) {
+                                    draft.addTag(tag.name)
+                                }
+                            }
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var footerSection: some View {
@@ -966,14 +857,7 @@ internal struct QuickNoteContentView: View {
         }
     }
 
-    private var collapsedQuote: String {
-        draft.quote
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
-    private var expandedQuote: String {
+    private var displayQuote: String {
         draft.quote.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

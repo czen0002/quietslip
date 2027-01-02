@@ -257,9 +257,6 @@
 /* Quick Note Panel */
 "quick_note.window_title" = "Quick Note";
 "quick_note.section.source_title" = "Source Title";
-"quick_note.source_title_placeholder" = "Source title";
-"quick_note.quote.show_full" = "Show full";
-"quick_note.quote.collapse" = "Collapse";
 "quick_note.note_placeholder" = "Add a note…";
 "quick_note.tags_placeholder" = "Add tag…";
 "quick_note.action.save_and_view" = "Save & View";

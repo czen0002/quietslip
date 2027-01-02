@@ -257,9 +257,6 @@
 /* 快捷批注浮窗 */
 "quick_note.window_title" = "快捷批注";
 "quick_note.section.source_title" = "来源标题";
-"quick_note.source_title_placeholder" = "来源标题";
-"quick_note.quote.show_full" = "展开全文";
-"quick_note.quote.collapse" = "收起";
 "quick_note.note_placeholder" = "输入批注…";
 "quick_note.tags_placeholder" = "添加标签…";
 "quick_note.action.save_and_view" = "保存并查看";
