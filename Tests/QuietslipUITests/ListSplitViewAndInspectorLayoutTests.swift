@@ -332,6 +332,148 @@ struct ListSplitViewAndInspectorLayoutTests {
         )
     }
 
+    @Test("Inspector state transitions (empty/single/multi) keep HSplitView right-pane identity and narrowed divider position stable")
+    func inspectorStateTransitionsPreserveSplitViewPaneIdentityAndNarrowedDividerPosition() throws {
+        let (appState, firstDetail, cleanup) = try makeAppStateAndDetail()
+        defer { cleanup() }
+
+        let secondSource = CapturedSource(
+            kind: .web,
+            title: "AppKit SplitView Layout Guide Stability",
+            url: "https://example.com/splitview-stability",
+            filePath: nil,
+            appName: "Safari",
+            appBundleID: "com.apple.Safari",
+            canonicalKey: "web:https://example.com/splitview-stability"
+        )
+        let secondSaved = try appState.repository.saveCaptured(
+            CapturedPayload(
+                quote: "Stable right-pane identity prevents NSSplitView preferred and fallback sizes from resetting.",
+                source: secondSource,
+                capturedAt: Date(timeIntervalSince1970: 1_700_000_100)
+            ),
+            note: "Second highlight for multi-selection transition check",
+            tagNames: ["layout"]
+        )
+
+        let session = MainWindowSession(appState: appState)
+        session.vm.reload()
+        session.vm.isSidebarCollapsed = false
+        session.vm.selectedHighlightIDs = []
+        #expect(session.vm.highlights.count >= 2)
+
+        let initialSize = NSSize(width: 1240, height: 780)
+        let window = makeHostedWindow(
+            rootView: MainWindowContentView(
+                appState: appState,
+                vm: session.vm,
+                revisionBridge: session.revisionBridge
+            )
+            .environment(\.appLanguage, .en),
+            size: initialSize
+        )
+        defer { window.close() }
+
+        let splitView = try #require(
+            locateMasterDetailSplitView(in: window),
+            "Expected Master-Detail HSplitView at 1240 × 780"
+        )
+        #expect(splitView.arrangedSubviews.count == 2)
+
+        // Narrow the middle column to 330pt and settle layout
+        splitView.setPosition(330, ofDividerAt: 0)
+        splitView.layoutSubtreeIfNeeded()
+        relayout(window)
+
+        let initialMiddleWidth = splitView.arrangedSubviews[0].frame.width
+        #expect(
+            abs(initialMiddleWidth - 330) <= 2,
+            "Expected narrowed middle column near 330pt, got \(initialMiddleWidth)pt"
+        )
+
+        let initialInspectorPaneID = ObjectIdentifier(splitView.arrangedSubviews[1])
+
+        func splitPaneSizeConstraints(in split: NSSplitView) -> [NSLayoutConstraint] {
+            let candidates = split.constraints + split.arrangedSubviews.flatMap(\.constraints)
+            return candidates.filter { constraint in
+                constraint.identifier == "NSSplitView.PreferredSize.1"
+                    || constraint.identifier == "NSSplitView.FallbackSize.1"
+            }
+        }
+
+        func verifySplitStability(
+            stepLabel: String,
+            expectedWidthCheck: (CGFloat) -> Bool,
+            expectedWidthDescription: String
+        ) throws {
+            let currentSplitView = try #require(
+                locateMasterDetailSplitView(in: window),
+                "[\(stepLabel)] Expected Master-Detail HSplitView"
+            )
+            #expect(currentSplitView.arrangedSubviews.count == 2)
+
+            let currentInspectorPaneID = ObjectIdentifier(currentSplitView.arrangedSubviews[1])
+            #expect(
+                currentInspectorPaneID == initialInspectorPaneID,
+                "[\(stepLabel)] Right inspector pane view was destroyed and recreated across state transition"
+            )
+
+            let middleWidth = currentSplitView.arrangedSubviews[0].frame.width
+            #expect(
+                expectedWidthCheck(middleWidth),
+                "[\(stepLabel)] Expected middle column width \(expectedWidthDescription), got \(middleWidth)pt"
+            )
+
+            let trackedConstraints = splitPaneSizeConstraints(in: currentSplitView)
+            #expect(
+                !trackedConstraints.isEmpty,
+                "[\(stepLabel)] Expected NSSplitView.PreferredSize.1 / FallbackSize.1 constraints to exist on HSplitView"
+            )
+            for constraint in trackedConstraints {
+                #expect(
+                    constraint.constant > 100,
+                    "[\(stepLabel)] Expected \(constraint.identifier ?? "constraint") > 100pt (not reset to 100), got \(constraint.constant)pt"
+                )
+            }
+        }
+
+        let transitions: [(String, Set<UUID>)] = [
+            ("empty -> single", [firstDetail.id]),
+            ("single -> multi", [firstDetail.id, secondSaved.id]),
+            ("multi -> single", [secondSaved.id]),
+            ("single -> empty", []),
+            ("empty -> single (again)", [firstDetail.id])
+        ]
+
+        for (label, nextSelection) in transitions {
+            session.vm.selectedHighlightIDs = nextSelection
+            relayout(window)
+            splitView.needsUpdateConstraints = true
+            window.updateConstraintsIfNeeded()
+            splitView.layoutSubtreeIfNeeded()
+            relayout(window)
+
+            try verifySplitStability(
+                stepLabel: label,
+                expectedWidthCheck: { abs($0 - 330) <= 2 },
+                expectedWidthDescription: "near 330pt (±2pt)"
+            )
+        }
+
+        // Nudge window width by +1pt (1241 × 780) and verify the narrowed split holds without dumping width into middle column
+        window.setContentSize(NSSize(width: 1241, height: 780))
+        splitView.needsUpdateConstraints = true
+        window.updateConstraintsIfNeeded()
+        splitView.layoutSubtreeIfNeeded()
+        relayout(window)
+
+        try verifySplitStability(
+            stepLabel: "+1pt window resize (1241 × 780)",
+            expectedWidthCheck: { $0 >= 325 && $0 <= 335 },
+            expectedWidthDescription: "within [325, 335]pt after +1pt resize"
+        )
+    }
+
     // MARK: - Task 2: Inspector Content-Driven Section Heights, 5:3:2 Caps & Bottom-Pinned Source Card
 
     @Test("resolvedVerticalSectionLayout computes minimum heights, content growth, 5:3:2 caps, sanitization, and compact scroll threshold")
