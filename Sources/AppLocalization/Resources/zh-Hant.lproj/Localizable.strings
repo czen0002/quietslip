@@ -249,8 +249,6 @@
 
 /* 快速編輯彈窗 */
 "quick_edit.title" = "快速編輯摘錄";
-"quick_edit.note.optional" = "選填";
-"quick_edit.tags.placeholder" = "新增標籤（按 Return 或逗號確認）…";
 "quick_edit.tags.suggested_label" = "推薦標籤：";
 "quick_edit.action.save_changes" = "儲存變更";
 

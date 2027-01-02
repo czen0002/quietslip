@@ -375,10 +375,6 @@ struct AppLocalizationTests {
         #expect(L10n.Board.undoBadge(language: .zhHant) == "復原 ⌘Z")
 
         // New QuickEdit keys
-        #expect(L10n.QuickEdit.noteOptional(language: .en) == "Optional")
-        #expect(L10n.QuickEdit.noteOptional(language: .zhHans) == "可选")
-        #expect(L10n.QuickEdit.noteOptional(language: .zhHant) == "選填")
-
         #expect(L10n.QuickEdit.tagsSuggestedLabel(language: .en) == "Suggested:")
         #expect(L10n.QuickEdit.tagsSuggestedLabel(language: .zhHans) == "推荐标签：")
         #expect(L10n.QuickEdit.tagsSuggestedLabel(language: .zhHant) == "推薦標籤：")
@@ -845,6 +841,27 @@ struct AppLocalizationTests {
             "quick_note.source_title_placeholder",
             "quick_note.quote.show_full",
             "quick_note.quote.collapse"
+        ]
+
+        for language in ResolvedLanguage.allCases {
+            let table = try #require(
+                AppLocalization.stringsTable(for: language),
+                "Missing Localizable.strings for \(language.rawValue)"
+            )
+            for key in removedKeys {
+                #expect(
+                    table[key] == nil,
+                    "Removed key '\(key)' should not exist in \(language.rawValue).lproj/Localizable.strings"
+                )
+            }
+        }
+    }
+
+    @Test("Removed quick-edit optional note and legacy tag placeholder keys do not exist in any localization table")
+    func removedQuickEditLegacyKeysAreAbsentFromAllTables() throws {
+        let removedKeys = [
+            "quick_edit.note.optional",
+            "quick_edit.tags.placeholder"
         ]
 
         for language in ResolvedLanguage.allCases {
