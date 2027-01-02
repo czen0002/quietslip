@@ -244,7 +244,7 @@ public struct HighlightInspectorView: View {
     }
 
     public var body: some View {
-        Group {
+        ZStack {
             if let detail = vm.primarySelectedHighlight {
                 detailInspector(detail)
             } else if vm.selectedHighlightIDs.count > 1 {
