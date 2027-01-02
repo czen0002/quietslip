@@ -110,6 +110,7 @@ internal enum HighlightListNavigationDirection: Equatable, Sendable {
 internal enum HighlightListKeyAction: Equatable, Sendable {
     case navigate(direction: HighlightListNavigationDirection, isShiftPressed: Bool)
     case selectAll
+    case clearSelection
 }
 
 internal enum HighlightListInteractionResolver {
@@ -128,6 +129,15 @@ internal enum HighlightListInteractionResolver {
             }
             let direction: HighlightListNavigationDirection = (key == .upArrow) ? .up : .down
             return .navigate(direction: direction, isShiftPressed: modifiers.contains(.shift))
+        }
+
+        if key == .escape {
+            let disallowedEscapeModifiers: EventModifiers = [.command, .option, .control, .shift]
+            guard phase == .down,
+                  modifiers.intersection(disallowedEscapeModifiers).isEmpty else {
+                return nil
+            }
+            return .clearSelection
         }
 
         if phase == .down,
@@ -316,6 +326,26 @@ internal enum HighlightListInteractionResolver {
         )
     }
 
+    static func clearSelection() -> HighlightListSelectionResult {
+        HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil)
+    }
+
+    static func nextSelectionForEmptyAreaClick(
+        current: Set<UUID>,
+        modifiers: NSEvent.ModifierFlags,
+        anchorID: UUID?,
+        focusID: UUID?
+    ) -> HighlightListSelectionResult {
+        if modifiers.intersection([.command, .shift]).isEmpty {
+            return clearSelection()
+        }
+        return HighlightListSelectionResult(
+            selectedIDs: current,
+            anchorID: anchorID,
+            focusID: focusID
+        )
+    }
+
     static func syncedAnchorAndFocus(
         currentAnchor: UUID?,
         currentFocus: UUID?,
@@ -469,10 +499,11 @@ public struct HighlightListView: View {
                             isSelected: isSelected
                         )
                         .id(detail.id)
+                        .background(HighlightListCardClickTargetView(highlightID: detail.id))
                         .reportHighlightListCardFrame(detail.id, enabled: reportCardFrames)
-                        .onTapGesture {
+                        .accessibilityAction {
                             isListFocused = true
-                            handleCardClick(detail.id)
+                            handleCardClick(detail.id, modifiers: currentClickModifiers)
                         }
                         .contextMenu {
                             let targetIDs = HighlightListInteractionResolver.contextMenuTargetIDs(
@@ -489,6 +520,18 @@ public struct HighlightListView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SageColors.surfaceContainerLow)
+            .background(
+                HighlightListClickCoordinatorView(
+                    onCardClick: { highlightID, modifiers in
+                        isListFocused = true
+                        handleCardClick(highlightID, modifiers: modifiers)
+                    },
+                    onEmptyAreaClick: { modifiers in
+                        isListFocused = true
+                        handleEmptyAreaClick(modifiers: modifiers)
+                    }
+                )
+            )
             .focusable()
             .focused($isListFocused)
             .focusEffectDisabled()
@@ -551,15 +594,32 @@ public struct HighlightListView: View {
         }
     }
 
-    private func handleCardClick(_ highlightID: UUID) {
+    private func handleCardClick(
+        _ highlightID: UUID,
+        modifiers: NSEvent.ModifierFlags
+    ) {
         let result = HighlightListInteractionResolver.nextSelection(
             current: vm.selectedHighlightIDs,
             clickedID: highlightID,
             orderedIDs: vm.highlights.map(\.id),
-            modifiers: NSEvent.modifierFlags,
+            modifiers: modifiers,
             anchorID: anchorHighlightID
         )
         applySelectionResult(result)
+    }
+
+    private func handleEmptyAreaClick(modifiers: NSEvent.ModifierFlags) {
+        let result = HighlightListInteractionResolver.nextSelectionForEmptyAreaClick(
+            current: vm.selectedHighlightIDs,
+            modifiers: modifiers,
+            anchorID: anchorHighlightID,
+            focusID: focusHighlightID
+        )
+        applySelectionResult(result)
+    }
+
+    private var currentClickModifiers: NSEvent.ModifierFlags {
+        NSApp?.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
     }
 
     private func handleKeyPress(
@@ -597,6 +657,13 @@ public struct HighlightListView: View {
 
         case .selectAll:
             handleSelectAll()
+            return .handled
+
+        case .clearSelection:
+            guard !vm.selectedHighlightIDs.isEmpty else {
+                return .ignored
+            }
+            applySelectionResult(HighlightListInteractionResolver.clearSelection())
             return .handled
         }
     }
@@ -910,5 +977,270 @@ internal struct HighlightListCardView: View {
 
     private static func formatTimestamp(_ date: Date) -> String {
         dateFormatter.string(from: date)
+    }
+}
+
+// MARK: - ScrollView Card & Empty-Area Click Handling
+
+/// Passive marker view attached behind each visible card so `HighlightListClickCoordinatorView`
+/// can hit-test card bounds vs empty padding/gap/viewport space on click without any
+/// `GeometryReader` or per-scroll preference overhead.
+private struct HighlightListCardClickTargetView: NSViewRepresentable {
+    let highlightID: UUID
+
+    final class MarkerNSView: NSView {
+        var highlightID: UUID
+
+        init(highlightID: UUID) {
+            self.highlightID = highlightID
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+    }
+
+    func makeNSView(context: Context) -> MarkerNSView {
+        MarkerNSView(highlightID: highlightID)
+    }
+
+    func updateNSView(_ nsView: MarkerNSView, context: Context) {
+        nsView.highlightID = highlightID
+    }
+}
+
+private final class HighlightListClickGestureRecognizer: NSGestureRecognizer {
+    var onClick: (@MainActor (NSPoint, NSEvent.ModifierFlags) -> Void)?
+    private var mouseDownLocationInWindow: NSPoint?
+
+    override func reset() {
+        super.reset()
+        mouseDownLocationInWindow = nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.type == .leftMouseDown else { return }
+        mouseDownLocationInWindow = event.locationInWindow
+        state = .began
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = mouseDownLocationInWindow else { return }
+        let dx = event.locationInWindow.x - start.x
+        let dy = event.locationInWindow.y - start.y
+        if hypot(dx, dy) > 6 {
+            mouseDownLocationInWindow = nil
+            state = .failed
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let start = mouseDownLocationInWindow else {
+            state = .failed
+            return
+        }
+        let dx = event.locationInWindow.x - start.x
+        let dy = event.locationInWindow.y - start.y
+        mouseDownLocationInWindow = nil
+        if hypot(dx, dy) <= 6 {
+            state = .ended
+            onClick?(event.locationInWindow, event.modifierFlags)
+        } else {
+            state = .failed
+        }
+    }
+}
+
+/// Attaches a single primary-button click recognizer to the enclosing `ScrollView`'s `NSClipView`
+/// (excluding `NSScroller` scrollbars and right-click context menus) so clicking a card selects it
+/// and clicking any empty area (below cards, outer padding, or inter-card gaps) clears selection
+/// when neither Command nor Shift is held.
+private struct HighlightListClickCoordinatorView: NSViewRepresentable {
+    let onCardClick: @MainActor (UUID, NSEvent.ModifierFlags) -> Void
+    let onEmptyAreaClick: @MainActor (NSEvent.ModifierFlags) -> Void
+
+    final class AnchorView: NSView {
+        var onWindowAttached: ((NSView) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            onWindowAttached?(self)
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCardClick: onCardClick, onEmptyAreaClick: onEmptyAreaClick)
+    }
+
+    func makeNSView(context: Context) -> AnchorView {
+        let view = AnchorView(frame: .zero)
+        view.isHidden = true
+        let coordinator = context.coordinator
+        view.onWindowAttached = { [weak coordinator] anchorView in
+            coordinator?.installIfNeeded(from: anchorView, scheduleFollowUp: true)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: AnchorView, context: Context) {
+        context.coordinator.onCardClick = onCardClick
+        context.coordinator.onEmptyAreaClick = onEmptyAreaClick
+        context.coordinator.installIfNeeded(from: nsView, scheduleFollowUp: false)
+    }
+
+    static func dismantleNSView(_ nsView: AnchorView, coordinator: Coordinator) {
+        nsView.onWindowAttached = nil
+        coordinator.detach()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var onCardClick: @MainActor (UUID, NSEvent.ModifierFlags) -> Void
+        var onEmptyAreaClick: @MainActor (NSEvent.ModifierFlags) -> Void
+
+        private weak var attachedClipView: NSClipView?
+        private var clickRecognizer: HighlightListClickGestureRecognizer?
+        private var isFollowUpScheduled = false
+
+        init(
+            onCardClick: @escaping @MainActor (UUID, NSEvent.ModifierFlags) -> Void,
+            onEmptyAreaClick: @escaping @MainActor (NSEvent.ModifierFlags) -> Void
+        ) {
+            self.onCardClick = onCardClick
+            self.onEmptyAreaClick = onEmptyAreaClick
+        }
+
+        func installIfNeeded(from anchorView: NSView, scheduleFollowUp: Bool) {
+            let installed = attachIfAvailable(from: anchorView)
+            guard (scheduleFollowUp || !installed), !isFollowUpScheduled else { return }
+            isFollowUpScheduled = true
+
+            DispatchQueue.main.async { [weak self, weak anchorView] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isFollowUpScheduled = false
+                    guard let anchorView else { return }
+                    _ = self.attachIfAvailable(from: anchorView)
+                }
+            }
+        }
+
+        func detach() {
+            if let clipView = attachedClipView, let recognizer = clickRecognizer {
+                clipView.removeGestureRecognizer(recognizer)
+            }
+            attachedClipView = nil
+            clickRecognizer = nil
+        }
+
+        @discardableResult
+        private func attachIfAvailable(from anchorView: NSView) -> Bool {
+            guard anchorView.window != nil,
+                  let scrollView = Self.locateEnclosingScrollView(from: anchorView) else {
+                return false
+            }
+
+            let clipView = scrollView.contentView
+            if attachedClipView === clipView, clickRecognizer != nil {
+                return true
+            }
+
+            detach()
+
+            let recognizer = HighlightListClickGestureRecognizer(target: nil, action: nil)
+            recognizer.delaysPrimaryMouseButtonEvents = false
+            recognizer.onClick = { [weak self] locationInWindow, modifiers in
+                self?.handleClipViewClick(locationInWindow: locationInWindow, modifiers: modifiers)
+            }
+            clipView.addGestureRecognizer(recognizer)
+            attachedClipView = clipView
+            clickRecognizer = recognizer
+            return true
+        }
+
+        private func handleClipViewClick(
+            locationInWindow: NSPoint,
+            modifiers: NSEvent.ModifierFlags
+        ) {
+            guard let clipView = attachedClipView else {
+                return
+            }
+            let pointInClipView = clipView.convert(locationInWindow, from: nil)
+            guard clipView.bounds.contains(pointInClipView) else { return }
+
+            if let documentView = clipView.documentView,
+               let cardID = Self.hitCardID(at: pointInClipView, in: clipView, documentView: documentView) {
+                onCardClick(cardID, modifiers)
+            } else {
+                onEmptyAreaClick(modifiers)
+            }
+        }
+
+        private static func hitCardID(
+            at pointInClipView: NSPoint,
+            in clipView: NSClipView,
+            documentView: NSView
+        ) -> UUID? {
+            var stack: [NSView] = [documentView]
+            while let view = stack.popLast() {
+                if view.isHidden {
+                    continue
+                }
+                if let marker = view as? HighlightListCardClickTargetView.MarkerNSView {
+                    let pointInMarker = marker.convert(pointInClipView, from: clipView)
+                    if marker.bounds.contains(pointInMarker) {
+                        return marker.highlightID
+                    }
+                    continue
+                }
+                stack.append(contentsOf: view.subviews)
+            }
+            return nil
+        }
+
+        private static func locateEnclosingScrollView(from anchorView: NSView) -> NSScrollView? {
+            var current = anchorView.superview
+            while let container = current {
+                if container is NSSplitView {
+                    return nil
+                }
+                let scrollViews = descendantScrollViews(in: container)
+                if scrollViews.count == 1 {
+                    return scrollViews[0]
+                }
+                if scrollViews.count > 1 {
+                    return nil
+                }
+                current = container.superview
+            }
+            return nil
+        }
+
+        private static func descendantScrollViews(in root: NSView) -> [NSScrollView] {
+            var result: [NSScrollView] = []
+            var stack: [NSView] = [root]
+            while let view = stack.popLast() {
+                if view is NSSplitView {
+                    continue
+                }
+                if let scrollView = view as? NSScrollView {
+                    result.append(scrollView)
+                    continue
+                }
+                stack.append(contentsOf: view.subviews)
+            }
+            return result
+        }
     }
 }

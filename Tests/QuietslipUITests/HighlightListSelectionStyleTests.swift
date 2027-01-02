@@ -692,6 +692,299 @@ struct HighlightListSelectionStyleTests {
         )
     }
 
+    @Test("Escape key resolves to clearSelection only on unmodified key-down and clearSelection resets selection state")
+    func escapeKeyClearsSelectionAndGatesModifiersAndPhase() {
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .escape,
+                characters: "\u{1B}",
+                modifiers: [],
+                phase: .down
+            ) == .clearSelection
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .escape,
+                characters: "\u{1B}",
+                modifiers: [],
+                phase: .repeat
+            ) == nil
+        )
+        #expect(
+            HighlightListInteractionResolver.resolveKeyPress(
+                key: .escape,
+                characters: "\u{1B}",
+                modifiers: [],
+                phase: .up
+            ) == nil
+        )
+
+        let disallowedEscapeModifiers: [EventModifiers] = [
+            .command,
+            .option,
+            .control,
+            .shift,
+            [.command, .shift]
+        ]
+        for mods in disallowedEscapeModifiers {
+            #expect(
+                HighlightListInteractionResolver.resolveKeyPress(
+                    key: .escape,
+                    characters: "\u{1B}",
+                    modifiers: mods,
+                    phase: .down
+                ) == nil
+            )
+        }
+
+        #expect(
+            HighlightListInteractionResolver.clearSelection()
+                == HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil)
+        )
+    }
+
+    @Test("Empty area click clears selection unless Command or Shift is held")
+    func emptyAreaClickClearsSelectionUnlessCommandOrShiftHeld() {
+        let idA = UUID()
+        let idB = UUID()
+        let current: Set<UUID> = [idA, idB]
+
+        #expect(
+            HighlightListInteractionResolver.nextSelectionForEmptyAreaClick(
+                current: current,
+                modifiers: [],
+                anchorID: idA,
+                focusID: idB
+            ) == HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil)
+        )
+
+        #expect(
+            HighlightListInteractionResolver.nextSelectionForEmptyAreaClick(
+                current: current,
+                modifiers: .option,
+                anchorID: idA,
+                focusID: idB
+            ) == HighlightListSelectionResult(selectedIDs: [], anchorID: nil, focusID: nil)
+        )
+
+        #expect(
+            HighlightListInteractionResolver.nextSelectionForEmptyAreaClick(
+                current: current,
+                modifiers: .command,
+                anchorID: idA,
+                focusID: idB
+            ) == HighlightListSelectionResult(selectedIDs: current, anchorID: idA, focusID: idB)
+        )
+
+        #expect(
+            HighlightListInteractionResolver.nextSelectionForEmptyAreaClick(
+                current: current,
+                modifiers: .shift,
+                anchorID: idA,
+                focusID: idB
+            ) == HighlightListSelectionResult(selectedIDs: current, anchorID: idA, focusID: idB)
+        )
+
+        #expect(
+            HighlightListInteractionResolver.nextSelectionForEmptyAreaClick(
+                current: current,
+                modifiers: [.command, .shift],
+                anchorID: idA,
+                focusID: idB
+            ) == HighlightListSelectionResult(selectedIDs: current, anchorID: idA, focusID: idB)
+        )
+    }
+
+    @Test("Hosted window: clicking cards selects them, while unmodified clicks in empty list areas clear selection and Cmd/Shift preserve it")
+    func clickingEmptyListAreasClearsSelectionWhileCardClicksAndModifiedEmptyClicksPreserveExpectedSelection() throws {
+        let (appState, _, _, cleanup) = try makeAppState(initialQuoteCount: 2)
+        defer { cleanup() }
+
+        let appearance = try #require(NSAppearance(named: .aqua))
+        let expectedCardFillHex = try resolveHexRGB(SageNSColors.surfaceContainerLowest, in: appearance)
+        let session = MainWindowSession(appState: appState)
+        let cardFramesBox = CardFramesBox()
+        let window = makeOffscreenWindow(
+            rootView: MainWindowContentView(
+                appState: appState,
+                vm: session.vm,
+                revisionBridge: session.revisionBridge
+            )
+            .environment(\.reportHighlightListCardFrames, true)
+            .onPreferenceChange(HighlightListCardFramesKey.self) { frames in
+                cardFramesBox.frames = frames
+            },
+            size: NSSize(width: 1080, height: 700),
+            appearance: appearance
+        )
+        defer {
+            window.orderOut(nil)
+            window.contentViewController = nil
+        }
+
+        let card0ID = session.vm.highlights[0].id
+        let card1ID = session.vm.highlights[1].id
+        let middlePane = try #require(locateMiddlePaneView(in: window))
+        let scrollView = try #require(descendants(of: middlePane, matching: NSScrollView.self).first)
+        let recognizerCount = scrollView.contentView.gestureRecognizers.count
+        #expect(recognizerCount > 0, "Expected HighlightListClickGestureRecognizer attached to NSClipView, found \(recognizerCount)")
+        let card0Frame = try #require(cardFramesBox.frames[card0ID])
+        let card1Frame = try #require(cardFramesBox.frames[card1ID])
+
+        // Verify test geometry has real empty areas below cards, in outer margin, and between cards.
+        let contentHeight = try #require(window.contentView?.bounds.height)
+        let belowCardsPoint = NSPoint(x: card0Frame.midX, y: min(card1Frame.maxY + 80, contentHeight - 30))
+        let outerLeadingMarginPoint = NSPoint(x: card0Frame.minX - 8, y: card0Frame.midY)
+        let interCardGapPoint = NSPoint(x: card0Frame.midX, y: (card0Frame.maxY + card1Frame.minY) / 2.0)
+
+        // 1. Clicking card 1 selects card 1 and must NOT trigger empty-area clear.
+        session.vm.selectedHighlightIDs = [card0ID]
+        settleLayout(in: window)
+        try dispatchLeftClick(atTopDownPoint: NSPoint(x: card1Frame.midX, y: card1Frame.midY), in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card1ID],
+            "Clicking card 1 interior must select card 1 without triggering empty-area clear"
+        )
+
+        // 1b. Cmd-clicking card 0 adds card 0 to multi-selection.
+        try dispatchLeftClick(
+            atTopDownPoint: NSPoint(x: card0Frame.midX, y: card0Frame.midY),
+            modifiers: .command,
+            in: window
+        )
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == Set([card0ID, card1ID]),
+            "Cmd-clicking card 0 must add card 0 to selection"
+        )
+
+        // 2. Multi-select both cards; unmodified click below cards clears selection.
+        session.vm.selectedHighlightIDs = [card0ID, card1ID]
+        settleLayout(in: window)
+        try dispatchLeftClick(atTopDownPoint: belowCardsPoint, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs.isEmpty,
+            "Unmodified click in empty space below cards must clear multi-selection"
+        )
+
+        // 3. Multi-select both cards; Cmd-click and Shift-click below cards preserve selection.
+        session.vm.selectedHighlightIDs = [card0ID, card1ID]
+        settleLayout(in: window)
+        try dispatchLeftClick(atTopDownPoint: belowCardsPoint, modifiers: .command, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == Set([card0ID, card1ID]),
+            "Cmd-click in empty space below cards must preserve existing selection"
+        )
+        try dispatchLeftClick(atTopDownPoint: belowCardsPoint, modifiers: .shift, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == Set([card0ID, card1ID]),
+            "Shift-click in empty space below cards must preserve existing selection"
+        )
+
+        // 4. Outer leading horizontal padding: unmodified clears, Cmd-click preserves.
+        try dispatchLeftClick(atTopDownPoint: outerLeadingMarginPoint, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs.isEmpty,
+            "Unmodified click in outer horizontal padding must clear selection"
+        )
+        session.vm.selectedHighlightIDs = [card0ID]
+        settleLayout(in: window)
+        try dispatchLeftClick(atTopDownPoint: outerLeadingMarginPoint, modifiers: .command, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "Cmd-click in outer horizontal padding must preserve selection"
+        )
+
+        // 5. Inter-card 12pt gap: unmodified clears, Shift-click preserves.
+        try dispatchLeftClick(atTopDownPoint: interCardGapPoint, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs.isEmpty,
+            "Unmodified click in inter-card gap must clear selection"
+        )
+        session.vm.selectedHighlightIDs = [card0ID]
+        settleLayout(in: window)
+        try dispatchLeftClick(atTopDownPoint: interCardGapPoint, modifiers: .shift, in: window)
+        settleLayout(in: window)
+        #expect(
+            session.vm.selectedHighlightIDs == [card0ID],
+            "Shift-click in inter-card gap must preserve selection"
+        )
+
+        // 6. Card context menu still resolves cleanly after empty-area click support.
+        let cardMenu = try assertCleanRightClickMenuResolution(
+            onCardFrame: card0Frame,
+            in: window,
+            middlePane: middlePane,
+            expectedCardFillHex: expectedCardFillHex,
+            context: "Card context menu after empty-area click wiring"
+        )
+        cardMenu.update()
+        #expect(cardMenu.items.filter { !$0.isSeparatorItem }.count == 3)
+    }
+
+    private func dispatchLeftClick(
+        atTopDownPoint point: NSPoint,
+        modifiers: NSEvent.ModifierFlags = [],
+        in window: NSWindow
+    ) throws {
+        let contentView = try #require(window.contentView)
+        let appKitPoint = NSPoint(x: point.x, y: contentView.bounds.height - point.y)
+        let hitView = try #require(
+            contentView.hitTest(appKitPoint),
+            "Expected hitTest to resolve a view at \(appKitPoint)"
+        )
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let mouseDown = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: appKitPoint,
+                modifierFlags: modifiers,
+                timestamp: timestamp,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: 1.0
+            )
+        )
+        let mouseUp = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: appKitPoint,
+                modifierFlags: modifiers,
+                timestamp: timestamp + 0.01,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 2,
+                clickCount: 1,
+                pressure: 0.0
+            )
+        )
+
+        // Deliver through the real hitView -> superview gesture recognizer chain
+        // (matching active NSWindow event dispatch without activating the test runner process).
+        var recognizers: [NSGestureRecognizer] = []
+        var current: NSView? = hitView
+        while let view = current {
+            recognizers.append(contentsOf: view.gestureRecognizers)
+            if view === contentView { break }
+            current = view.superview
+        }
+        for recognizer in recognizers {
+            recognizer.mouseDown(with: mouseDown)
+        }
+        for recognizer in recognizers {
+            recognizer.mouseUp(with: mouseUp)
+        }
+    }
+
     // MARK: - Window, Rendering & Live Right-Click Helpers
 
     @MainActor
